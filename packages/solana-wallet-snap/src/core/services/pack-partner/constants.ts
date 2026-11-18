@@ -13,6 +13,8 @@ type PackPartnerNetworkConfig = Readonly<{
   usdcMint: Address;
   buyback: Readonly<{
     core?: Readonly<{ collection: Address }>;
+    pnft?: Readonly<{ collection: Address; recipient: Address }>;
+    nft?: Readonly<{ collection: Address }>;
     'cnft-core'?: Readonly<{ collection: Address }>;
   }>;
 }>;
@@ -39,6 +41,13 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
     buyback: Object.freeze({
       core: Object.freeze({
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
+      }),
+      pnft: Object.freeze({
+        collection: address('CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf'),
+        recipient: address('onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs'),
+      }),
+      nft: Object.freeze({
+        collection: address('CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf'),
       }),
       'cnft-core': Object.freeze({
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),

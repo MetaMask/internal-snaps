@@ -131,7 +131,7 @@ export const SignPackPartnerBuybackRequestStruct = object({
     context: object({
       amount: PackPartnerAmountStruct,
       assetAddress: SolanaAddressStruct,
-      expectedStandard: enums(['core', 'cnft-core']),
+      expectedStandard: enums(['core', 'pnft', 'nft', 'cnft-core']),
     }),
   }),
 });

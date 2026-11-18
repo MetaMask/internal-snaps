@@ -311,7 +311,7 @@ describe('signPackPartnerBuyback', () => {
     },
   );
 
-  it.each(['core', 'cnft-core'])(
+  it.each(['core', 'pnft', 'nft', 'cnft-core'])(
     'accepts a known standard label %s for validator routing',
     async (expectedStandard) => {
       const { handler, signingMethod } = setup();
@@ -331,7 +331,7 @@ describe('signPackPartnerBuyback', () => {
     },
   );
 
-  it.each([null, '', 'unknown', 'pnft', 'nft', 'not-a-standard'])(
+  it.each([null, '', 'unknown', 'not-a-standard'])(
     'rejects an invalid expected standard %s',
     async (expectedStandard) => {
       const { handler, signingMethod } = setup();

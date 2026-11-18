@@ -12,9 +12,13 @@ import {
   CREATE_ASSOCIATED_TOKEN_IDEMPOTENT_DISCRIMINATOR,
   TOKEN_PROGRAM_ADDRESS,
   TRANSFER_CHECKED_DISCRIMINATOR,
+  TRANSFER_DISCRIMINATOR,
+  CLOSE_ACCOUNT_DISCRIMINATOR,
   findAssociatedTokenPda,
+  getMintDecoder,
   getTokenDecoder,
   getTokenEncoder,
+  parseTransferInstruction,
   parseTransferCheckedInstruction,
 } from '@solana-program/token';
 import {
@@ -58,15 +62,23 @@ import {
   sameCnftCoreCollectionData,
 } from './nft-standards/cnft-core-accounts';
 import { validateCoreTransfer, validateCoreAsset } from './nft-standards/core';
+import { validateNftMetadata, validateNftTransfer } from './nft-standards/nft';
+import type { NftTransferAccounts } from './nft-standards/nft';
+import {
+  validatePnftMetadata,
+  validatePnftTransfer,
+} from './nft-standards/pnft';
+import type { PnftTransferAccounts } from './nft-standards/pnft';
 import {
   CORE_PROGRAM_ADDRESS,
+  TOKEN_METADATA_PROGRAM_ADDRESS,
   BUBBLEGUM_PROGRAM_ADDRESS,
   COMPRESSION_PROGRAM_ADDRESS,
 } from './nft-standards/programs';
 import { requireValid } from './requireValid';
 
 export type PackPartnerBuyContext = { amount: string };
-export type PackPartnerNftStandard = 'core' | 'cnft-core';
+export type PackPartnerNftStandard = 'core' | 'pnft' | 'nft' | 'cnft-core';
 export type PackPartnerBuybackContext = PackPartnerBuyContext & {
   assetAddress: string;
   expectedStandard: PackPartnerNftStandard;
@@ -108,6 +120,8 @@ type PreparedTransaction = Readonly<{
 
 type ValidatedNftTransfer = Readonly<{
   nftRecipient: Address | undefined;
+  pnftAccounts: PnftTransferAccounts | undefined;
+  nftAccounts: NftTransferAccounts | undefined;
   cnftCoreAccounts:
     | Awaited<ReturnType<typeof validateCnftCoreTransfer>>
     | undefined;
@@ -245,6 +259,26 @@ function validatePaymentInstruction(
     amount,
   }: PreparedTransaction,
 ): void {
+  // The reviewed pNFT refund uses SPL Transfer. Both canonical USDC accounts
+  // are derived from the configured mint and checked again during simulation.
+  if (intent.kind === 'buyback' && intent.expectedStandard === 'pnft') {
+    requireValid(
+      instruction.data.length === 9 &&
+        instruction.data[0] === TRANSFER_DISCRIMINATOR &&
+        instruction.accounts.length === 3,
+      'only the reviewed pNFT USDC transfer is allowed',
+    );
+    const transfer = parseTransferInstruction(instruction);
+    requireValid(
+      transfer.accounts.source?.address === providerUsdc &&
+        transfer.accounts.destination?.address === userUsdc &&
+        transfer.accounts.authority?.address === provider &&
+        isSignerRole(transfer.accounts.authority.role) &&
+        transfer.data.amount === amount,
+      'USDC transfer does not match confirmed buyback',
+    );
+    return;
+  }
   requireValid(
     instruction.data.length === 10 &&
       instruction.data[0] === TRANSFER_CHECKED_DISCRIMINATOR,
@@ -342,6 +376,149 @@ function validateMemoInstruction(
       ),
     'invalid memo',
   );
+}
+
+/**
+ * Check the exact token-account changes made by a reviewed SPL-backed NFT transfer.
+ *
+ * @param before - Token account before simulation.
+ * @param after - Token account after simulation, or null if closed.
+ * @param mint - NFT mint selected by the user.
+ * @param owner - Expected token-account authority.
+ * @param amountBefore - Required NFT amount before transfer.
+ * @param amountAfter - Required amount after transfer, or null for closure.
+ */
+function validateLegacyNftTokenAccount(
+  before: ChainAccount | null,
+  after: ChainAccount | null,
+  mint: Address,
+  owner: Address,
+  amountBefore: bigint,
+  amountAfter: bigint | null,
+): void {
+  requireValid(
+    before?.owner === TOKEN_PROGRAM_ADDRESS &&
+      !before.executable &&
+      getBase64Encoder().encode(before.data[0]).length === 165,
+    'invalid NFT token account',
+  );
+  const previous = getTokenDecoder().decode(
+    getBase64Encoder().encode(before.data[0]),
+  );
+  requireValid(
+    previous.mint === mint &&
+      previous.owner === owner &&
+      previous.amount === amountBefore &&
+      (previous.state === 1 || previous.state === 2) &&
+      previous.delegate.__option === 'None' &&
+      previous.closeAuthority.__option === 'None' &&
+      previous.isNative.__option === 'None' &&
+      previous.delegatedAmount === 0n,
+    'unexpected NFT token owner, mint, or authority',
+  );
+  if (amountAfter === null) {
+    requireValid(after === null, 'NFT source account was not closed');
+    return;
+  }
+  requireValid(
+    after?.owner === TOKEN_PROGRAM_ADDRESS &&
+      !after.executable &&
+      after.lamports === before.lamports &&
+      getBase64Encoder().encode(after.data[0]).length === 165,
+    'invalid destination NFT token account',
+  );
+  const current = getTokenDecoder().decode(
+    getBase64Encoder().encode(after.data[0]),
+  );
+  requireValid(
+    current.amount === amountAfter &&
+      (current.state === 1 || current.state === 2) &&
+      getBase64Decoder().decode(
+        getTokenEncoder().encode({
+          ...previous,
+          amount: amountAfter,
+          state: current.state,
+        }),
+      ) === after.data[0],
+    'unexpected destination NFT token account change',
+  );
+}
+
+function validateTokenMetadataEffects(
+  accountAddress: Address,
+  pre: ChainAccount | null,
+  post: ChainAccount | null,
+  { nft, expectedCollection, user }: PreparedTransaction,
+  { pnftAccounts, nftAccounts }: ValidatedNftTransfer,
+): void {
+  const transferAccounts = pnftAccounts ?? nftAccounts;
+  requireValid(
+    nft && expectedCollection && transferAccounts,
+    'missing NFT transfer context',
+  );
+  if (accountAddress === transferAccounts.sourceToken) {
+    validateLegacyNftTokenAccount(pre, post, nft, user, 1n, null);
+  } else if (accountAddress === transferAccounts.destinationToken) {
+    validateLegacyNftTokenAccount(
+      pre,
+      post,
+      nft,
+      transferAccounts.recipient,
+      0n,
+      1n,
+    );
+  } else if (accountAddress === pnftAccounts?.sourceTokenRecord) {
+    requireValid(
+      pre?.owner === TOKEN_METADATA_PROGRAM_ADDRESS &&
+        !pre.executable &&
+        post === null,
+      'unexpected source pNFT token record',
+    );
+  } else if (accountAddress === pnftAccounts?.destinationTokenRecord) {
+    requireValid(
+      pre === null &&
+        post?.owner === TOKEN_METADATA_PROGRAM_ADDRESS &&
+        !post.executable &&
+        post.lamports > 0n,
+      'unexpected destination pNFT token record',
+    );
+  } else if (accountAddress === transferAccounts.metadata) {
+    requireValid(
+      pre?.owner === TOKEN_METADATA_PROGRAM_ADDRESS &&
+        !pre.executable &&
+        sameAccount(pre, post),
+      'unexpected NFT metadata change',
+    );
+    const metadataBytes = getBase64Encoder().encode(pre.data[0]);
+    if (pnftAccounts) {
+      validatePnftMetadata(metadataBytes, nft, expectedCollection);
+    } else {
+      validateNftMetadata(metadataBytes, nft, expectedCollection);
+    }
+  } else if (accountAddress === pnftAccounts?.edition) {
+    requireValid(
+      pre?.owner === TOKEN_METADATA_PROGRAM_ADDRESS &&
+        !pre.executable &&
+        sameAccount(pre, post),
+      'unexpected pNFT edition change',
+    );
+  } else if (accountAddress === nft) {
+    requireValid(
+      pre?.owner === TOKEN_PROGRAM_ADDRESS &&
+        !pre.executable &&
+        sameAccount(pre, post),
+      'unexpected NFT mint change',
+    );
+    const mint = getMintDecoder().decode(
+      getBase64Encoder().encode(pre.data[0]),
+    );
+    requireValid(
+      mint.supply === 1n && mint.decimals === 0,
+      'invalid NFT mint supply or decimals',
+    );
+  } else {
+    requireValid(sameAccount(pre, post), 'unexpected account change');
+  }
 }
 
 /**
@@ -557,9 +734,12 @@ export class PackPartnerSigner {
       nft,
     } = prepared;
     let transferCount = 0;
+    let closeCount = 0;
     let memoCount = 0;
     let ataCount = 0;
     let nftRecipient: Address | undefined;
+    let pnftAccounts: PnftTransferAccounts | undefined;
+    let nftAccounts: NftTransferAccounts | undefined;
     let cnftCoreAccounts:
       | Awaited<ReturnType<typeof validateCnftCoreTransfer>>
       | undefined;
@@ -572,6 +752,24 @@ export class PackPartnerSigner {
         accounts: raw.accounts ?? [],
       };
       if (instruction.programAddress === TOKEN_PROGRAM_ADDRESS) {
+        if (
+          instruction.data.length === 1 &&
+          instruction.data[0] === CLOSE_ACCOUNT_DISCRIMINATOR
+        ) {
+          const source = (pnftAccounts ?? nftAccounts)?.sourceToken;
+          requireValid(
+            source &&
+              closeCount === 0 &&
+              instruction.accounts.length === 3 &&
+              instruction.accounts[0]?.address === source &&
+              instruction.accounts[1]?.address === provider &&
+              instruction.accounts[2]?.address === user &&
+              isSignerRole(instruction.accounts[2].role),
+            'unexpected NFT token-account close',
+          );
+          closeCount += 1;
+          continue;
+        }
         validatePaymentInstruction(instruction, prepared);
         transferCount += 1;
       } else if (
@@ -620,20 +818,57 @@ export class PackPartnerSigner {
           payer,
           buyback.core.collection,
         );
+      } else if (
+        instruction.programAddress === TOKEN_METADATA_PROGRAM_ADDRESS
+      ) {
+        requireValid(
+          nft && intent.kind === 'buyback',
+          'unexpected Token Metadata transfer',
+        );
+        if (intent.expectedStandard === 'pnft') {
+          requireValid(
+            buyback.pnft && !pnftAccounts,
+            'unexpected pNFT transfer',
+          );
+          pnftAccounts = await validatePnftTransfer(
+            instruction,
+            user,
+            nft,
+            provider,
+            payer,
+            buyback.pnft.recipient,
+          );
+        } else if (intent.expectedStandard === 'nft') {
+          requireValid(!nftAccounts, 'duplicate NFT transfer');
+          nftAccounts = await validateNftTransfer(
+            instruction,
+            user,
+            nft,
+            provider,
+            payer,
+          );
+        } else {
+          requireValid(false, 'unexpected NFT standard');
+        }
       } else {
         requireValid(false, 'unsupported instruction');
       }
     }
     requireValid(
-      transferCount === 1 && memoCount === 1 && ataCount <= 1,
+      transferCount === 1 &&
+        memoCount === 1 &&
+        ataCount <= 1 &&
+        closeCount === (pnftAccounts || nftAccounts ? 1 : 0) &&
+        (!pnftAccounts || ataCount === 0),
       'invalid transaction shape',
     );
     requireValid(
-      intent.kind === 'buy' || (nftRecipient ?? cnftCoreAccounts),
+      intent.kind === 'buy' ||
+        (nftRecipient ?? cnftCoreAccounts ?? pnftAccounts ?? nftAccounts),
       'missing NFT transfer',
     );
 
-    return { nftRecipient, cnftCoreAccounts };
+    return { nftRecipient, pnftAccounts, nftAccounts, cnftCoreAccounts };
   }
 
   /**
@@ -747,7 +982,8 @@ export class PackPartnerSigner {
       providerUsdc,
       nft,
     } = prepared;
-    const { nftRecipient, cnftCoreAccounts } = nftTransfer;
+    const { nftRecipient, cnftCoreAccounts, pnftAccounts, nftAccounts } =
+      nftTransfer;
     const userDelta = intent.kind === 'buy' ? -amount : amount;
     for (const [index, accountAddress] of addresses.entries()) {
       const pre = before[index];
@@ -778,7 +1014,10 @@ export class PackPartnerSigner {
         // The provider funds the protocol fee. Shared lamports can change due to
         // unrelated transfers/fee collection; num_minted can change due to mints.
         // All authorities, capacity and flags remain bound by the data comparator.
-      } else if (accountAddress === expectedCollection) {
+      } else if (
+        accountAddress ===
+        (nftRecipient ? expectedCollection : cnftCoreAccounts?.collection)
+      ) {
         // The instruction validator requires this collection to be readonly, so
         // this transaction cannot debit its lamports or update it. Independent
         // mints/burns can change its counters between RPC reads; preserve all
@@ -792,6 +1031,14 @@ export class PackPartnerSigner {
             !post.executable &&
             sameCnftCoreCollectionData(pre.data[0], post.data[0]),
           'unexpected Core collection change',
+        );
+      } else if (pnftAccounts || nftAccounts) {
+        validateTokenMetadataEffects(
+          accountAddress,
+          pre,
+          post,
+          prepared,
+          nftTransfer,
         );
       } else if (accountAddress === nft) {
         requireValid(
