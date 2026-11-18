@@ -657,7 +657,7 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
     });
 
     await expect(scenario.sign()).rejects.toThrow(
-      'unexpected compressed NFT collection change',
+      'unexpected Core collection change',
     );
     expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
   });
@@ -683,7 +683,7 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
     });
 
     await expect(scenario.sign()).rejects.toThrow(
-      'unexpected compressed NFT collection change',
+      'unexpected Core collection change',
     );
     expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
   });
@@ -728,7 +728,7 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
       });
 
       await expect(scenario.sign()).rejects.toThrow(
-        'unexpected compressed NFT collection change',
+        'unexpected Core collection change',
       );
       expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
     },
@@ -744,7 +744,7 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
       },
     });
     await expect(scenario.sign()).rejects.toThrow(
-      'unexpected compressed NFT collection change',
+      'unexpected Core collection change',
     );
     expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
   });

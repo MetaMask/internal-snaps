@@ -27,6 +27,26 @@ const examples = [
     nft: undefined,
   },
   {
+    // https://explorer.solana.com/tx/3ptoxm9XDRA5fxSB8ZsyMMtxn3QB2gH83WMfSx3FFWCXc5KH8Ez5yjqkYQrabxbjZPGg3WH8tVR49bhQMF8ohaZV
+    name: 'buyback core — mainnet, fixture 1',
+    expectedStandard: 'core',
+    scope: Network.Mainnet,
+    wire: 'Ao1V2IXY4fpPfIomQ2msIx6lNMeWEYWwB3VGfpIy8gj98LxIKva+ZKeb/IkFPiT33wLn1vma8SU6gw78BU/sCAAAS/q7YXSNNlO3/n/T7PWWmDSwf/9ruJJn/MO7zL6t6tiB2WqKDPOBik4z44r7IFqHIiOa5XjO/u8PYv+/gesKAgEJDud71hNwnx/P2MtkMWPpufVol1UMbaqjUg49GQh2vvz+Yk00dbbQ7alXUE6wrN03V7CljWfT0ZejDkyjYdHNhFl9POcox/X7/mcvmiR+j2xVwby+weHGSFx+r8ZAKM56mLRlmLExWVGoedg0hIcp1OXnzRLoyQAas9eXDuhNa6QPwy3OGLAejXmm1jr4Eax04M3cXWEny1SB7jST4bUjyzsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIyXJY9OJInxuz0QKRSODYMLWhOZ2v8QhASOe9jb6fhZpnp1Fpjwvz4eGn76FE9GJ9ohsIsCtacq5krP94RMHvUDBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAAK9UqxC9l6VCoJ73s5iJ3QzTlKTM6d+mzcl+vi0jW6dIxvp6877brTo9ZfNqq8l0MbG75MLS9uDkfKYCA0UvXWEFExowiZzlvpFS261pQXu3btWno/ikncgIScUmXjXgBAVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKmtYi+9xoJU5dK/RNTQ/+YM7mbASJGDR17StZT16H3XpgYIAAUCkNADAAkHBAcAAQsJCQIOAAgACQMQJwAAAAAAAAYGAAIBCgUNAQENBAMKAgAKDBCcqAAAAAAABgwANGp1cGl0ZXItMTA4MGM1MjMtZGNmMy00ZDFkLWJhODktNDQ4NTE2MTcwZDFiOmJ1eWJhY2s=',
+    user: '7cjEct8b9jCAyQaCTefikqXkh9iU3j8BaUVdX7pWf3Lc',
+    amount: '11050000',
+    nft: 'E8u1ezgQJrZ7CNFr6mx7LzSCtbwZL62hNngoqWcb1ZeS',
+  },
+  {
+    // https://explorer.solana.com/tx/5c3JDYakj1EEwM1hMGcSYQWWSNNVHGcH7vDL5tHzxQz4ngDZydhuFhnyp8QQjxGX3kQdTbzrvKhCHVoYko6Ww88V
+    name: 'buyback core — mainnet, fixture 2',
+    expectedStandard: 'core',
+    scope: Network.Mainnet,
+    wire: 'AuZI6aKpJIgcKavhzCZU86fpWZVRIw3sSIdQ/M4F0wwrX+RemJ1hxrKJE49t4AFSqIuXSUS1uJsLQqle3eiy1w4PP/s+Ew6iZDav//qRzJ4H22mF2H1NleQaZYJRR76Pqfh/QL6mSFBLoX7em8N5QCNHQbzpRFFzhxcEKiaZfzMEAgEJDud71hNwnx/P2MtkMWPpufVol1UMbaqjUg49GQh2vvz+GJFckPA+y9Zk5lYi4X4ZV+gmsPdbYuD8zHFARjW2nesYi4DycDjvZ8pbu8w4VPL1LrcSiNjjCKkvD9HxjhO0thsFQoLtzbcuh+0YGobImMaaeC5r2fhbU+1VEYkgD3dBtGWYsTFZUah52DSEhynU5efNEujJABqz15cO6E1rpA8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIyXJY9OJInxuz0QKRSODYMLWhOZ2v8QhASOe9jb6fhZpnp1Fpjwvz4eGn76FE9GJ9ohsIsCtacq5krP94RMHvUDBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAAK9UqxC9l6VCoJ73s5iJ3QzTlKTM6d+mzcl+vi0jW6dIxvp6877brTo9ZfNqq8l0MbG75MLS9uDkfKYCA0UvXWEFSlNamSkhBk0k6HFg2jh8fDW13bySu4HkH6hAQQVEjQv8U+R5FIEONWiY3Ji7Ss2BYifdpsqQNp1jAdim/bTcBt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKmUZVQrFDE+F8zFxZJFYnkZ9lH8kSOmOB05ShGfm93xEwYIAAUCkNADAAkHAgcAAQwJCQIOAAgACQMQJwAAAAAAAAYGAAMBCgUNAQENBAQKAwAKDIDspwkAAAAABgsAMnNsYWJ6LWNjNzkxMTcyLWJjNTgtNDk0OS1hZTg1LTRiMGQ1ZTNhMjVlNjpidXliYWNr',
+    user: '2euLumARMfXPW4REBXoYrLdLoWqTmXaHUNXD4ZJiPpAe',
+    amount: '162000000',
+    nft: '2epARjc84XVnkTcWgaXSxF4w6ZDT7Usj5aRnsmaQmRG1',
+  },
+  {
     // https://explorer.solana.com/tx/GWqYLJgJxmhK9jb1zKm9wSKp4sSLv25UK5u1QxxVfy33CmFjSfzmoeWzvXdf66igfMMAjNzWkno5bUdhTewk1wG?cluster=devnet
     name: 'buyback cnft-core — devnet',
     expectedStandard: 'cnft-core',

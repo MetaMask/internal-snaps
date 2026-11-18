@@ -26,7 +26,7 @@ Copy `.env.sample` to `.env` and configure it as needed.
 
 ## Pack Partner signing (MetaMask client only)
 
-`signPackPartnerBuy` signs a pack purchase. `signPackPartnerBuyback` signs the sale of a Bubblegum V2 compressed NFT (`cnft-core`) for an exact USDC refund. Both add the selected account's signature to a Pack Partner presigned transaction. They are available only through `onClientRequest` and return `{ signedTransaction, signature }` (base64 wire bytes and the base58 first signature). Mobile handles confirmation and broadcasting.
+`signPackPartnerBuy` signs a pack purchase. `signPackPartnerBuyback` signs the sale of a Bubblegum V2 compressed NFT (`cnft-core`) or Metaplex Core asset (`core`) for an exact USDC refund. Both add the selected account's signature to a Pack Partner presigned transaction. They are available only through `onClientRequest` and return `{ signedTransaction, signature }` (base64 wire bytes and the base58 first signature). Mobile handles confirmation and broadcasting.
 
 The client handler validates the request and resolves the keyring account. `WalletService` delegates to the stateless `PackPartnerSigner`, which uses the existing `SolanaConnection`, codecs and key derivation. It does not fetch offers, keep a purchase journal or expose a balance API.
 
@@ -41,7 +41,7 @@ Both methods require these fields. Unknown fields are rejected.
 | `transaction`    | Canonical base64 wire transaction with a valid partner presignature and no user signature.                    |
 | `context.amount` | Positive u64 integer string in USDC base units (six decimals); no floating-point numbers or policy overrides. |
 
-A buyback also requires `context.assetAddress` (the selected Bubblegum asset ID) and `context.expectedStandard` (`cnft-core`). The request validator rejects unsupported labels, including `unknown`; the signer verifies the corresponding NFT transfer before signing.
+A buyback also requires `context.assetAddress` (the selected asset ID) and `context.expectedStandard` (`core` or `cnft-core`). The request validator rejects unsupported labels, including `unknown`; the signer verifies the corresponding NFT transfer before signing.
 
 Mobile confirms the purchase price or buyback refund in USDC base units, selects the matching API/network, submits the signed response and owns recovery. Guard failure must never fall back to another signer. A purchase signs only the USDC payment: Pack Partner selects and delivers the NFT later through `openPack`, which the Snap cannot guarantee. Mobile's current opening request passes only the memo; a future `altPlayerAddress` must remain absent or equal the confirmed wallet. Balance reads remain in Mobile, through the asset controller on mainnet and asset API client on devnet.
 
@@ -58,6 +58,10 @@ Mainnet and Devnet use the same validation code and separate hardcoded `PACK_PAR
 - Shared partner SOL/USDC balances can change between independent reads. The authenticated transfer and exact user delta prove the amount; token ownership and authority remain checked. The compressed transfer may also update its Merkle tree and the protocol's fee accumulator as described below. All other accounts must remain unchanged.
 
 The private orchestrator runs `#prepareTransaction`, `#validateInstructions`, `#simulateTransaction`, `#validateEffects`, then `#signTransaction`. No stage is exposed separately. RPC, simulation or guard failures cannot return signed bytes.
+
+### Metaplex Core buybacks
+
+The mainnet-only `core` profile accepts one uncompressed transfer to a configured inventory address. The asset must belong to the configured collection and move from the user to that recipient without losing lamports. The readonly collection uses the same counter checks as Bubblegum V2. The historical transaction tests verify two mainnet presignatures and instruction layouts up to the RPC snapshot.
 
 ### Bubblegum V2 buybacks
 

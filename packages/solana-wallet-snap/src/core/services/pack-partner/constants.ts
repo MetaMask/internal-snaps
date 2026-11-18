@@ -7,11 +7,17 @@ import { Network } from '../../constants/solana';
 /** Maximum user-paid network fee, including priority fees: 0.0001 SOL. */
 export const PACK_PARTNER_MAX_FEE = 100_000n;
 
+export type PackPartnerCorePolicy = Readonly<{
+  collection: Address;
+  recipients: readonly Address[];
+}>;
+
 type PackPartnerNetworkConfig = Readonly<{
   signers: readonly Address[];
   memoPrograms: readonly Address[];
   usdcMint: Address;
   buyback: Readonly<{
+    core?: PackPartnerCorePolicy;
     'cnft-core'?: Readonly<{ collection: Address }>;
   }>;
 }>;
@@ -36,6 +42,13 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
     ]),
     usdcMint: address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'),
     buyback: Object.freeze({
+      core: Object.freeze({
+        collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
+        recipients: Object.freeze([
+          address('Low6UekJP3QrFVMfNRTL8CPK2SiGFhvp57sgF2pkmVu'),
+          address('onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs'),
+        ]),
+      }),
       'cnft-core': Object.freeze({
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
       }),

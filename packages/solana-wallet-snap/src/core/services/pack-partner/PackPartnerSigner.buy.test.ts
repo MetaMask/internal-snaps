@@ -492,6 +492,28 @@ describe('PackPartnerSigner purchases and shared guards', () => {
     expect(rpc.sendTransaction).not.toHaveBeenCalled();
   });
 
+  it.each(['core'] as const)(
+    'rejects unconfigured devnet %s before RPC or key derivation',
+    async (expectedStandard) => {
+      const { account, wire } = await fixture({ network: Network.Devnet });
+
+      await expect(
+        new PackPartnerSigner(connection).signBuyback(
+          account,
+          wire,
+          {
+            amount: '25000000',
+            assetAddress: account.address,
+            expectedStandard,
+          },
+          Network.Devnet,
+        ),
+      ).rejects.toThrow('No reviewed Pack Partner buyback configuration');
+      expect(connection.getRpc).not.toHaveBeenCalled();
+      expect(deriveSolanaKeypair).not.toHaveBeenCalled();
+    },
+  );
+
   it('rejects a missing cnft-core buyback profile before RPC or key derivation', async () => {
     const { account, wire } = await fixture();
     const configured = getPackPartnerNetworkConfig(Network.Mainnet);
