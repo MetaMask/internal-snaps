@@ -37,10 +37,14 @@ export default mergeConfig(
       coverage: {
         exclude: ['src/utils/logger.ts'],
         thresholds: {
-          branches: 85.64,
-          functions: 95.68,
-          lines: 95.96,
-          statements: 95.93,
+          // Re-derived after the locale catalogs moved to
+          // `@metamask/snap-networks-utils`: the shared `createI18n` and static
+          // catalog imports replaced fully-covered local i18n code, slightly
+          // lowering the ratios.
+          branches: 85.56,
+          functions: 95.66,
+          lines: 95.95,
+          statements: 95.92,
         },
       },
     },

@@ -1,7 +1,7 @@
 import type { Network } from '@metamask/bitcoindevkit';
 import { BdkErrorCode } from '@metamask/bitcoindevkit';
+import { localeCatalogs } from '@metamask/snap-networks-utils';
 
-import enMessages from '../../../locales/en.json';
 import type { CurrencyRate } from '../../entities';
 import { CurrencyUnit } from '../../entities';
 import {
@@ -27,7 +27,7 @@ describe('errorCodeToLabel', () => {
   });
 
   it('has an English translation for every BdkErrorCode label', () => {
-    const translationKeys = new Set(Object.keys(enMessages.messages));
+    const translationKeys = new Set(Object.keys(localeCatalogs.en));
     for (const name of Object.keys(BdkErrorCode).filter((key) =>
       Number.isNaN(Number(key)),
     )) {
