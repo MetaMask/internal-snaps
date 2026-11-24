@@ -9,8 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add client-only guarded Pack Partner purchase signing on Solana mainnet and devnet.
-
+- Add the client-only `signPackPartnerBuy` method to sign Pack Partner purchases on Solana mainnet and devnet ([#655](https://github.com/MetaMask/internal-snaps/pull/655)).
 - Add security fields to the "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized" events for in-app sends and dApp transactions ([#674](https://github.com/MetaMask/internal-snaps/pull/674))
   - Sign-only requests report only "Transaction Approved" and "Transaction Rejected", since nothing is submitted
 
