@@ -1,8 +1,9 @@
+import type { LocalizedMessage } from '@metamask/snap-networks-utils';
+import { i18n } from '@metamask/snap-networks-utils';
+
 import { isTransactionDeadlinePassedError } from '../../../services/transaction-scan/isTransactionDeadlinePassedError';
 import type { TransactionScanError } from '../../../services/transaction-scan/types';
 import type { Preferences } from '../../../types/snap';
-import type { LocalizedMessage } from '../../../utils/i18n';
-import { i18n } from '../../../utils/i18n';
 
 /**
  * Maps error codes to user-friendly messages

@@ -1,5 +1,8 @@
-import { ActionHeader } from '@metamask/snap-networks-utils';
-import type { ExtendedKeyringAccount } from '@metamask/snap-networks-utils';
+import { ActionHeader, i18n } from '@metamask/snap-networks-utils';
+import type {
+  ExtendedKeyringAccount,
+  Locale,
+} from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import {
   Address,
@@ -17,8 +20,6 @@ import {
 import { Networks } from '../../../../constants';
 import type { Network } from '../../../../constants';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
-import type { Locale } from '../../../../utils/i18n';
-import { i18n } from '../../../../utils/i18n';
 import { ConfirmSignMessageFormNames } from './events';
 
 export type ConfirmSignMessageProps = {

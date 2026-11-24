@@ -1,4 +1,4 @@
-import { TransactionAlert } from '@metamask/snap-networks-utils';
+import { i18n, TransactionAlert } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Banner, Box, Text } from '@metamask/snaps-sdk/jsx';
 import type { GenericSnapElement } from '@metamask/snaps-sdk/jsx';
@@ -6,7 +6,6 @@ import type { GenericSnapElement } from '@metamask/snaps-sdk/jsx';
 import { TRANSACTION_TAPOS_EXPIRED } from '../../../services/transaction-scan/isTransactionDeadlinePassedError';
 import type { TransactionScanResult } from '../../../services/transaction-scan/types';
 import type { FetchStatus, Preferences } from '../../../types/snap';
-import { i18n } from '../../../utils/i18n';
 import { getTransactionAlertProps } from '../utils/getTransactionAlertProps';
 
 type TransactionBannersProps = {

@@ -1,4 +1,4 @@
-import { Asset } from '@metamask/snap-networks-utils';
+import { Asset, i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Box, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 import type { IconProps } from '@metamask/snaps-sdk/jsx';
@@ -8,7 +8,6 @@ import type { Fee, ResourceUsage } from '../../../services/send/types';
 import { FetchStatus } from '../../../types/snap';
 import type { Preferences } from '../../../types/snap';
 import { formatFiat } from '../../../utils/formatFiat';
-import { i18n } from '../../../utils/i18n';
 import { isFetchStatusLoadingOrFetching } from '../../../utils/isFetchStatusLoadingOrFetching';
 import { tokenToFiat } from '../../../utils/tokenToFiat';
 

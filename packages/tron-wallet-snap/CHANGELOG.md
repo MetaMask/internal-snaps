@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use `i18n` and the locale catalogs shared through `@metamask/snap-networks-utils` instead of a local i18n implementation and `locales/` directory, which is no longer published with the snap. The snap now serves every available locale instead of only English and Spanish, falling back to English per message, and the unified shared copy slightly changes some user-facing strings ([#667](https://github.com/MetaMask/internal-snaps/pull/667))
 - **BREAKING:** Remove the Snap's local asset state, asset synchronization and special-asset derivation. Asset reads now go through the AssetsController, and the send, fee and staking flows read their balances on demand. Bandwidth, energy and staking positions are no longer exposed as Snap-owned assets: `getAccountAssets` no longer returns them, and `getAccountBalances` reports them as `metadata` on the native TRX balance, matching the Accounts API and AssetsController shape ([#737](https://github.com/MetaMask/internal-snaps/pull/737))
 
 ## [4.6.0]
