@@ -1,3 +1,4 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import {
   Box,
@@ -10,7 +11,6 @@ import {
 
 import type { KnownCaip2ChainId } from '../../../api';
 import type { ReadableAuthorizationJson } from '../../../services/transaction/OperationMapper';
-import { i18n } from '../../../utils';
 import { getInvocationDetailParams, getParam } from '../utils';
 import { InvocationSummary } from './InvocationSummary';
 import { ReadableParamsList } from './ReadableParamsList';

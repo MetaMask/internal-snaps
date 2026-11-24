@@ -1,6 +1,8 @@
+import type { Locale } from '@metamask/snap-networks-utils';
 import {
   ActionHeader,
   Asset,
+  i18n,
   requiresMaliciousAcknowledgement,
 } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
@@ -16,8 +18,7 @@ import {
 
 import type { StellarKeyringAccount } from '../../../../services/account';
 import type { StellarAssetMetadata } from '../../../../services/asset-metadata';
-import type { Locale } from '../../../../utils';
-import { getAssetReference, i18n } from '../../../../utils';
+import { getAssetReference } from '../../../../utils';
 import type {
   ConfirmationBaseProps,
   ContextWithPrices,

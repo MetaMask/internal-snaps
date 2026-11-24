@@ -1,7 +1,6 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Box, Copyable, Text as SnapText } from '@metamask/snaps-sdk/jsx';
-
-import { i18n } from '../../../utils';
 
 export type InvocationSummaryProps = {
   locale: string;

@@ -1,7 +1,9 @@
-import { ConfirmationFooter as SharedConfirmationFooter } from '@metamask/snap-networks-utils';
+import {
+  ConfirmationFooter as SharedConfirmationFooter,
+  i18n,
+} from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
-import { i18n } from '../../../utils';
 import { MaliciousAcknowledgementFormNames } from '../views/MaliciousAcknowledgement/constants';
 
 type ConfirmationFooterProps = {

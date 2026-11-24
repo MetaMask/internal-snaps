@@ -1,5 +1,7 @@
+import type { Locale, LocalizedMessage } from '@metamask/snap-networks-utils';
 import {
   ActionHeader,
+  i18n,
   requiresMaliciousAcknowledgement,
 } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
@@ -19,8 +21,6 @@ import {
 import type { StellarKeyringAccount } from '../../../../services/account';
 import type { ReadableTransactionJson } from '../../../../services/transaction';
 import { StellarOperationType } from '../../../../services/transaction';
-import type { Locale, LocalizedMessage } from '../../../../utils';
-import { i18n } from '../../../../utils';
 import type { ConfirmationBaseProps, FeeData } from '../../api';
 import { FetchStatus } from '../../api';
 import { Authorizations } from '../../components/Authorizations';

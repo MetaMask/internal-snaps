@@ -1,4 +1,5 @@
-import { ActionHeader } from '@metamask/snap-networks-utils';
+import type { Locale } from '@metamask/snap-networks-utils';
+import { ActionHeader, i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import {
   Box,
@@ -9,8 +10,6 @@ import {
   Text as SnapText,
 } from '@metamask/snaps-sdk/jsx';
 
-import type { Locale } from '../../../../utils';
-import { i18n } from '../../../../utils';
 import { generateAddressQrCode } from '../../qrcode';
 
 export type AccountActivationPromptProps = {
