@@ -57,6 +57,8 @@ export type {
   TransactionSecurityProperties,
 } from './services/security-alerts/utils';
 export { safeMerge } from './utils/safeMerge/safeMerge';
+export { FALLBACK_LANGUAGE, i18n, localeCatalogs } from './utils/i18n/i18n';
+export type { Locale, LocalizedMessage } from './utils/i18n/i18n';
 export {
   resolveFlowTransactionType,
   resolveUnifiedSwapTransactionType,

@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.packages.libs.build.json",
   "compilerOptions": {
+    "resolveJsonModule": true,
     "jsx": "react-jsx",
     "jsxImportSource": "@metamask/snaps-sdk",
     "outDir": "./dist",
@@ -37,5 +38,5 @@
   /**
    * Unlike `tsconfig.json`, for builds, we only include the source code.
    */
-  "include": ["./src"]
+  "include": ["./src", "./src/**/*.json"]
 }
