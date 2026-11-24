@@ -1,4 +1,4 @@
-import type { Locale } from '../utils/i18n';
+import type { Locale } from '@metamask/snap-networks-utils';
 
 export type Preferences = {
   locale: Locale;

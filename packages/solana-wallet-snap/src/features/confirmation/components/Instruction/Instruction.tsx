@@ -1,12 +1,11 @@
-import { deserialize } from '@metamask/snap-networks-utils';
+import type { Locale } from '@metamask/snap-networks-utils';
+import { deserialize, i18n } from '@metamask/snap-networks-utils';
 import { Address, Box, Link, Section, Text } from '@metamask/snaps-sdk/jsx';
 import { isAddress } from '@solana/kit';
 
 import type { Network } from '../../../../core/constants/solana';
 import { addressToCaip10 } from '../../../../core/utils/addressToCaip10';
 import { getSolanaExplorerUrl } from '../../../../core/utils/getSolanaExplorerUrl';
-import type { Locale } from '../../../../core/utils/i18n';
-import { i18n } from '../../../../core/utils/i18n';
 import type { InstructionParseResult } from '../../../../entities';
 import { truncateInstructionData } from '../../../../entities';
 

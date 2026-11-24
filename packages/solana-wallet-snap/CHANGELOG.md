@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use `i18n` and the locale catalogs shared through `@metamask/snap-networks-utils` instead of a local i18n implementation and `locales/` directory, which is no longer published with the snap. The snap now serves every available locale instead of only English and Spanish, falling back to English per message, and the unified shared copy slightly changes some user-facing strings ([#668](https://github.com/MetaMask/internal-snaps/pull/668))
 - Read Solana assets and metadata from the `AssetsController`. The Snap no longer tracks or persists local asset state, checks the assets migration feature flag, or subscribes to balance WebSockets; transaction history sync reads controller assets and the signature WebSocket remains. The keyring asset methods (`getAccountAssets` and `getAccountBalances`) keep fetching live balances from the Solana RPC nodes as the fallback data source, using the Token API for token metadata. ([#736](https://github.com/MetaMask/internal-snaps/pull/736))
 - Show sponsored network fees as struck through with an "Included" label, replacing the "You pay" row. ([#664](https://github.com/MetaMask/internal-snaps/pull/664))
 

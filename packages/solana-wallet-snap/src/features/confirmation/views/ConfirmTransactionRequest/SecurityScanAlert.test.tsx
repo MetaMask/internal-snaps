@@ -1,8 +1,8 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import { assertJSXElement } from '@metamask/snaps-sdk/jsx';
 
 import type { TransactionScanResult } from '../../../../core/services/transaction-scan/types';
 import type { Preferences } from '../../../../core/types/snap';
-import { i18n } from '../../../../core/utils/i18n';
 import { SecurityScanAlert } from './SecurityScanAlert';
 
 const translate = i18n('en');

@@ -1,9 +1,9 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Banner, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 
 import type { TransactionScanResult } from '../../../../core/services/transaction-scan/types';
 import type { FetchStatus, Preferences } from '../../../../core/types/snap';
-import { i18n } from '../../../../core/utils/i18n';
 import { getErrorMessage } from './getErrorMessage';
 
 type TransactionFailureAlertProps = {

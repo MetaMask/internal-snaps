@@ -1,5 +1,8 @@
-import { ActionHeader } from '@metamask/snap-networks-utils';
-import type { ExtendedKeyringAccount } from '@metamask/snap-networks-utils';
+import { ActionHeader, i18n } from '@metamask/snap-networks-utils';
+import type {
+  ExtendedKeyringAccount,
+  Locale,
+} from '@metamask/snap-networks-utils';
 import {
   Address,
   Box,
@@ -19,8 +22,6 @@ import { Networks } from '../../../../core/constants/solana';
 import type { Network } from '../../../../core/constants/solana';
 import { SOL_IMAGE_SVG } from '../../../../core/test/mocks/solana-image-svg';
 import { addressToCaip10 } from '../../../../core/utils/addressToCaip10';
-import type { Locale } from '../../../../core/utils/i18n';
-import { i18n } from '../../../../core/utils/i18n';
 import { parseOrigin } from '../../../../core/utils/parseOrigin';
 import { ConfirmSignMessageFormNames } from './events';
 

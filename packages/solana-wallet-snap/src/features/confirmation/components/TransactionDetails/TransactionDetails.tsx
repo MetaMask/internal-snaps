@@ -1,4 +1,8 @@
-import { DEFAULT_METAMASK_ORIGIN, Asset } from '@metamask/snap-networks-utils';
+import {
+  Asset,
+  DEFAULT_METAMASK_ORIGIN,
+  i18n,
+} from '@metamask/snap-networks-utils';
 import type { SnapComponent } from '@metamask/snaps-sdk/jsx';
 import {
   Address,
@@ -18,7 +22,6 @@ import type { FetchStatus, Preferences } from '../../../../core/types/snap';
 import { addressToCaip10 } from '../../../../core/utils/addressToCaip10';
 import { formatCryptoBalance } from '../../../../core/utils/formatCryptoBalance';
 import { formatFiat } from '../../../../core/utils/formatFiat';
-import { i18n } from '../../../../core/utils/i18n';
 import { parseOrigin } from '../../../../core/utils/parseOrigin';
 import { tokenToFiat } from '../../../../core/utils/tokenToFiat';
 import type { FeePayment } from '../../utils/analyzeFeePayment';

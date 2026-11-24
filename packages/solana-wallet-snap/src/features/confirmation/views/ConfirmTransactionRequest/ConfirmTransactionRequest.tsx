@@ -2,6 +2,7 @@ import type { SecurityAlertResponse } from '@metamask/snap-networks-utils';
 import {
   ActionHeader,
   ConfirmationFooter,
+  i18n,
   MaliciousAcknowledgementFormNames,
   MaliciousAcknowledgementScreen,
   requiresMaliciousAcknowledgement,
@@ -9,7 +10,6 @@ import {
 import { Box, Container } from '@metamask/snaps-sdk/jsx';
 
 import { Networks } from '../../../../core/constants/solana';
-import { i18n } from '../../../../core/utils/i18n';
 import { Advanced } from '../../components/Advanced/Advanced';
 import { EstimatedChanges } from '../../components/EstimatedChanges/EstimatedChanges';
 import { TransactionDetails } from '../../components/TransactionDetails/TransactionDetails';
