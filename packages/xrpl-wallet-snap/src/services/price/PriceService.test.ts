@@ -1,5 +1,6 @@
 import { InMemoryCache } from '@metamask/snap-networks-utils';
 import type { CaipAssetType } from '@metamask/utils';
+import type { MockInstance } from 'vitest';
 
 import { AppConfig } from '../../config';
 import { logger } from '../../utils';
@@ -19,10 +20,19 @@ const minimalSpot = (id: string, price: number): SpotPrice => ({
 
 const SPOT_PRICES_CACHE_KEY_PREFIX = 'PriceService:getSpotPrices' as const;
 
-const cacheKeySpotPrice = (assetId: CaipAssetType, vsCurrency: string) =>
-  `${SPOT_PRICES_CACHE_KEY_PREFIX}:${assetId}:${vsCurrency}`;
+const cacheKeySpotPrice = (
+  assetId: CaipAssetType,
+  vsCurrency: string,
+): string => `${SPOT_PRICES_CACHE_KEY_PREFIX}:${assetId}:${vsCurrency}`;
 
-function createPriceServiceTest() {
+function createPriceServiceTest(): {
+  service: PriceService;
+  cache: InMemoryCache;
+  mgetSpy: MockInstance<InMemoryCache['mget']>;
+  msetSpy: MockInstance<InMemoryCache['mset']>;
+  getSpotPricesSpy: MockInstance<PriceApiClient['getSpotPrices']>;
+  trackErrorSpy: MockInstance<typeof errorsUtils.trackError>;
+} {
   const cache = new InMemoryCache(logger);
   const mgetSpy = vi.spyOn(cache, 'mget');
   const msetSpy = vi.spyOn(cache, 'mset');

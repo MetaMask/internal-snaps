@@ -78,7 +78,7 @@ export class PriceApiClient {
         undefined,
         this.#fetch,
       );
-      const spotPrices = JSON.parse(body);
+      const spotPrices = JSON.parse(body) as unknown;
       assertHttpResponse(spotPrices, GetSpotPricesResponseStruct);
 
       return spotPrices;

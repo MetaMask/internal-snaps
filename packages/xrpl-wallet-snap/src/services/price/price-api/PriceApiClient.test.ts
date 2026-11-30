@@ -11,6 +11,7 @@ import {
   USDC_IOU,
   USDC_MPT,
 } from '../../asset-metadata/__mocks__/assets.fixtures';
+import type { SpotPrice, SpotPricesResponse } from './api';
 import { PriceApiClient } from './PriceApiClient';
 
 const baseUrl = 'https://price.test';
@@ -28,7 +29,7 @@ function createJsonResponse(
   } as unknown as Response;
 }
 
-function createMinimalSpotPrice(id: string, price: number) {
+function createMinimalSpotPrice(id: string, price: number): SpotPrice {
   return { id, price };
 }
 
@@ -67,12 +68,12 @@ describe('PriceApiClient', () => {
     it.each([
       {
         name: 'default vsCurrency',
-        invoke: (client: PriceApiClient) => client.getSpotPrices([USDC_IOU]),
+        invoke: (client: PriceApiClient): Promise<SpotPricesResponse> => client.getSpotPrices([USDC_IOU]),
         expectedVsCurrency: 'usd',
       },
       {
         name: 'custom vsCurrency',
-        invoke: (client: PriceApiClient) =>
+        invoke: (client: PriceApiClient): Promise<SpotPricesResponse> =>
           client.getSpotPrices([USDC_IOU], 'eur'),
         expectedVsCurrency: 'eur',
       },
@@ -143,7 +144,7 @@ describe('PriceApiClient', () => {
     it.each([
       {
         name: 'HTTP error response',
-        setup: (mockFetch: MockedFunction<typeof fetch>) => {
+        setup: (mockFetch: MockedFunction<typeof fetch>): void => {
           mockFetch.mockResolvedValue(
             createJsonResponse({}, { ok: false, status: 503 }),
           );
@@ -153,7 +154,7 @@ describe('PriceApiClient', () => {
       },
       {
         name: 'invalid response body',
-        setup: (mockFetch: MockedFunction<typeof fetch>) => {
+        setup: (mockFetch: MockedFunction<typeof fetch>): void => {
           mockFetch.mockResolvedValueOnce(
             createJsonResponse({ notValid: true }),
           );
@@ -163,7 +164,7 @@ describe('PriceApiClient', () => {
       },
       {
         name: 'network fetch rejection',
-        setup: (mockFetch: MockedFunction<typeof fetch>) => {
+        setup: (mockFetch: MockedFunction<typeof fetch>): void => {
           mockFetch.mockRejectedValue(
             Object.assign(new Error('network down'), {
               cause: { code: 'ECONNREFUSED' },
