@@ -292,4 +292,48 @@ describe('TransactionAutofiller', () => {
     expect(batch.RawTransactions[0]?.RawTransaction.Sequence).toBe(11);
     expect(batch.RawTransactions[1]?.RawTransaction.Sequence).toBe(12);
   });
+
+  it('numbers same-account inners from the ledger sequence when the outer batch uses a ticket', async () => {
+    const { autofiller: service, networkService } = autofiller();
+    const filled = await service.autofill(
+      {
+        TransactionType: 'Batch',
+        Account: account,
+        TicketSequence: 42,
+        Flags: 1,
+        RawTransactions: [
+          {
+            RawTransaction: {
+              TransactionType: 'Payment',
+              Account: account,
+              Destination: destination,
+              Amount: '10',
+              Flags: 0x4000_0000,
+            },
+          },
+          {
+            RawTransaction: {
+              TransactionType: 'Payment',
+              Account: account,
+              Destination: destination,
+              Amount: '20',
+              Flags: 0x4000_0000,
+            },
+          },
+        ],
+      },
+      KnownCaip2ChainId.Mainnet,
+    );
+
+    const batch = filled as Extract<
+      XrplTransaction,
+      { TransactionType: 'Batch' }
+    >;
+    expect(batch.Sequence).toBe(0);
+    expect(batch.TicketSequence).toBe(42);
+    // Ticket does not consume the account sequence (mock ledger Sequence is 10).
+    expect(batch.RawTransactions[0]?.RawTransaction.Sequence).toBe(10);
+    expect(batch.RawTransactions[1]?.RawTransaction.Sequence).toBe(11);
+    expect(networkService.fetchAccountInfo).toHaveBeenCalled();
+  });
 });

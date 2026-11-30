@@ -103,7 +103,8 @@ export class TransactionAutofiller {
       raw.TransactionType === XrplTransactionType.Batch &&
       fillItems.has(TransactionAutofillerFillItems.batch);
 
-    // Outer Sequence must be known before batch inners (inner[n] = outer + n).
+    // Outer Sequence must be known before batch inners (same-account inners
+    // start at outer + 1, or at the ledger sequence when the outer uses a ticket).
     if (shouldFillSequence) {
       await this.fillSequence(raw, scope, useCache);
     }
@@ -279,14 +280,21 @@ export class TransactionAutofiller {
     const nextSequence = new Map<string, number>();
     await Promise.all(
       [...accountsToLoad].map(async (account) => {
-        // Outer Batch Sequence is already filled; inners for that account start
-        // at outer + 1. Other accounts start at their current ledger sequence.
-        if (
-          account === transaction.Account &&
-          transaction.Sequence !== undefined
-        ) {
-          nextSequence.set(account, transaction.Sequence + 1);
-          return;
+        // Outer Batch Sequence is already filled. Same-account inners normally
+        // start at outer + 1. A ticketed outer does not consume the ledger
+        // sequence, so those inners start at the account's current sequence.
+        if (account === transaction.Account) {
+          if (transaction.TicketSequence !== undefined) {
+            nextSequence.set(
+              account,
+              await this.#loadCurrentSequence(account, scope, useCache),
+            );
+            return;
+          }
+          if (transaction.Sequence !== undefined) {
+            nextSequence.set(account, transaction.Sequence + 1);
+            return;
+          }
         }
         const current = await this.#loadCurrentSequence(
           account,
