@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Uncategorized
+
+- chore(braze-snap): scaffold package, ownership, and dependencies ([#721](https://github.com/MetaMask/internal-snaps/pull/721))
+
 ### Added
 
 - Add the `syncUser` JSON-RPC method, which identifies the device as a Braze user with the Braze Web SDK `7.0.0`, running without DOM and cookies, and returns `{ flushed }` to report whether queued data flushed ([#722](https://github.com/MetaMask/internal-snaps/pull/722))
