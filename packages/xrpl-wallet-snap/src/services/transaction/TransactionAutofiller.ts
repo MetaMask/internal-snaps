@@ -301,6 +301,12 @@ export class TransactionAutofiller {
         }
         inner.Sequence = sequence;
         nextSequence.set(account, sequence + 1);
+      } else if (inner.Sequence !== undefined) {
+        const { Account: account } = inner;
+        const next = nextSequence.get(account);
+        if (next !== undefined) {
+          nextSequence.set(account, Math.max(next, inner.Sequence + 1));
+        }
       }
       // Batch inner transactions MUST have no fee or signing pubkey.
       inner.Fee = '0';

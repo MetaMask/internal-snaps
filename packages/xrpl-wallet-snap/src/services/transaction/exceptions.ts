@@ -81,10 +81,10 @@ export class TransactionExpireException extends TransactionValidationException {
  */
 export class UnsupportedTransactionTypeException extends TransactionValidationException {
   /**
-   * @param operationType - Unsupported type or operation label.
+   * @param transactionType - Unsupported type or operation label.
    */
-  constructor(operationType: string) {
-    super(`Unsupported operation type: ${operationType}`);
+  constructor(transactionType: string) {
+    super(`Unsupported operation type: ${transactionType}`);
   }
 }
 
@@ -183,7 +183,7 @@ export class TrustlineNotFoundException extends TransactionValidationException {
 
 /**
  * Thrown when a payment uses a trust line that exists but is not issuer-authorized
- * (`peer_authorized` / rippled peer authorization is false).
+ * under Require Auth (`peer_authorized` omitted or false; omission means false).
  */
 export class TrustlineNotAuthorizedException extends TransactionValidationException {
   readonly assetId: KnownCaip19AssetIdOrSlip44Id;

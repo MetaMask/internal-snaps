@@ -40,6 +40,9 @@ export type AccountState = ReserveLedgerMeta & {
   requireDestTag: boolean;
   /** AccountRoot `lsfGlobalFreeze`. Freezes every token this account issues. */
   globalFreeze: boolean;
+  /** AccountRoot `lsfRequireAuth`. Holders need issuer authorization to hold IOUs. */
+  requireAuthorization: boolean;
+  transferRate: number;
   trustlines: Map<KnownCaip19IouAssetId, LineState>;
   mptokens: Map<KnownCaip19MptAssetId, MptState>;
 };
@@ -84,3 +87,10 @@ export type TypedTransactionSimulator<TransactionJson> = {
    */
   apply(ctx: SimulationContext, transaction: TransactionJson): void;
 };
+
+export const PaymentType = {
+  Iou: 'iou',
+  Native: 'native',
+} as const;
+
+export type PaymentType = (typeof PaymentType)[keyof typeof PaymentType];

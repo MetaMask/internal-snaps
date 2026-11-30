@@ -326,6 +326,10 @@ export const AccountInfoResponseStruct = mergeBaseRpcResponseStruct(
        * Account paying this account's base reserve. Omitted when this account pays its own.
        */
       Sponsor: optional(string()),
+      /**
+       * Issuer transfer fee in billionths.
+       */
+      TransferRate: optional(UnSignedIntegerStruct),
     }),
     account_flags: AccountFlagsStruct,
   }),

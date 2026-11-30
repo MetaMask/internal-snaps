@@ -325,6 +325,8 @@ export class TransactionSimulator {
       paysOwnBaseReserve: account.paysOwnBaseReserve,
       requireDestTag: account.requireDestTag,
       globalFreeze: account.flags?.lsfGlobalFreeze === true,
+      requireAuthorization: account.flags?.lsfRequireAuth === true,
+      transferRate: account.transferRate ?? 0,
       trustlines,
       mptokens,
     };

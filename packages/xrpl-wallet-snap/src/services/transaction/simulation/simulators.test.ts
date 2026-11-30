@@ -1,10 +1,11 @@
 import { BigNumber } from 'bignumber.js';
-import type { MPTokenAuthorize, Payment } from 'xrpl';
+import type { MPTokenAuthorize, Payment, TrustSet } from 'xrpl';
 import { MPTokenAuthorizeFlags } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../../api';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../../utils';
 import {
+  InsufficientBalanceException,
   InsufficientBalanceToCoverBaseReserveException,
   MptHoldingNotFoundException,
   RemoveMptWithNonZeroBalanceException,
@@ -12,21 +13,36 @@ import {
   TransactionValidationException,
   TrustlineExceedLimitException,
   TrustlineFrozenException,
+  TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
 } from '../exceptions';
 import type { AccountState, SimulationContext } from './api';
-import { MPTokenAuthorizeSimulator, PaymentSimulator } from './simulators';
+import {
+  MPTokenAuthorizeSimulator,
+  PaymentSimulator,
+  TrustSetSimulator,
+} from './simulators';
 
 const holder = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 const issuer = 'rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY';
 const assetId = toCaip19IouAssetId(KnownCaip2ChainId.Mainnet, 'USD', issuer);
 const mptIssuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
 const mptAssetId = toCaip19MptAssetId(KnownCaip2ChainId.Mainnet, mptIssuanceId);
+/** 1% transfer fee. */
+const TRANSFER_RATE_1_PERCENT = 1_010_000_000;
 
 function account(
   balance: string,
   freeze = false,
   globalFreeze = false,
+  requireAuthorization = false,
+  /**
+   * Issuer authorization on the holder's line. Pass `null` to omit the field
+   * (as `account_lines` does when unauthorized). Default params cannot express
+   * that with `undefined`.
+   */
+  peerAuthorized: boolean | null = true,
+  transferRate = 0,
 ): AccountState {
   return {
     nativeRawBalance: new BigNumber('10000000'),
@@ -37,13 +53,15 @@ function account(
     paysOwnBaseReserve: true,
     requireDestTag: false,
     globalFreeze,
+    requireAuthorization,
+    transferRate,
     trustlines: new Map([
       [
         assetId,
         {
           balance: new BigNumber(balance),
           limit: new BigNumber('100'),
-          peerAuthorized: true,
+          peerAuthorized: peerAuthorized === null ? undefined : peerAuthorized,
           freeze,
         },
       ],
@@ -56,8 +74,15 @@ function context(
   issuerLines = false,
   holderFreeze = false,
   issuerGlobalFreeze = false,
+  issuerRequireAuthorization = false,
+  holderPeerAuthorized: boolean | null = true,
 ): SimulationContext {
-  const issuerAccount = account('0', false, issuerGlobalFreeze);
+  const issuerAccount = account(
+    '0',
+    false,
+    issuerGlobalFreeze,
+    issuerRequireAuthorization,
+  );
   if (!issuerLines) {
     issuerAccount.trustlines = new Map();
   }
@@ -65,7 +90,10 @@ function context(
     scope: KnownCaip2ChainId.Mainnet,
     state: {
       accounts: new Map([
-        [holder, account('5', holderFreeze)],
+        [
+          holder,
+          account('5', holderFreeze, false, false, holderPeerAuthorized),
+        ],
         [issuer, issuerAccount],
       ]),
     },
@@ -208,6 +236,176 @@ describe('PaymentSimulator IOU', () => {
     expect(() => simulator.validate(ctx, payment)).toThrow(
       RequiresDestinationTagException,
     );
+  });
+
+  it('rejects an issuer payout when RequireAuth is set and peer_authorized is omitted', () => {
+    const ctx = context(false, false, false, true, null);
+    const payment: Payment = {
+      TransactionType: 'Payment',
+      Account: issuer,
+      Destination: holder,
+      Amount: { currency: 'USD', issuer, value: '1' },
+      Fee: '12',
+      Sequence: 1,
+    };
+
+    expect(() => simulator.validate(ctx, payment)).toThrow(
+      TrustlineNotAuthorizedException,
+    );
+  });
+
+  it('rejects an issuer payout when RequireAuth is set and peerAuthorized is false', () => {
+    const ctx = context(false, false, false, true, false);
+    const payment: Payment = {
+      TransactionType: 'Payment',
+      Account: issuer,
+      Destination: holder,
+      Amount: { currency: 'USD', issuer, value: '1' },
+      Fee: '12',
+      Sequence: 1,
+    };
+
+    expect(() => simulator.validate(ctx, payment)).toThrow(
+      TrustlineNotAuthorizedException,
+    );
+  });
+
+  it('allows an issuer payout when RequireAuth is set and the holder is authorized', () => {
+    const ctx = context(false, false, false, true, true);
+    const payment: Payment = {
+      TransactionType: 'Payment',
+      Account: issuer,
+      Destination: holder,
+      Amount: { currency: 'USD', issuer, value: '1' },
+      Fee: '12',
+      Sequence: 1,
+    };
+
+    expect(() => simulator.validate(ctx, payment)).not.toThrow();
+  });
+
+  it('allows a payment when peer_authorized is omitted and the issuer does not require auth', () => {
+    const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+    const ctx = context(true, false, false, false, null);
+    ctx.state.accounts.set(peer, account('0', false, false, false, null));
+    const payment: Payment = {
+      ...redeem(),
+      Destination: peer,
+      Amount: { currency: 'USD', issuer, value: '1' },
+    };
+
+    expect(() => simulator.validate(ctx, payment)).not.toThrow();
+  });
+
+  it('rejects a holder-to-holder payment that cannot cover a 1% transfer fee', () => {
+    const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+    const ctx = context(true);
+    const issuerState = ctx.state.accounts.get(issuer);
+    if (issuerState) {
+      issuerState.transferRate = TRANSFER_RATE_1_PERCENT;
+    }
+    ctx.state.accounts.set(peer, account('0'));
+    // Holder has exactly 5; delivering 5 costs 5.05 with a 1% fee.
+    const payment: Payment = {
+      ...redeem(),
+      Destination: peer,
+      Amount: { currency: 'USD', issuer, value: '5' },
+    };
+
+    expect(() => simulator.validate(ctx, payment)).toThrow(
+      InsufficientBalanceException,
+    );
+  });
+
+  it('debits the transfer fee on holder-to-holder apply and credits the delivery amount', () => {
+    const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+    const ctx = context(true);
+    const issuerState = ctx.state.accounts.get(issuer);
+    if (issuerState) {
+      issuerState.transferRate = TRANSFER_RATE_1_PERCENT;
+    }
+    ctx.state.accounts.set(peer, account('0'));
+    const holderState = ctx.state.accounts.get(holder);
+    if (holderState) {
+      const line = holderState.trustlines.get(assetId);
+      if (line) {
+        line.balance = new BigNumber('10');
+      }
+    }
+    const payment: Payment = {
+      ...redeem(),
+      Destination: peer,
+      Amount: { currency: 'USD', issuer, value: '5' },
+    };
+
+    expect(() => simulator.validate(ctx, payment)).not.toThrow();
+    simulator.apply(ctx, payment);
+
+    expect(
+      ctx.state.accounts
+        .get(holder)
+        ?.trustlines.get(assetId)
+        ?.balance.toString(),
+    ).toBe('4.95');
+    expect(
+      ctx.state.accounts.get(peer)?.trustlines.get(assetId)?.balance.toString(),
+    ).toBe('5');
+  });
+
+  it('does not charge a transfer fee when redeeming to the issuer', () => {
+    const ctx = context(false);
+    const issuerState = ctx.state.accounts.get(issuer);
+    if (issuerState) {
+      issuerState.transferRate = TRANSFER_RATE_1_PERCENT;
+    }
+    const payment = redeem();
+
+    expect(() => simulator.validate(ctx, payment)).not.toThrow();
+    simulator.apply(ctx, payment);
+
+    expect(
+      ctx.state.accounts
+        .get(holder)
+        ?.trustlines.get(assetId)
+        ?.balance.toString(),
+    ).toBe('3.5');
+  });
+});
+
+describe('TrustSetSimulator', () => {
+  const simulator = new TrustSetSimulator();
+
+  function trustSet(value: string): TrustSet {
+    return {
+      TransactionType: 'TrustSet',
+      Account: holder,
+      Fee: '12',
+      Sequence: 1,
+      LimitAmount: {
+        currency: 'USD',
+        issuer,
+        value,
+      },
+    };
+  }
+
+  it('marks a newly created trust line as unauthorized until the issuer authorizes', () => {
+    const holderState = account('0');
+    holderState.trustlines = new Map();
+    holderState.ownerCount = 0;
+    const ctx: SimulationContext = {
+      scope: KnownCaip2ChainId.Mainnet,
+      state: {
+        accounts: new Map([[holder, holderState]]),
+      },
+    };
+
+    expect(() => simulator.validate(ctx, trustSet('100'))).not.toThrow();
+    simulator.apply(ctx, trustSet('100'));
+
+    expect(
+      ctx.state.accounts.get(holder)?.trustlines.get(assetId)?.peerAuthorized,
+    ).toBe(false);
   });
 });
 

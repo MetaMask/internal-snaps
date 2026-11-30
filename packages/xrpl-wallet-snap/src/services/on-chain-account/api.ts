@@ -155,6 +155,7 @@ export const OnChainAccountSerializableFullStruct = assign(
       sponsoredOwnerCount: number(),
       paysOwnBaseReserve: boolean(),
       flags: optional(record(string(), boolean())),
+      transferRate: optional(number()),
     }),
     balances: array(SerializableSpendableBalanceStruct),
     rawNativeBalance: ValidXrplDropsStruct,

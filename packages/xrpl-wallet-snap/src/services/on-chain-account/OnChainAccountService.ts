@@ -389,7 +389,8 @@ export class OnChainAccountService {
     accountInfo: AccountInfoResponse,
     scope: KnownCaip2ChainId,
   ): OnChainAccountSerializableFull {
-    const { Account, Balance, Flags, Sequence } = accountInfo.account_data;
+    const { Account, Balance, Flags, Sequence, TransferRate } =
+      accountInfo.account_data;
     const reserveMeta = reserveMetaFromAccountData(accountInfo.account_data);
     return OnChainAccountSerializableFullStruct.create({
       accountId: Account,
@@ -398,6 +399,7 @@ export class OnChainAccountService {
       meta: {
         ...reserveMeta,
         flags: getEnabledFlags(parseAccountRootFlags(Flags)),
+        ...(TransferRate === undefined ? {} : { transferRate: TransferRate }),
       },
       balances: [],
       rawNativeBalance: Balance,

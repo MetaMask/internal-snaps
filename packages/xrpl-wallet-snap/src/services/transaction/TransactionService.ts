@@ -483,6 +483,7 @@ export class TransactionService {
       }
       const assetIds = transaction.iouAssetIds;
 
+      // Load the destination account for each IOU asset if it is not already loaded.
       for (const address of addresses) {
         // Skip the source account, we already loaded it
         if (address === source.accountId) {
@@ -499,6 +500,7 @@ export class TransactionService {
         addressAssetIdsMap.set(address, assetIdsSet);
       }
 
+      // Load the issuer account for each IOU asset if it is not already loaded.
       for (const assetId of assetIds) {
         const { assetIssuer } = parseIouAsset(assetId);
         if (

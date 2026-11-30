@@ -5,10 +5,12 @@ import {
   enums,
   Infer,
   literal,
+  object,
   optional,
   refine,
   string,
   type,
+  union,
 } from '@metamask/superstruct';
 
 import {
@@ -122,6 +124,21 @@ export const BatchInnerTransactionStruct = refine(
 );
 
 export type BatchInnerTransaction = Infer<typeof BatchInnerTransactionStruct>;
+
+export const NativePaymentStruct = ValidXrplDropsStruct;
+
+export const IouPaymentStruct = object({
+  currency: string(),
+  issuer: string(),
+  value: string(),
+});
+
+export const PaymentAmountStruct = union([
+  NativePaymentStruct,
+  IouPaymentStruct,
+]);
+
+export type PaymentAmount = Infer<typeof PaymentAmountStruct>;
 
 export type TransactionStateValue = {
   transactions: Record<string, XrplKeyringTransaction[]>;

@@ -81,6 +81,8 @@ export class OnChainAccount {
 
   #flags: XrplAccountFlags | undefined;
 
+  #transferRate: number | undefined;
+
   #rawNativeBalance: BigNumber | undefined;
 
   readonly #balances: Map<KnownCaip19AssetIdOrSlip44Id, SpendableBalance> =
@@ -213,6 +215,18 @@ export class OnChainAccount {
    */
   get requireDestTag(): boolean {
     return this.flags?.lsfRequireDestTag === true;
+  }
+
+  /**
+   * AccountRoot `TransferRate` in billionths.
+   *
+   * Omitted/`undefined` when unbound or the ledger omits the field (no fee).
+   * `0` also means no fee.
+   *
+   * @returns Transfer rate, or `undefined` when not bound.
+   */
+  get transferRate(): number | undefined {
+    return this.#transferRate;
   }
 
   /**
@@ -437,6 +451,9 @@ export class OnChainAccount {
       meta: {
         ...reserveMeta,
         flags: getEnabledFlags(this.#flags),
+        ...(this.#transferRate === undefined
+          ? {}
+          : { transferRate: this.#transferRate }),
       },
       balances,
       rawNativeBalance: this.#rawNativeBalance.toFixed(0),
@@ -488,6 +505,7 @@ export class OnChainAccount {
       };
 
       this.#flags = meta.flags ?? {};
+      this.#transferRate = meta.transferRate;
 
       this.#rawNativeBalance = new BigNumber(data.rawNativeBalance);
       this.#balances.set(getSlip44AssetId(this.#scope), {

@@ -15,8 +15,12 @@ import {
   RemoveTrustlineWithNonZeroBalanceException,
   RequiresDestinationTagException,
   TrustlineExceedLimitException,
+  TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
 } from './exceptions';
+
+/** 1% issuer transfer fee. */
+const TRANSFER_RATE_1_PERCENT = 1_010_000_000;
 import { Transaction } from './Transaction';
 import { TransactionSimulator } from './TransactionSimulator';
 
@@ -29,6 +33,7 @@ function createSnapshot(params: {
   accountId: string;
   rawNativeBalance?: string;
   flags?: Record<string, boolean>;
+  transferRate?: number;
   balances?: OnChainAccountSerializableFull['balances'];
 }): OnChainAccount {
   return OnChainAccount.fromSerializable({
@@ -43,6 +48,9 @@ function createSnapshot(params: {
       sponsoredOwnerCount: 0,
       paysOwnBaseReserve: true,
       flags: params.flags,
+      ...(params.transferRate === undefined
+        ? {}
+        : { transferRate: params.transferRate }),
     },
     balances: params.balances ?? [],
   });
@@ -214,6 +222,62 @@ describe('TransactionSimulator', () => {
             ],
           ),
         expected: TrustlineExceedLimitException,
+        depositAuthorized: true,
+      },
+      {
+        name: 'holder-to-holder IOU payment that cannot cover a 1% transfer fee',
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
+          simulator.simulate(
+            createPayment({ currency: 'USD', issuer, value: '100' }),
+            createSnapshot({
+              accountId: sender,
+              balances: [createIouBalance('100', '200')],
+            }),
+            [
+              createSnapshot({
+                accountId: destination,
+                balances: [createIouBalance('0', '200')],
+              }),
+              createSnapshot({
+                accountId: issuer,
+                transferRate: TRANSFER_RATE_1_PERCENT,
+              }),
+            ],
+          ),
+        expected: InsufficientBalanceException,
+        depositAuthorized: true,
+      },
+      {
+        name: 'issuer payout when RequireAuth is set and peer_authorized is omitted',
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
+          simulator.simulate(
+            new Transaction(
+              {
+                TransactionType: XrplTransactionType.Payment,
+                Account: issuer,
+                Destination: destination,
+                Amount: { currency: 'USD', issuer, value: '1' },
+                Fee: '12',
+                Sequence: 1,
+              },
+              KnownCaip2ChainId.Mainnet,
+            ),
+            createSnapshot({
+              accountId: issuer,
+              flags: { lsfRequireAuth: true },
+            }),
+            [
+              createSnapshot({
+                accountId: destination,
+                balances: [createIouBalance('0', '100')],
+              }),
+            ],
+          ),
+        expected: TrustlineNotAuthorizedException,
         depositAuthorized: true,
       },
       {

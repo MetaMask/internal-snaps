@@ -194,4 +194,45 @@ describe('TransactionAutofiller', () => {
     >;
     expect(batch.RawTransactions[0]?.RawTransaction.Sequence).toBe(0);
   });
+
+  it('advances past a pre-filled inner Sequence so the next inner does not collide', async () => {
+    const { autofiller: service } = autofiller();
+    const filled = await service.autofill(
+      {
+        TransactionType: 'Batch',
+        Account: account,
+        Sequence: 10,
+        Flags: 1,
+        RawTransactions: [
+          {
+            RawTransaction: {
+              TransactionType: 'Payment',
+              Account: account,
+              Destination: destination,
+              Amount: '10',
+              Sequence: 11,
+              Flags: 0x4000_0000,
+            },
+          },
+          {
+            RawTransaction: {
+              TransactionType: 'Payment',
+              Account: account,
+              Destination: destination,
+              Amount: '20',
+              Flags: 0x4000_0000,
+            },
+          },
+        ],
+      },
+      KnownCaip2ChainId.Mainnet,
+    );
+
+    const batch = filled as Extract<
+      XrplTransaction,
+      { TransactionType: 'Batch' }
+    >;
+    expect(batch.RawTransactions[0]?.RawTransaction.Sequence).toBe(11);
+    expect(batch.RawTransactions[1]?.RawTransaction.Sequence).toBe(12);
+  });
 });
