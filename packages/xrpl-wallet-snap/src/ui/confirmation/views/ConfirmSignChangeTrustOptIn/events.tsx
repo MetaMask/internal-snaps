@@ -1,5 +1,5 @@
-import type { UserInputUiEventHandler } from '../../userInput';
 import { createBooleanResolveHandlers } from '../../createBooleanResolveHandlers';
+import type { UserInputUiEventHandler } from '../../userInput';
 
 export const ConfirmSignChangeTrustOptInFormNames = {
   Cancel: 'confirm-sign-change-trust-opt-in-cancel',

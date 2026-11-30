@@ -1,8 +1,8 @@
+import { resolveInterface } from '../../../../utils';
 import type {
   UserInputUiEventHandler,
   UserInputUiEventHandlerContext,
 } from '../../userInput';
-import { resolveInterface } from '../../../../utils';
 
 /**
  * Handles the click event for the cancel button.

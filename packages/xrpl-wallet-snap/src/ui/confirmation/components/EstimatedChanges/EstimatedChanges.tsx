@@ -42,8 +42,7 @@ export const EstimatedChanges = ({
         value: asset.value,
         symbol: asset.symbol,
         logo:
-          asset.logo ??
-          (asset.symbol === NATIVE_ASSET_SYMBOL ? xrpIcon : null),
+          asset.logo ?? (asset.symbol === NATIVE_ASSET_SYMBOL ? xrpIcon : null),
       }))}
       labels={{
         title: translate('confirmation.estimatedChanges.title'),

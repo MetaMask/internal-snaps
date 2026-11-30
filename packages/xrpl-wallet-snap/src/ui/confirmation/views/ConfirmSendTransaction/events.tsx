@@ -1,8 +1,8 @@
+import { resolveInterface } from '../../../../utils';
 import type {
   UserInputUiEventHandler,
   UserInputUiEventHandlerContext,
 } from '../../userInput';
-import { resolveInterface } from '../../../../utils';
 import { getPaymentReferenceFromContext } from '../../utils';
 
 export const ConfirmSendTransactionFormNames = {

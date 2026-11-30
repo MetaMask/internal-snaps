@@ -98,6 +98,28 @@ describe('ReadableParamsList', () => {
       expect(serialized).not.toContain('"type":"Skeleton"');
     });
 
+    it('renders an MPT issuance id as an explorer link', () => {
+      const issuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
+      const resolved = resolveAssetDisplay(scope, issuanceId);
+      const serialized = render({
+        params: [
+          {
+            key: 'amount',
+            type: FieldType.assetWithAmount,
+            value: [issuanceId, '100'],
+          },
+        ],
+        preferences,
+        tokenPrices: {
+          [resolved?.assetId as string]: '0.1',
+        } as never,
+      });
+
+      expect(resolved?.link).toContain(`/mpt/${issuanceId}`);
+      expect(serialized).toContain('"type":"Link"');
+      expect(serialized).toContain(`"children":"100 ${issuanceId}"`);
+    });
+
     it('falls back to the raw reference for liquidity pool ids', () => {
       const poolId = 'a'.repeat(64);
       const serialized = render({

@@ -12,6 +12,10 @@ import type { Locale } from '../../utils';
 import {
   FALLBACK_LANGUAGE,
   getPreferences,
+  isIouAssetId,
+  isMptId,
+  isSlip44Id,
+  normalizeMptIssuanceId,
   parseIouAssetCodeIssuer,
   toDisplayBalance,
 } from '../../utils';
@@ -324,19 +328,19 @@ export function resolveConfirmationBanner(params: {
 export type ResolvedAssetDisplay = {
   /** CAIP-19 id used to key into the prices map. */
   assetId: KnownCaip19AssetIdOrSlip44Id;
-  /** Short ticker (e.g. `XRP`, `USD`). */
+  /** Short ticker (e.g. `XRP`, `USD`), or issuance id for MPT without metadata. */
   symbol: string;
   /** Bundled icon when known (native XRP only today). */
   iconUrl?: string;
-  /** Explorer link for IOU assets. */
+  /** Explorer link for IOU / MPT assets. */
   link?: string;
 };
 
 /**
- * Resolves a native or IOU asset reference into the data required to display it.
+ * Resolves a native, IOU, or MPT asset reference into display data.
  *
  * @param scope - CAIP-2 chain of the transaction.
- * @param assetReference - Either `'native'` or an IOU `CODE.issuer` string.
+ * @param assetReference - `'native'`, IOU `CODE.issuer`, or 48-hex MPT issuance id.
  * @returns The resolved display data, or `null` when the reference cannot be parsed.
  */
 export function resolveAssetDisplay(
@@ -347,7 +351,7 @@ export function resolveAssetDisplay(
   if (assetId === null) {
     return null;
   }
-  if (assetReference === 'native') {
+  if (isSlip44Id(assetId)) {
     const native = getNativeAssetMetadata(scope);
     return {
       assetId,
@@ -356,16 +360,28 @@ export function resolveAssetDisplay(
       iconUrl: xrpIcon,
     };
   }
-  // Safe: parseOperationAssetReferenceSafe returned non-null for a non-native ref,
-  // so the reference is a parseable IOU CODE.issuer pair.
-  const { assetCode } = parseIouAssetCodeIssuer(assetReference);
-  // TODO: resolve IOU iconUrl via AssetMetadataService once
-  // integrated, instead of letting <AssetIcon> fall back to question-mark.
-  return {
-    assetId,
-    symbol: assetCode,
-    link: getIouAssetExplorerUrl(assetReference),
-  };
+  if (isMptId(assetId)) {
+    const issuanceId = normalizeMptIssuanceId(assetReference);
+    // TODO: resolve MPT symbol/iconUrl via AssetMetadataService once
+    // wired into ReadableParamsList; issuance id matches metadata fallback.
+    return {
+      assetId,
+      symbol: issuanceId,
+      link: getMptAssetExplorerUrl(issuanceId),
+    };
+  }
+  if (isIouAssetId(assetId)) {
+    // Safe: non-native, non-MPT parse success means classic IOU CODE.issuer.
+    const { assetCode } = parseIouAssetCodeIssuer(assetReference);
+    // TODO: resolve IOU iconUrl via AssetMetadataService once
+    // integrated, instead of letting <AssetIcon> fall back to question-mark.
+    return {
+      assetId,
+      symbol: assetCode,
+      link: getIouAssetExplorerUrl(assetReference),
+    };
+  }
+  return null;
 }
 
 /**

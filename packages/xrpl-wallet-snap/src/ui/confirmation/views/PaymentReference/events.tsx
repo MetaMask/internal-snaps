@@ -18,16 +18,16 @@ import {
   ConfirmationContextRefresherKeyStruct,
   RefreshConfirmationContextHandler,
 } from '../../../../handlers/cronjob/refreshConfirmationContext';
-import type {
-  UserInputUiEventHandler,
-  UserInputUiEventHandlerContext,
-} from '../../userInput';
 import {
   Duration,
   getInterfaceContextIfExists,
   updateInterfaceIfExists,
 } from '../../../../utils';
 import { ConfirmationInterfaceKeyStruct, FetchStatus } from '../../api';
+import type {
+  UserInputUiEventHandler,
+  UserInputUiEventHandlerContext,
+} from '../../userInput';
 import { reRenderConfirmation, renderConfirmationView } from '../render';
 import { DestinationTagEditFormNames } from './constants';
 

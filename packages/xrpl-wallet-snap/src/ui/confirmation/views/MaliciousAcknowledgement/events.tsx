@@ -1,12 +1,12 @@
 import type { InputChangeEvent } from '@metamask/snaps-sdk';
 
+import { resolveInterface } from '../../../../utils';
+import { ConfirmationInterfaceKey } from '../../api';
+import type { FetchStatus } from '../../api';
 import type {
   UserInputUiEventHandler,
   UserInputUiEventHandlerContext,
 } from '../../userInput';
-import { resolveInterface } from '../../../../utils';
-import { ConfirmationInterfaceKey } from '../../api';
-import type { FetchStatus } from '../../api';
 import {
   getPaymentReferenceFromContext,
   shouldDisableConfirmation,

@@ -4,14 +4,16 @@ import {
   requiresMaliciousAcknowledgement,
 } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
-import { Box, Container, Section, Text as SnapText } from '@metamask/snaps-sdk/jsx';
+import {
+  Box,
+  Container,
+  Section,
+  Text as SnapText,
+} from '@metamask/snaps-sdk/jsx';
 
 import type { Locale, LocalizedMessage } from '../../../../utils';
 import { i18n } from '../../../../utils';
-import type {
-  ConfirmationViewBaseProps,
-  FeeData,
-} from '../../api';
+import type { ConfirmationViewBaseProps, FeeData } from '../../api';
 import { FetchStatus } from '../../api';
 import {
   AccountRow,

@@ -1,5 +1,6 @@
 import { TransactionAlert } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
+import type { GetPreferencesResult } from '@metamask/snaps-sdk';
 import {
   nullable,
   optional,
@@ -7,8 +8,6 @@ import {
   type,
   assert,
 } from '@metamask/superstruct';
-
-import type { GetPreferencesResult } from '@metamask/snaps-sdk';
 
 import type { LocalizedMessage } from '../../../utils';
 import { i18n } from '../../../utils';

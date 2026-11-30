@@ -15,10 +15,7 @@ import {
 
 import type { Locale } from '../../../../utils';
 import { i18n } from '../../../../utils';
-import type {
-  ConfirmationViewBaseProps,
-  FeeData,
-} from '../../api';
+import type { ConfirmationViewBaseProps, FeeData } from '../../api';
 import { FetchStatus } from '../../api';
 import {
   AccountRow,

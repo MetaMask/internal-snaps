@@ -16,6 +16,7 @@ import {
   getXrplAssetChainId,
   parseIouAssetCodeIssuer,
   toCaip19IouAssetId,
+  toCaip19MptAssetId,
 } from '../../utils';
 import { XrplTransactionType } from '../network';
 import type { OnChainAccount } from '../on-chain-account';
@@ -167,10 +168,11 @@ export function assertAccountScopeMatch(
 }
 
 /**
- * Maps a native or IOU asset reference to its CAIP-19 id.
+ * Maps a native, IOU, or MPT asset reference to its CAIP-19 id.
  *
  * @param scope - CAIP-2 chain of the transaction.
- * @param assetReference - Either `'native'` or a classic `CODE.issuer` string.
+ * @param assetReference - `'native'`, classic `CODE.issuer`, or a 48-hex MPT
+ * issuance id (as emitted by {@link ReadableTransactionMapper} for MPT amounts).
  * @returns The CAIP-19 id, or `null` when the reference cannot be parsed.
  */
 export function parseOperationAssetReferenceSafe(
@@ -179,6 +181,11 @@ export function parseOperationAssetReferenceSafe(
 ): KnownCaip19AssetIdOrSlip44Id | null {
   if (assetReference === 'native') {
     return getSlip44AssetId(scope);
+  }
+  try {
+    return toCaip19MptAssetId(scope, assetReference);
+  } catch {
+    // Not a valid MPT issuance id — try classic IOU next.
   }
   try {
     const { assetCode, assetIssuer } = parseIouAssetCodeIssuer(assetReference);
