@@ -2,7 +2,7 @@ import type { Transaction as XrplTransaction } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../api';
 import type { KnownCaip19IouAssetId } from '../../api';
-import { XrplTransactionType } from '../network/api';
+import { TxJson, XrplTransactionType } from '../network/api';
 import { OnChainAssetType } from '../on-chain-account';
 import type { OnChainAccountSerializableFull } from '../on-chain-account/api';
 import { OnChainAccount } from '../on-chain-account/OnChainAccount';
@@ -89,7 +89,7 @@ function createPayment(
       ...(destinationTag === undefined
         ? {}
         : { DestinationTag: destinationTag }),
-    },
+    } as TxJson,
     KnownCaip2ChainId.Mainnet,
   );
 }
@@ -413,7 +413,7 @@ describe('TransactionSimulator', () => {
             { RawTransaction: inner('5000000') },
             { RawTransaction: inner('5000000') },
           ],
-        },
+        } as TxJson,
         KnownCaip2ChainId.Mainnet,
       );
 
