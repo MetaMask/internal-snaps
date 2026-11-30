@@ -67,7 +67,7 @@
   "confirmation.paidBy": "Fee paid by",
   "confirmation.paidBy.tooltip": "Another account in your wallet pays the network fee for this transaction.",
   "confirmation.free": "Free",
-  "confirmation.free.tooltip": "The sponsor pays the network fee and this transaction doesn't charge you any fee or rent. Any transfers are listed in the estimated changes.",
+  "confirmation.free.tooltip": "The sponsor pays the network fee for this transaction. Other costs, like account rent or transfers, are listed in the estimated changes.",
   "confirmation.origin": "Request from",
   "confirmation.origin.tooltip": "This is the site asking for your confirmation.",
   "confirmation.simulationErrorTitle": "This transaction is expected to fail.",

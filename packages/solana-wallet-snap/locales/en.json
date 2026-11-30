@@ -206,7 +206,7 @@
       "message": "Free"
     },
     "confirmation.free.tooltip": {
-      "message": "The sponsor pays the network fee and this transaction doesn't charge you any fee or rent. Any transfers are listed in the estimated changes."
+      "message": "The sponsor pays the network fee for this transaction. Other costs, like account rent or transfers, are listed in the estimated changes."
     },
     "confirmation.origin": {
       "message": "Request from"

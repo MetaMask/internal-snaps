@@ -144,7 +144,7 @@ export const TransactionDetails: SnapComponent<TransactionDetailsProps> = ({
       : null;
 
   const feeInFiat = feeInSol ? toFiat(feeInSol) : null;
-  const freeSponsored = feePayment?.userCost === 'free';
+  const feeSponsored = feePayment?.paidBy === 'sponsor';
 
   return (
     <Section>
@@ -211,7 +211,7 @@ export const TransactionDetails: SnapComponent<TransactionDetailsProps> = ({
         <Text fontWeight="medium" color="alternative">
           {translate('confirmation.fee')}
         </Text>
-        {freeSponsored && feeInSol ? (
+        {feeSponsored && feeInSol ? (
           <Box direction="horizontal" alignment="center">
             <Text color="muted">
               <Strikethrough>
@@ -227,7 +227,7 @@ export const TransactionDetails: SnapComponent<TransactionDetailsProps> = ({
             </Tooltip>
           </Box>
         ) : null}
-        {!freeSponsored && feeInSol ? (
+        {!feeSponsored && feeInSol ? (
           <Asset
             symbol={Networks[scope].nativeToken.symbol}
             amount={formatCryptoBalance(feeInSol, locale)}

@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Rework how sponsored network fees are shown on transaction confirmations: the fee row itself shows the fee amount struck through with a bold green "Free" label instead of a separate "You pay" row, and "Sponsored by" is the only added row. The "You pay", "Account rent" and "Paid to sponsor" rows are removed, and sponsored transactions that are not free show the plain network fee row as before. ([#664](https://github.com/MetaMask/internal-snaps/pull/664))
+- Rework how sponsored network fees are shown on transaction confirmations: whenever another account pays the network fee, the fee row shows the fee amount struck through with a bold green "Free" label, and "Sponsored by" is the only added row. The "You pay", "Account rent" and "Paid to sponsor" rows are removed: other costs now appear only in the estimated changes. ([#664](https://github.com/MetaMask/internal-snaps/pull/664))
 
 ## [7.4.0]
 

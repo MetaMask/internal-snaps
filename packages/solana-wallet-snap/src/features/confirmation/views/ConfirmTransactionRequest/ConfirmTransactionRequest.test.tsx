@@ -628,7 +628,7 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).not.toContain('"children":"Free"');
     });
 
-    it('renders the fee as free in a free sponsored transaction', () => {
+    it('strikes the fee through as free in a sponsored transaction', () => {
       const serialized = renderWithFeePayment(sponsored({}));
 
       expect(serialized).toContain('Sponsored by');
@@ -647,7 +647,7 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).not.toContain("Can't confirm");
     });
 
-    it('renders the plain fee row when the sponsored transaction has costs', () => {
+    it('strikes the sponsored fee through even when the transaction has other costs', () => {
       const serialized = renderWithFeePayment(
         sponsored({
           userCost: 'costs',
@@ -659,14 +659,15 @@ describe('ConfirmTransactionRequest', () => {
       );
 
       expect(serialized).toContain('Sponsored by');
+      expect(serialized).toContain('"type":"Strikethrough"');
       expect(serialized).toContain('"children":"0.000005 SOL"');
-      expect(serialized).not.toContain('"children":"Free"');
+      expect(serialized).toContain('"children":"Free"');
       expect(serialized).not.toContain('Account rent');
       expect(serialized).not.toContain('Paid to sponsor');
       expect(serialized).not.toContain('Not free');
     });
 
-    it('renders the plain fee row when the transaction could not be verified', () => {
+    it('strikes the sponsored fee through even when the costs could not be verified', () => {
       const serialized = renderWithFeePayment(
         sponsored({
           userCost: 'unverified',
@@ -676,8 +677,9 @@ describe('ConfirmTransactionRequest', () => {
       );
 
       expect(serialized).toContain('Sponsored by');
+      expect(serialized).toContain('"type":"Strikethrough"');
       expect(serialized).toContain('"children":"0.000005 SOL"');
-      expect(serialized).not.toContain('"children":"Free"');
+      expect(serialized).toContain('"children":"Free"');
       expect(serialized).not.toContain("Can't confirm");
       expect(serialized).not.toContain(
         "can't check these programs: JUP6L...VTaV4.",

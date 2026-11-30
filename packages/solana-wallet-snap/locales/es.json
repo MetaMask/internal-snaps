@@ -194,7 +194,7 @@
       "message": "Gratis"
     },
     "confirmation.free.tooltip": {
-      "message": "El patrocinador paga la tarifa de red y esta transacción no te cobra ninguna tarifa ni renta. Las transferencias aparecen en los cambios estimados."
+      "message": "El patrocinador paga la tarifa de red de esta transacción. Otros costos, como la renta de cuenta o las transferencias, aparecen en los cambios estimados."
     },
     "confirmation.origin": {
       "message": "Solicitud de"
