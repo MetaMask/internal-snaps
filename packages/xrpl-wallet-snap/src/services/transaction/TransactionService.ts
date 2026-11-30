@@ -278,12 +278,14 @@ export class TransactionService {
     const addressAssetIdsMap = new Map<string, Set<KnownCaip19AssetId>>();
 
     const add = (address: string, lineAssetId?: KnownCaip19AssetId): void => {
+      if (address === onChainAccount.accountId) {
+        return;
+      }
       pushToMapSet(
         addressAssetIdsMap,
         address,
         lineAssetId,
-        (_key, value) =>
-          address === onChainAccount.accountId || value === undefined,
+        (_key, value) => value === undefined,
       );
     };
 
