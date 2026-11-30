@@ -1,5 +1,6 @@
 import type { Transaction as KeyringTransaction } from '@metamask/keyring-api';
 import type { Logger } from '@metamask/snap-networks-utils';
+import { pushToMapSet } from '@metamask/snap-networks-utils';
 import { assert } from '@metamask/superstruct';
 import type { Transaction as XrplTransaction } from 'xrpl';
 
@@ -39,11 +40,10 @@ import { TransactionSimulator } from './TransactionSimulator';
 import {
   assertAccountScopeMatch,
   emitAccountTransactionsUpdated,
-  normalizeTransactions,
   statusFromTxResponse,
 } from './utils';
 
-type AccountLoad = {
+type AddressAssetIdsPair = {
   address: string;
   assetIds: KnownCaip19AssetId[];
 };
@@ -128,12 +128,13 @@ export class TransactionService {
       assetId,
       limit,
     });
-    const { transaction: validated } = await this.#autoFillAndValidate(
+
+    return await this.#autoFillAndValidate(
       transaction,
       scope,
       onChainAccount,
+      [],
     );
-    return validated;
   }
 
   /**
@@ -160,12 +161,13 @@ export class TransactionService {
       assetId,
       authorize,
     });
-    const { transaction: validated } = await this.#autoFillAndValidate(
+
+    return await this.#autoFillAndValidate(
       transaction,
       scope,
       onChainAccount,
+      [],
     );
-    return validated;
   }
 
   /**
@@ -188,7 +190,7 @@ export class TransactionService {
    * @param params.skipExceptions - Validation exception constructors to suppress.
    * @param params.useCache - When true, reuse cached network reads.
    * @param params.autoFill - Autofill field selection / force-refresh overrides.
-   * @returns The autofilled transaction and accounts loaded for validation.
+   * @returns The autofilled, validated transaction.
    */
   async createValidatedSendTransaction(params: {
     onChainAccount: OnChainAccount;
@@ -200,34 +202,136 @@ export class TransactionService {
     skipExceptions?: readonly AnyErrorConstructor[];
     useCache?: boolean;
     autoFill?: TransactionAutofillerOptions;
-  }): Promise<{
-    transaction: Transaction;
-    invokedAccounts: OnChainAccount[];
-  }> {
+  }): Promise<Transaction> {
     const {
       onChainAccount,
       scope,
       skipExceptions,
       useCache = false,
       autoFill,
+      assetId,
+      destination,
+      destinationTag,
+      amount,
     } = params;
     assertAccountScopeMatch(onChainAccount, scope);
 
-    // Unactivated IOU destinations are rejected in simulation after
-    // `#preloadInvokedAccounts` omits them from the snapshot
+    // Unactivated IOU destinations are omitted here and rejected in simulation
     // (`InvalidAssetForCreateAccountException`).
-    const draft = this.#buildSendPaymentDraft(params);
-    const { transaction, invokedAccounts } = await this.#autoFillAndValidate(
+    const accountsToBeLoaded = await this.#preloadInvokedAccounts(
+      onChainAccount,
+      this.#extractAddressAssetIdsPairs({
+        onChainAccount,
+        assetId,
+        destination,
+      }),
+    );
+
+    const transferRate = isIouAssetId(assetId)
+      ? this.#iouTransferRateForSend({
+          assetId,
+          senderId: onChainAccount.accountId,
+          destination,
+          onChainAccount,
+          invokedAccounts: accountsToBeLoaded,
+        })
+      : undefined;
+
+    const draft = this.#buildSendPaymentDraft({
+      onChainAccount,
+      amount,
+      assetId,
+      destination,
+      destinationTag,
+      transferRate,
+    });
+    return this.#autoFillAndValidate(
       draft,
       scope,
       onChainAccount,
+      accountsToBeLoaded,
       {
         skipExceptions,
         useCache,
         autoFill,
       },
     );
-    return { transaction, invokedAccounts };
+  }
+
+  /**
+   * Counterparties the send flow must load before building and simulating.
+   *
+   * - Native: destination (when not the source).
+   * - IOU: destination with the payment asset; issuer AccountRoot with no
+   *   trust line (`TransferRate` / freeze / RequireAuth). When destination is
+   *   the issuer, one load covers both.
+   *
+   * @param params - Send parties and asset.
+   * @returns One entry per address to fetch.
+   */
+  #extractAddressAssetIdsPairs(params: {
+    onChainAccount: OnChainAccount;
+    assetId: KnownCaip19AssetIdOrSlip44Id;
+    destination: string;
+  }): AddressAssetIdsPair[] {
+    const { onChainAccount, assetId, destination } = params;
+    const addressAssetIdsMap = new Map<string, Set<KnownCaip19AssetId>>();
+
+    // `pushToMapSet` always inserts the key. Skip the source entirely so
+    // self-sends (amount-input) do not re-fetch the already-loaded account.
+    // Omit `lineAssetId` to register an AccountRoot-only load (empty set).
+    const add = (address: string, lineAssetId?: KnownCaip19AssetId): void => {
+      if (address === onChainAccount.accountId) {
+        return;
+      }
+      if (lineAssetId === undefined) {
+        if (!addressAssetIdsMap.has(address)) {
+          addressAssetIdsMap.set(address, new Set());
+        }
+        return;
+      }
+      pushToMapSet(addressAssetIdsMap, address, lineAssetId);
+    };
+
+    if (isSlip44Id(assetId)) {
+      add(destination);
+    } else if (isIouAssetId(assetId)) {
+      add(destination, assetId);
+      add(parseIouAsset(assetId).assetIssuer);
+    }
+
+    return [...addressAssetIdsMap.entries()].map(([address, assetIds]) => ({
+      address,
+      assetIds: [...assetIds],
+    }));
+  }
+
+  /**
+   * Issuer `TransferRate` for an IOU send, from already-loaded accounts.
+   *
+   * Issuer ↔ holder transfers are exempt from transfer fees.
+   *
+   * @param params - Parties and loaded accounts.
+   * @returns AccountRoot `TransferRate` in billionths, or `0` when no fee.
+   */
+  #iouTransferRateForSend(params: {
+    assetId: KnownCaip19IouAssetId;
+    senderId: string;
+    destination: string;
+    onChainAccount: OnChainAccount;
+    invokedAccounts: readonly OnChainAccount[];
+  }): number {
+    const { assetId, senderId, destination, onChainAccount, invokedAccounts } =
+      params;
+    const { assetIssuer } = parseIouAsset(assetId);
+    if (senderId === assetIssuer || destination === assetIssuer) {
+      return 0;
+    }
+    const issuerAccount =
+      onChainAccount.accountId === assetIssuer
+        ? onChainAccount
+        : invokedAccounts.find((account) => account.accountId === assetIssuer);
+    return issuerAccount?.transferRate ?? 0;
   }
 
   /**
@@ -242,9 +346,16 @@ export class TransactionService {
     assetId: KnownCaip19AssetIdOrSlip44Id;
     destination: string;
     destinationTag?: number;
+    transferRate?: number;
   }): XrplTransaction {
-    const { onChainAccount, amount, assetId, destination, destinationTag } =
-      params;
+    const {
+      onChainAccount,
+      amount,
+      assetId,
+      destination,
+      destinationTag,
+      transferRate,
+    } = params;
 
     if (isSlip44Id(assetId)) {
       return this.#transactionBuilder.nativePayment({
@@ -262,6 +373,7 @@ export class TransactionService {
         amount,
         destination,
         destinationTag,
+        transferRate,
       });
     }
     throw new TransactionBuilderException(
@@ -356,6 +468,7 @@ export class TransactionService {
    *
    * @param transaction - Autofilled transaction to check. A `Batch` is checked inner by inner.
    * @param onChainAccount - Source account. Spendable XRP and trust lines are read from this snapshot.
+   * @param accountsToBeLoaded - Counterparties already fetched for this transaction.
    * @param options - Optional validation skips (destination tag / trust-line limit only).
    * @returns Preloaded accounts other than the source (omits unactivated destinations).
    * @throws {TransactionValidationException} When the transaction cannot be submitted.
@@ -363,19 +476,15 @@ export class TransactionService {
   async validateTransaction(
     transaction: Transaction,
     onChainAccount: OnChainAccount,
+    accountsToBeLoaded: OnChainAccount[],
     options?: TransactionSimulatorOptions,
-  ): Promise<OnChainAccount[]> {
-    const accounts = await this.#preloadInvokedAccounts(
-      transaction,
-      onChainAccount,
-    );
+  ): Promise<void> {
     await this.#transactionSimulator.simulate(
       transaction,
       onChainAccount,
-      accounts,
+      accountsToBeLoaded,
       options,
     );
-    return accounts;
   }
 
   /**
@@ -384,6 +493,7 @@ export class TransactionService {
    * @param draft - Unsigned XRPL JSON.
    * @param scope - CAIP-2 chain ID.
    * @param onChainAccount - Source account snapshot.
+   * @param accountsToBeLoaded - Counterparties already fetched for this transaction.
    * @param options - Simulator skips plus optional autofill overrides.
    * @returns Wrapped autofilled transaction and accounts loaded for validation.
    */
@@ -391,23 +501,22 @@ export class TransactionService {
     draft: XrplTransaction,
     scope: KnownCaip2ChainId,
     onChainAccount: OnChainAccount,
+    accountsToBeLoaded: OnChainAccount[],
     options?: TransactionSimulatorOptions & {
       autoFill?: TransactionAutofillerOptions;
     },
-  ): Promise<{
-    transaction: Transaction;
-    invokedAccounts: OnChainAccount[];
-  }> {
+  ): Promise<Transaction> {
     const transaction = await this.#autoFill(draft, scope, {
       ...options?.autoFill,
       useCache: options?.useCache === true,
     });
-    const invokedAccounts = await this.validateTransaction(
+    await this.validateTransaction(
       transaction,
       onChainAccount,
+      accountsToBeLoaded,
       options,
     );
-    return { transaction, invokedAccounts };
+    return transaction;
   }
 
   /**
@@ -419,22 +528,16 @@ export class TransactionService {
    * `onAmountInput`) probe the source against itself as destination, so the
    * source is already loaded and no other party needs a cached read.
    *
-   * @param transaction - Transaction about to be validated.
-   * @param source - Source account, already loaded (skipped when extracting parties).
+   * @param source - Source account, already loaded (provides the scope).
+   * @param addressAssetIdsPairs - Addresses and asset ids to bind.
    * @returns Funded accounts other than the source.
    */
   async #preloadInvokedAccounts(
-    transaction: Transaction,
     source: OnChainAccount,
+    addressAssetIdsPairs: AddressAssetIdsPair[],
   ): Promise<OnChainAccount[]> {
-    const addressesAndAssetIdsPairs =
-      this.#extractAddressesAndAssetIdsPairsFromTransaction(
-        transaction,
-        source,
-      );
-
     const results = await Promise.allSettled(
-      addressesAndAssetIdsPairs.map(async (load) =>
+      addressAssetIdsPairs.map(async (load) =>
         this.#onChainAccountService.fetchAccountWithBalances(
           load.address,
           source.scope,
@@ -458,65 +561,6 @@ export class TransactionService {
     });
 
     return activatedAccounts;
-  }
-
-  /**
-   * Addresses to load besides the source, with the trust lines each one needs.
-   *
-   * Each IOU issuer is included even when they are not a party to the payment,
-   * so a global freeze on that account is visible.
-   *
-   * @param rootTransaction - Outer transaction.
-   * @param source - Source account, already loaded.
-   * @returns One entry per address.
-   */
-  #extractAddressesAndAssetIdsPairsFromTransaction(
-    rootTransaction: Transaction,
-    source: OnChainAccount,
-  ): AccountLoad[] {
-    const addressAssetIdsMap = new Map<string, Set<KnownCaip19AssetId>>();
-
-    for (const transaction of normalizeTransactions(rootTransaction)) {
-      const addresses = [transaction.account];
-      if (transaction.destination !== undefined) {
-        addresses.push(transaction.destination);
-      }
-      const assetIds = transaction.iouAssetIds;
-
-      // Load the destination account for each IOU asset if it is not already loaded.
-      for (const address of addresses) {
-        // Skip the source account, we already loaded it
-        if (address === source.accountId) {
-          continue;
-        }
-
-        const assetIdsSet =
-          addressAssetIdsMap.get(address) ?? new Set<KnownCaip19AssetId>();
-
-        for (const assetId of assetIds) {
-          assetIdsSet.add(assetId);
-        }
-
-        addressAssetIdsMap.set(address, assetIdsSet);
-      }
-
-      // Load the issuer account for each IOU asset if it is not already loaded.
-      for (const assetId of assetIds) {
-        const { assetIssuer } = parseIouAsset(assetId);
-        if (
-          assetIssuer === source.accountId ||
-          addressAssetIdsMap.has(assetIssuer)
-        ) {
-          continue;
-        }
-        addressAssetIdsMap.set(assetIssuer, new Set());
-      }
-    }
-
-    return [...addressAssetIdsMap.entries()].map(([address, assetIds]) => ({
-      address,
-      assetIds: [...assetIds],
-    }));
   }
 
   /**

@@ -18,11 +18,11 @@ import {
   TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
 } from './exceptions';
+import { Transaction } from './Transaction';
+import { TransactionSimulator } from './TransactionSimulator';
 
 /** 1% issuer transfer fee. */
 const TRANSFER_RATE_1_PERCENT = 1_010_000_000;
-import { Transaction } from './Transaction';
-import { TransactionSimulator } from './TransactionSimulator';
 
 const sender = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 const destination = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';

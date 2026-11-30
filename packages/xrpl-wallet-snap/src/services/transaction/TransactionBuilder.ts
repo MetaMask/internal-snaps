@@ -17,6 +17,7 @@ import {
 import { XrplTransactionType } from '../network';
 import type { OnChainAccount } from '../on-chain-account/OnChainAccount';
 import { TransactionBuilderException } from './exceptions';
+import { applyTransferRate } from './simulation/utils';
 import { assertAssetScopeMatch } from './utils';
 
 /**
@@ -100,11 +101,14 @@ export class TransactionBuilder {
    * @param params - Options object.
    * @param params.assetId - CAIP-19 IOU asset id.
    * @param params.onChainAccount - Source account.
-   * @param params.amount - Amount in IOU display units.
+   * @param params.amount - Delivered amount in IOU display units.
    * @param params.destination - Destination classic address.
    * @param params.destinationTag - Optional XRPL destination tag.
+   * @param params.transferRate - Issuer AccountRoot `TransferRate` in
+   * billionths. Used only for holder-to-holder payments.
    * @returns Unsigned Payment JSON.
    * @throws {TransactionBuilderException} If building fails.
+   * @see https://xrpl.org/docs/concepts/payment-types/partial-payments
    */
   iouPayment(params: {
     assetId: KnownCaip19IouAssetId;
@@ -112,19 +116,37 @@ export class TransactionBuilder {
     amount: BigNumber;
     destination: string;
     destinationTag?: number;
+    transferRate?: number;
   }): XrplTransaction {
     try {
-      const { onChainAccount, assetId, amount, destination, destinationTag } =
-        params;
+      const {
+        onChainAccount,
+        assetId,
+        amount,
+        destination,
+        destinationTag,
+        transferRate = 0,
+      } = params;
       const { assetCode, assetIssuer } = parseIouAsset(assetId);
+      const amountValue = amount.toFixed(IOU_DECIMAL_PLACES);
+      const issuedAmount = {
+        currency: assetCode,
+        issuer: assetIssuer,
+        value: amountValue,
+      };
+      const isHolderToHolder =
+        onChainAccount.accountId !== assetIssuer && destination !== assetIssuer;
+      const sendMaxValue = isHolderToHolder
+        ? applyTransferRate(amount, transferRate).toFixed(IOU_DECIMAL_PLACES)
+        : amountValue;
+
       return {
         TransactionType: XrplTransactionType.Payment,
         Destination: destination,
-        Amount: {
-          currency: assetCode,
-          issuer: assetIssuer,
-          value: amount.toFixed(IOU_DECIMAL_PLACES),
-        },
+        Amount: issuedAmount,
+        ...(sendMaxValue === amountValue
+          ? {}
+          : { SendMax: { ...issuedAmount, value: sendMaxValue } }),
         ...this.#buildCommon(assetId, onChainAccount, destinationTag),
       } as XrplTransaction;
     } catch (error: unknown) {

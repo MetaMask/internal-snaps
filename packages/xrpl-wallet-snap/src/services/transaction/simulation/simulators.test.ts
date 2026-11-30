@@ -16,7 +16,7 @@ import {
   TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
 } from '../exceptions';
-import type { AccountState, SimulationContext } from './api';
+import type { AccountState, LineState, SimulationContext } from './api';
 import {
   MPTokenAuthorizeSimulator,
   PaymentSimulator,
@@ -43,6 +43,7 @@ function account(
    */
   peerAuthorized: boolean | null = true,
   transferRate = 0,
+  freezePeer = false,
 ): AccountState {
   return {
     nativeRawBalance: new BigNumber('10000000'),
@@ -61,8 +62,9 @@ function account(
         {
           balance: new BigNumber(balance),
           limit: new BigNumber('100'),
-          peerAuthorized: peerAuthorized === null ? undefined : peerAuthorized,
+          peerAuthorized: peerAuthorized ?? undefined,
           freeze,
+          freezePeer,
         },
       ],
     ]),
@@ -76,6 +78,7 @@ function context(
   issuerGlobalFreeze = false,
   issuerRequireAuthorization = false,
   holderPeerAuthorized: boolean | null = true,
+  holderFreezePeer = false,
 ): SimulationContext {
   const issuerAccount = account(
     '0',
@@ -92,12 +95,39 @@ function context(
       accounts: new Map([
         [
           holder,
-          account('5', holderFreeze, false, false, holderPeerAuthorized),
+          account(
+            '5',
+            holderFreeze,
+            false,
+            false,
+            holderPeerAuthorized,
+            0,
+            holderFreezePeer,
+          ),
         ],
         [issuer, issuerAccount],
       ]),
     },
   };
+}
+
+function requireAccount(
+  ctx: SimulationContext,
+  accountId: string,
+): AccountState {
+  const state = ctx.state.accounts.get(accountId);
+  if (state === undefined) {
+    throw new Error(`Missing account ${accountId}`);
+  }
+  return state;
+}
+
+function requireLine(state: AccountState): LineState {
+  const line = state.trustlines.get(assetId);
+  if (line === undefined) {
+    throw new Error(`Missing trust line ${assetId}`);
+  }
+  return line;
 }
 
 function redeem(): Payment {
@@ -170,10 +200,42 @@ describe('PaymentSimulator IOU', () => {
     expect(() => simulator.validate(ctx, redeem())).not.toThrow();
   });
 
-  it('rejects a payment when the holder froze the trust line', () => {
+  it('allows a redeem to the issuer when the holder froze the trust line', () => {
     const ctx = context(false, true);
 
-    expect(() => simulator.validate(ctx, redeem())).toThrow(
+    expect(() => simulator.validate(ctx, redeem())).not.toThrow();
+  });
+
+  it('allows a redeem to the issuer when the issuer froze the trust line', () => {
+    const ctx = context(false, false, false, false, true, true);
+
+    expect(() => simulator.validate(ctx, redeem())).not.toThrow();
+  });
+
+  it('allows an issuer payout when the holder line is frozen', () => {
+    const ctx = context(false, true);
+    const payment: Payment = {
+      TransactionType: 'Payment',
+      Account: issuer,
+      Destination: holder,
+      Amount: { currency: 'USD', issuer, value: '1' },
+      Fee: '12',
+      Sequence: 1,
+    };
+
+    expect(() => simulator.validate(ctx, payment)).not.toThrow();
+  });
+
+  it('rejects a holder-to-holder payment when a party line is frozen', () => {
+    const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+    const ctx = context(true, true);
+    ctx.state.accounts.set(peer, account('0'));
+    const payment: Payment = {
+      ...redeem(),
+      Destination: peer,
+    };
+
+    expect(() => simulator.validate(ctx, payment)).toThrow(
       TrustlineFrozenException,
     );
   });
@@ -300,10 +362,7 @@ describe('PaymentSimulator IOU', () => {
   it('rejects a holder-to-holder payment that cannot cover a 1% transfer fee', () => {
     const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
     const ctx = context(true);
-    const issuerState = ctx.state.accounts.get(issuer);
-    if (issuerState) {
-      issuerState.transferRate = TRANSFER_RATE_1_PERCENT;
-    }
+    requireAccount(ctx, issuer).transferRate = TRANSFER_RATE_1_PERCENT;
     ctx.state.accounts.set(peer, account('0'));
     // Holder has exactly 5; delivering 5 costs 5.05 with a 1% fee.
     const payment: Payment = {
@@ -320,18 +379,9 @@ describe('PaymentSimulator IOU', () => {
   it('debits the transfer fee on holder-to-holder apply and credits the delivery amount', () => {
     const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
     const ctx = context(true);
-    const issuerState = ctx.state.accounts.get(issuer);
-    if (issuerState) {
-      issuerState.transferRate = TRANSFER_RATE_1_PERCENT;
-    }
+    requireAccount(ctx, issuer).transferRate = TRANSFER_RATE_1_PERCENT;
     ctx.state.accounts.set(peer, account('0'));
-    const holderState = ctx.state.accounts.get(holder);
-    if (holderState) {
-      const line = holderState.trustlines.get(assetId);
-      if (line) {
-        line.balance = new BigNumber('10');
-      }
-    }
+    requireLine(requireAccount(ctx, holder)).balance = new BigNumber('10');
     const payment: Payment = {
       ...redeem(),
       Destination: peer,
@@ -354,10 +404,7 @@ describe('PaymentSimulator IOU', () => {
 
   it('does not charge a transfer fee when redeeming to the issuer', () => {
     const ctx = context(false);
-    const issuerState = ctx.state.accounts.get(issuer);
-    if (issuerState) {
-      issuerState.transferRate = TRANSFER_RATE_1_PERCENT;
-    }
+    requireAccount(ctx, issuer).transferRate = TRANSFER_RATE_1_PERCENT;
     const payment = redeem();
 
     expect(() => simulator.validate(ctx, payment)).not.toThrow();

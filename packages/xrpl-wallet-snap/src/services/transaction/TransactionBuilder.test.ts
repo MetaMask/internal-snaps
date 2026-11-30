@@ -61,6 +61,52 @@ describe('TransactionBuilder', () => {
       issuer,
       value: '12.500000000000000',
     });
+    expect(payment).not.toHaveProperty('SendMax');
+  });
+
+  it('sets SendMax when a holder-to-holder payment has a transfer fee', () => {
+    const payment = builder.iouPayment({
+      assetId: iouAssetId,
+      onChainAccount: source(),
+      amount: new BigNumber('100'),
+      destination,
+      transferRate: 1_010_000_000,
+    });
+
+    expect(payment.Amount).toStrictEqual({
+      currency: 'USD',
+      issuer,
+      value: '100.000000000000000',
+    });
+    expect(payment.SendMax).toStrictEqual({
+      currency: 'USD',
+      issuer,
+      value: '101.000000000000000',
+    });
+  });
+
+  it('omits SendMax when redeeming to the issuer even if TransferRate is set', () => {
+    const payment = builder.iouPayment({
+      assetId: iouAssetId,
+      onChainAccount: source(),
+      amount: new BigNumber('100'),
+      destination: issuer,
+      transferRate: 1_010_000_000,
+    });
+
+    expect(payment).not.toHaveProperty('SendMax');
+  });
+
+  it('omits SendMax when TransferRate is zero', () => {
+    const payment = builder.iouPayment({
+      assetId: iouAssetId,
+      onChainAccount: source(),
+      amount: new BigNumber('100'),
+      destination,
+      transferRate: 0,
+    });
+
+    expect(payment).not.toHaveProperty('SendMax');
   });
 
   it('clears a trust line when the limit is omitted', () => {

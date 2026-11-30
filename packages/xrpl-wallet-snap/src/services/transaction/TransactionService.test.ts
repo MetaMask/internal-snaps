@@ -29,12 +29,32 @@ const nativeAssetId = getSlip44AssetId(scope);
 const baseFeeDrops = 12;
 const feeMultiplier = 10;
 
+function fetchedAccount(
+  address: string,
+  overrides: Readonly<Record<string, OnChainAccount>> = {},
+): OnChainAccount {
+  return (
+    overrides[address] ?? account({ accountId: address, sequenceNumber: '1' })
+  );
+}
+
+function accountOrUnactivated(
+  address: string,
+  unactivated: ReadonlySet<string>,
+): OnChainAccount {
+  if (unactivated.has(address)) {
+    throw new AccountNotActivatedException(address, scope);
+  }
+  return fetchedAccount(address);
+}
+
 function account(params: {
   accountId: string;
   sequenceNumber?: string;
   rawNativeBalance?: string;
   iouBalance?: string;
   requireDestTag?: boolean;
+  transferRate?: number;
 }): OnChainAccount {
   const balances: OnChainAccountSerializableFull['balances'] = [];
   if (params.iouBalance !== undefined) {
@@ -62,6 +82,9 @@ function account(params: {
       ...(params.requireDestTag === true
         ? { flags: { lsfRequireDestTag: true } }
         : {}),
+      ...(params.transferRate === undefined
+        ? {}
+        : { transferRate: params.transferRate }),
     },
     balances,
   });
@@ -111,7 +134,7 @@ describe('TransactionService', () => {
   });
 
   it('builds a native payment without NetworkID', async () => {
-    const { transaction } = await service.createValidatedSendTransaction({
+    const transaction = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
@@ -131,7 +154,7 @@ describe('TransactionService', () => {
   });
 
   it('builds an IOU payment with a 15-digit value', async () => {
-    const { transaction } = await service.createValidatedSendTransaction({
+    const transaction = await service.createValidatedSendTransaction({
       onChainAccount: account({
         accountId: accountAddress,
         iouBalance: '20',
@@ -147,14 +170,68 @@ describe('TransactionService', () => {
       issuer,
       value: '12.500000000000000',
     });
+    expect(transaction.getRaw()).not.toHaveProperty('SendMax');
     expect(transaction.getRaw()).not.toHaveProperty('NetworkID');
     expect(transaction.fee.toFixed(0)).toBe(
       String(baseFeeDrops * feeMultiplier),
     );
+    // Redeem: destination is the issuer — one AccountRoot load, no trust line.
+    expect(fetchAccountWithBalances).toHaveBeenCalledTimes(1);
+    expect(fetchAccountWithBalances).toHaveBeenCalledWith(issuer, scope, [
+      iouAssetId,
+    ]);
+  });
+
+  it('sets SendMax on holder-to-holder IOU payments with a transfer fee', async () => {
+    fetchAccountWithBalances.mockImplementation(async (address: string) =>
+      fetchedAccount(address, {
+        [issuer]: account({
+          accountId: issuer,
+          sequenceNumber: '1',
+          transferRate: 1_010_000_000,
+        }),
+        [peerAddress]: account({
+          accountId: peerAddress,
+          sequenceNumber: '1',
+          iouBalance: '0',
+        }),
+      }),
+    );
+
+    const transaction = await service.createValidatedSendTransaction({
+      onChainAccount: account({
+        accountId: accountAddress,
+        iouBalance: '200',
+      }),
+      scope,
+      amount: new BigNumber('100'),
+      assetId: iouAssetId,
+      destination: peerAddress,
+    });
+
+    expect(transaction.getRaw().Amount).toStrictEqual({
+      currency: 'USD',
+      issuer,
+      value: '100.000000000000000',
+    });
+    expect(transaction.getRaw().SendMax).toStrictEqual({
+      currency: 'USD',
+      issuer,
+      value: '101.000000000000000',
+    });
+    expect(fetchAccountWithBalances).toHaveBeenCalledWith(peerAddress, scope, [
+      iouAssetId,
+    ]);
+    expect(fetchAccountWithBalances).toHaveBeenCalledWith(issuer, scope, []);
+    expect(
+      fetchAccountWithBalances.mock.calls.filter(
+        ([address]: [string]) => address === issuer,
+      ),
+    ).toHaveLength(1);
   });
 
   it('attaches a numeric destination tag', async () => {
-    const { transaction } = await service.createValidatedSendTransaction({
+    const transaction = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
@@ -167,7 +244,7 @@ describe('TransactionService', () => {
   });
 
   it('passes preflight with fee-only autofill (amount-input path)', async () => {
-    const { transaction } = await service.createValidatedSendTransaction({
+    const transaction = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
@@ -191,8 +268,8 @@ describe('TransactionService', () => {
   });
 
   it('rejects an IOU payment to an unactivated destination', async () => {
-    fetchAccountWithBalances.mockRejectedValueOnce(
-      new AccountNotActivatedException(peerAddress, scope),
+    fetchAccountWithBalances.mockImplementation(async (address: string) =>
+      accountOrUnactivated(address, new Set([peerAddress])),
     );
 
     await expect(
@@ -242,6 +319,7 @@ describe('TransactionService', () => {
     });
     expect(transaction.getRaw()).not.toHaveProperty('NetworkID');
     expect(transaction.lastLedgerSequence).toBe(1_000 + LEDGER_SEQUENCE_OFFSET);
+    expect(fetchAccountWithBalances).not.toHaveBeenCalled();
   });
 
   it('rejects swap transactions', async () => {
@@ -255,7 +333,7 @@ describe('TransactionService', () => {
   });
 
   it('submits a pre-signed transaction without filling again', async () => {
-    const { transaction } = await service.createValidatedSendTransaction({
+    const transaction = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),

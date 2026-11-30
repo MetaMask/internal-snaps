@@ -31,7 +31,14 @@ import {
 } from '../exceptions';
 import { assertDestinationTagIfNeeded } from '../utils';
 import { PaymentType } from './api';
-import type { AccountState, LineState, MptState, SimulationContext, SimulationState, TypedTransactionSimulator } from './api';
+import type {
+  AccountState,
+  LineState,
+  MptState,
+  SimulationContext,
+  SimulationState,
+  TypedTransactionSimulator,
+} from './api';
 import {
   applyTransferRate,
   createdAccount,
@@ -341,10 +348,15 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     // account_lines leaves out peer_authorized when it is false. Only check
     // authorization when the issuer has lsfRequireAuth; otherwise omit is normal.
     const issuerRequiresAuth = issuerState?.requireAuthorization === true;
+    // Individual / peer freeze still allows direct payments with the issuer
+    // (redeem or issuer payout). Holder-to-holder payments remain blocked.
+    const isDirectWithIssuer = senderId === issuer || destination === issuer;
 
     // Issuer → holder payout: the issuer does not hold a trust line to itself.
     if (senderId !== issuer) {
-      this.#assertTrustline(senderLine, assetId, senderId, issuerRequiresAuth);
+      this.#assertTrustline(senderLine, assetId, senderId, issuerRequiresAuth, {
+        checkFreeze: !isDirectWithIssuer,
+      });
 
       const senderDebit = this.#getActualIouSendAmt({
         amount,
@@ -374,6 +386,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       assetId,
       destination,
       issuerRequiresAuth,
+      { checkFreeze: !isDirectWithIssuer },
     );
 
     // Self-payment debits and credits the same line and nets to zero in apply.
@@ -426,7 +439,9 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     assetId: KnownCaip19IouAssetId,
     accountAddress: string,
     issuerRequiresAuth: boolean,
+    options: { checkFreeze?: boolean } = {},
   ): asserts trustline is LineState {
+    const { checkFreeze = true } = options;
     if (trustline === undefined) {
       throw new TrustlineNotFoundException(assetId, accountAddress);
     }
@@ -436,7 +451,9 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       accountAddress,
       issuerRequiresAuth,
     );
-    this.#assertLineNotFrozen(trustline, assetId, accountAddress);
+    if (checkFreeze) {
+      this.#assertLineNotFrozen(trustline, assetId, accountAddress);
+    }
   }
 
   /**
@@ -500,11 +517,13 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
    * Rejects a line frozen by the holder or the issuer.
    *
    * `freeze` is this account's freeze. `freezePeer` is the issuer's freeze.
-   * Either one blocks a payment of that currency.
+   * Either blocks holder-to-holder payments. Direct payments with the issuer
+   * (redeem / issuer payout) skip this check — see {@link #validateIou}.
    *
    * @param line - Trust line from the account snapshot.
    * @param assetId - CAIP-19 IOU id.
    * @param accountAddress - Holder address.
+   * @see https://xrpl.org/docs/concepts/tokens/fungible-tokens/freezes
    */
   #assertLineNotFrozen(
     line: LineState,

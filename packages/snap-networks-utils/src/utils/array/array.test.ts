@@ -1,4 +1,10 @@
-import { entries, keys, pushToRecordArray, values } from './array';
+import {
+  entries,
+  keys,
+  pushToMapSet,
+  pushToRecordArray,
+  values,
+} from './array';
 
 describe('entries', () => {
   it('returns key-value tuples for a partial record', () => {
@@ -48,5 +54,31 @@ describe('pushToRecordArray', () => {
     const record = {} as Record<string, number[]>;
     pushToRecordArray(record, 'a', 2);
     expect(record).toStrictEqual({ a: [2] });
+  });
+});
+
+describe('pushToMapSet', () => {
+  it('pushes a value into an existing set', () => {
+    const map = new Map<string, Set<number>>([['a', new Set([1])]]);
+    pushToMapSet(map, 'a', 2);
+    expect(map.get('a')).toStrictEqual(new Set([1, 2]));
+  });
+
+  it('creates a set when the key does not exist', () => {
+    const map = new Map<string, Set<number>>();
+    pushToMapSet(map, 'a', 2);
+    expect(map.get('a')).toStrictEqual(new Set([2]));
+  });
+
+  it('deduplicates values in the set', () => {
+    const map = new Map<string, Set<number>>();
+    pushToMapSet(map, 'a', 1);
+    pushToMapSet(map, 'a', 1);
+    expect(map.get('a')).toStrictEqual(new Set([1]));
+  });
+
+  it('mutates and returns the same map instance', () => {
+    const map = new Map<string, Set<number>>();
+    expect(pushToMapSet(map, 'a', 1)).toBe(map);
   });
 });
