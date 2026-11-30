@@ -1,8 +1,8 @@
+import { InMemoryCache } from '@metamask/snap-networks-utils';
 import type { CaipAssetType } from '@metamask/utils';
 
 import { AppConfig } from '../../config';
 import { logger } from '../../utils';
-import { createMemoryCache } from '../../utils/__mocks__/cache.fixtures';
 import * as errorsUtils from '../../utils/errors';
 import {
   USDC_IOU,
@@ -23,7 +23,9 @@ const cacheKeySpotPrice = (assetId: CaipAssetType, vsCurrency: string) =>
   `${SPOT_PRICES_CACHE_KEY_PREFIX}:${assetId}:${vsCurrency}`;
 
 function createPriceServiceTest() {
-  const { cache, store } = createMemoryCache();
+  const cache = new InMemoryCache(logger);
+  const mgetSpy = vi.spyOn(cache, 'mget');
+  const msetSpy = vi.spyOn(cache, 'mset');
   const getSpotPricesSpy = vi
     .spyOn(PriceApiClient.prototype, 'getSpotPrices')
     .mockResolvedValue({ [USDC_IOU]: null });
@@ -35,7 +37,8 @@ function createPriceServiceTest() {
   return {
     service,
     cache,
-    store,
+    mgetSpy,
+    msetSpy,
     getSpotPricesSpy,
     trackErrorSpy,
   };
@@ -48,7 +51,7 @@ describe('PriceService', () => {
 
   describe('getSpotPrices', () => {
     it('calls PriceApiClient and stores result in cache', async () => {
-      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
+      const { service, msetSpy, getSpotPricesSpy } = createPriceServiceTest();
       const spotResult = { [USDC_IOU]: null };
 
       getSpotPricesSpy.mockResolvedValueOnce(spotResult);
@@ -61,7 +64,7 @@ describe('PriceService', () => {
       ).toStrictEqual(spotResult);
 
       expect(getSpotPricesSpy).toHaveBeenCalledWith([USDC_IOU], 'usd');
-      expect(cache.mset).toHaveBeenCalledWith([
+      expect(msetSpy).toHaveBeenCalledWith([
         {
           key: cacheKeySpotPrice(USDC_IOU, 'usd'),
           value: null,
@@ -71,11 +74,10 @@ describe('PriceService', () => {
     });
 
     it('returns cached spot prices without calling PriceApiClient', async () => {
-      const { service, cache, store, getSpotPricesSpy } =
-        createPriceServiceTest();
+      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
       const cached = { [USDC_IOU]: null };
 
-      store.set(cacheKeySpotPrice(USDC_IOU, 'eur'), null);
+      await cache.set(cacheKeySpotPrice(USDC_IOU, 'eur'), null);
 
       expect(
         await service.getSpotPrices({
@@ -88,10 +90,9 @@ describe('PriceService', () => {
     });
 
     it('calls PriceApiClient when refreshCache is true', async () => {
-      const { service, cache, store, getSpotPricesSpy } =
-        createPriceServiceTest();
+      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
 
-      store.set(cacheKeySpotPrice(USDC_IOU, 'usd'), null);
+      await cache.set(cacheKeySpotPrice(USDC_IOU, 'usd'), null);
 
       await service.getSpotPrices(
         { assetIds: [USDC_IOU], vsCurrency: 'usd' },
@@ -102,17 +103,18 @@ describe('PriceService', () => {
     });
 
     it('returns empty object without calling PriceApiClient when assetIds is empty', async () => {
-      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
+      const { service, mgetSpy, msetSpy, getSpotPricesSpy } =
+        createPriceServiceTest();
 
       expect(await service.getSpotPrices({ assetIds: [] })).toStrictEqual({});
 
       expect(getSpotPricesSpy).not.toHaveBeenCalled();
-      expect(cache.mget).toHaveBeenCalledWith([]);
-      expect(cache.mset).not.toHaveBeenCalled();
+      expect(mgetSpy).toHaveBeenCalledWith([]);
+      expect(msetSpy).not.toHaveBeenCalled();
     });
 
     it('deduplicates assetIds before calling PriceApiClient', async () => {
-      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
+      const { service, msetSpy, getSpotPricesSpy } = createPriceServiceTest();
       const spotResult = {
         [USDC_IOU]: minimalSpot(USDC_IOU, 1),
       };
@@ -128,7 +130,7 @@ describe('PriceService', () => {
 
       expect(getSpotPricesSpy).toHaveBeenCalledTimes(1);
       expect(getSpotPricesSpy).toHaveBeenCalledWith([USDC_IOU], 'usd');
-      expect(cache.mset).toHaveBeenCalledWith([
+      expect(msetSpy).toHaveBeenCalledWith([
         {
           key: cacheKeySpotPrice(USDC_IOU, 'usd'),
           value: spotResult[USDC_IOU],
@@ -138,7 +140,7 @@ describe('PriceService', () => {
     });
 
     it('uses default vsCurrency usd when vsCurrency is omitted', async () => {
-      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
+      const { service, msetSpy, getSpotPricesSpy } = createPriceServiceTest();
       const spotResult = { [USDC_IOU]: null };
 
       getSpotPricesSpy.mockResolvedValueOnce(spotResult);
@@ -146,7 +148,7 @@ describe('PriceService', () => {
       await service.getSpotPrices({ assetIds: [USDC_IOU] });
 
       expect(getSpotPricesSpy).toHaveBeenCalledWith([USDC_IOU], 'usd');
-      expect(cache.mset).toHaveBeenCalledWith([
+      expect(msetSpy).toHaveBeenCalledWith([
         {
           key: cacheKeySpotPrice(USDC_IOU, 'usd'),
           value: null,
@@ -156,12 +158,12 @@ describe('PriceService', () => {
     });
 
     it('fetches only assets missing from cache on partial hit', async () => {
-      const { service, cache, store, getSpotPricesSpy } =
+      const { service, cache, msetSpy, getSpotPricesSpy } =
         createPriceServiceTest();
       const cachedPrice = minimalSpot(USDC_IOU, 0.99);
       const mockPrice = minimalSpot(USDC_MPT, 2);
 
-      store.set(cacheKeySpotPrice(USDC_IOU, 'usd'), cachedPrice);
+      await cache.set(cacheKeySpotPrice(USDC_IOU, 'usd'), cachedPrice);
 
       getSpotPricesSpy.mockResolvedValueOnce({
         [USDC_MPT]: mockPrice,
@@ -179,7 +181,7 @@ describe('PriceService', () => {
 
       expect(getSpotPricesSpy).toHaveBeenCalledTimes(1);
       expect(getSpotPricesSpy).toHaveBeenCalledWith([USDC_MPT], 'usd');
-      expect(cache.mset).toHaveBeenCalledWith([
+      expect(msetSpy).toHaveBeenCalledWith([
         {
           key: cacheKeySpotPrice(USDC_MPT, 'usd'),
           value: mockPrice,
@@ -189,13 +191,13 @@ describe('PriceService', () => {
     });
 
     it('returns all assets from cache when every asset is cached', async () => {
-      const { service, cache, store, getSpotPricesSpy } =
+      const { service, cache, msetSpy, getSpotPricesSpy } =
         createPriceServiceTest();
       const usdcPrice = minimalSpot(USDC_IOU, 1);
       const mptPrice = minimalSpot(USDC_MPT, 3);
 
-      store.set(cacheKeySpotPrice(USDC_IOU, 'usd'), usdcPrice);
-      store.set(cacheKeySpotPrice(USDC_MPT, 'usd'), mptPrice);
+      await cache.set(cacheKeySpotPrice(USDC_IOU, 'usd'), usdcPrice);
+      await cache.set(cacheKeySpotPrice(USDC_MPT, 'usd'), mptPrice);
 
       expect(
         await service.getSpotPrices({
@@ -208,15 +210,14 @@ describe('PriceService', () => {
       });
 
       expect(getSpotPricesSpy).not.toHaveBeenCalled();
-      expect(cache.mset).not.toHaveBeenCalled();
+      expect(msetSpy).not.toHaveBeenCalled();
     });
 
     it('does not reuse cache across different vsCurrency values', async () => {
-      const { service, cache, store, getSpotPricesSpy } =
-        createPriceServiceTest();
+      const { service, cache, getSpotPricesSpy } = createPriceServiceTest();
       const usdPrice = minimalSpot(USDC_IOU, 1);
 
-      store.set(cacheKeySpotPrice(USDC_IOU, 'usd'), usdPrice);
+      await cache.set(cacheKeySpotPrice(USDC_IOU, 'usd'), usdPrice);
       getSpotPricesSpy.mockResolvedValueOnce({
         [USDC_IOU]: minimalSpot(USDC_IOU, 0.9),
       });
@@ -235,12 +236,12 @@ describe('PriceService', () => {
     });
 
     it('logs at warn level and reports when reading the cache fails', async () => {
-      const { service, cache, getSpotPricesSpy, trackErrorSpy } =
+      const { service, mgetSpy, getSpotPricesSpy, trackErrorSpy } =
         createPriceServiceTest();
       const cacheError = new Error('cache read unavailable');
       const spotResult = { [USDC_IOU]: null };
 
-      vi.mocked(cache.mget).mockRejectedValueOnce(cacheError);
+      mgetSpy.mockRejectedValueOnce(cacheError);
       getSpotPricesSpy.mockResolvedValueOnce(spotResult);
 
       expect(
@@ -251,7 +252,7 @@ describe('PriceService', () => {
       ).toStrictEqual(spotResult);
 
       expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining(' PriceService]'),
+        expect.stringContaining('[PriceService]'),
         'Error fetching cached spot prices',
         cacheError,
       );
@@ -260,12 +261,12 @@ describe('PriceService', () => {
     });
 
     it('logs at warn level and reports when writing the cache fails', async () => {
-      const { service, cache, getSpotPricesSpy, trackErrorSpy } =
+      const { service, msetSpy, getSpotPricesSpy, trackErrorSpy } =
         createPriceServiceTest();
       const cacheError = new Error('cache write unavailable');
       const spotResult = { [USDC_IOU]: null };
 
-      vi.mocked(cache.mset).mockRejectedValueOnce(cacheError);
+      msetSpy.mockRejectedValueOnce(cacheError);
       getSpotPricesSpy.mockResolvedValueOnce(spotResult);
 
       expect(
@@ -276,11 +277,33 @@ describe('PriceService', () => {
       ).toStrictEqual(spotResult);
 
       expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining(' PriceService]'),
+        expect.stringContaining('[PriceService]'),
         'Error caching spot prices',
         cacheError,
       );
       expect(trackErrorSpy).toHaveBeenCalledWith(cacheError);
+    });
+
+    it('logs at warn level and reports when PriceApiClient fails after a cache miss', async () => {
+      const { service, getSpotPricesSpy, trackErrorSpy } =
+        createPriceServiceTest();
+      const apiError = new Error('price api unavailable');
+
+      getSpotPricesSpy.mockRejectedValueOnce(apiError);
+
+      expect(
+        await service.getSpotPrices({
+          assetIds: [USDC_IOU],
+          vsCurrency: 'usd',
+        }),
+      ).toStrictEqual({});
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('[PriceService]'),
+        'Error caching spot prices',
+        apiError,
+      );
+      expect(trackErrorSpy).toHaveBeenCalledWith(apiError);
     });
   });
 });

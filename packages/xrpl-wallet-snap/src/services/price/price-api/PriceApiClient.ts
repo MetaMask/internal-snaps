@@ -19,7 +19,7 @@ import {
   normalizeHttpException,
 } from '../../../utils/errors';
 import { logger } from '../../../utils/logger';
-import type { SpotPricesResponse, VsCurrencyParam } from './api';
+import type { SpotPricesResponse } from './api';
 import { GetSpotPricesParamsStruct, GetSpotPricesResponseStruct } from './api';
 import { PriceApiException } from './exceptions';
 
@@ -51,7 +51,7 @@ export class PriceApiClient {
 
   async getSpotPrices(
     assetIds: CaipAssetType[],
-    vsCurrency: VsCurrencyParam | string = 'usd',
+    vsCurrency: string = 'usd',
   ): Promise<SpotPricesResponse> {
     try {
       assertHttpRequestParams(

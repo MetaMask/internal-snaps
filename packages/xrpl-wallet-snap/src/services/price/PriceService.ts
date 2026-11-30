@@ -7,11 +7,7 @@ import type { CaipAssetType } from '@metamask/utils';
 
 import { AppConfig } from '../../config';
 import { trackError } from '../../utils';
-import type {
-  SpotPrice,
-  SpotPricesResponse,
-  VsCurrencyParam,
-} from './price-api/api';
+import type { SpotPrice, SpotPricesResponse } from './price-api/api';
 import { PriceApiClient } from './price-api/PriceApiClient';
 
 /**
@@ -35,7 +31,7 @@ export class PriceService {
       baseUrl: AppConfig.api.priceApi.baseUrl,
     });
     this.#cache = cache;
-    this.#logger = logger.withPrefix('[🪙 PriceService]');
+    this.#logger = logger.withPrefix('[PriceService]');
   }
 
   /**
@@ -55,7 +51,7 @@ export class PriceService {
       vsCurrency = 'usd',
     }: {
       assetIds: CaipAssetType[];
-      vsCurrency?: VsCurrencyParam | string;
+      vsCurrency?: string;
     },
     refreshCache: boolean = false,
   ): Promise<Partial<SpotPricesResponse>> {
@@ -75,7 +71,7 @@ export class PriceService {
    */
   async #getCachedSpotPrices(
     tokenCaip19Types: CaipAssetType[],
-    vsCurrency: VsCurrencyParam | string = 'usd',
+    vsCurrency: string = 'usd',
     refreshCache: boolean = false,
   ): Promise<Partial<SpotPricesResponse>> {
     const uniqueAssetTypes = [...new Set(tokenCaip19Types)];
@@ -150,7 +146,7 @@ export class PriceService {
 
   async #getSpotPrices(
     assetIds: CaipAssetType[],
-    vsCurrency: VsCurrencyParam | string = 'usd',
+    vsCurrency: string = 'usd',
   ): Promise<Partial<SpotPricesResponse>> {
     if (assetIds.length === 0) {
       return {};

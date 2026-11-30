@@ -90,12 +90,24 @@ describe('price-api structs', () => {
       ).not.toThrow();
     });
 
-    it('rejects invalid vsCurrency', () => {
+    it('accepts any vsCurrency string', () => {
       expect(() =>
         assert(
           {
             assetIds: [USDC_IOU],
             vsCurrency: 'not-a-ticker',
+          },
+          GetSpotPricesParamsStruct,
+        ),
+      ).not.toThrow();
+    });
+
+    it('rejects a non-string vsCurrency', () => {
+      expect(() =>
+        assert(
+          {
+            assetIds: [USDC_IOU],
+            vsCurrency: 1,
           },
           GetSpotPricesParamsStruct,
         ),

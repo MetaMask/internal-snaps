@@ -135,7 +135,7 @@ describe('PriceApiClient', () => {
       await client.getSpotPrices([USDC_IOU, USDC_IOU]);
 
       const urlArg = mockFetch.mock.calls[0]?.[0] as string;
-      expect(new URL(urlArg).searchParams.get('assetIds')).toStrictEqual(
+      expect(new URL(urlArg).searchParams.get('assetIds')).toBe(
         `${USDC_IOU},${USDC_IOU}`,
       );
     });
