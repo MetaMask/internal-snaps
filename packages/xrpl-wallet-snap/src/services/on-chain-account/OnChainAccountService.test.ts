@@ -26,7 +26,7 @@ import type {
 import { OnChainAssetType } from './api';
 import type { MptAssetBalance } from './api';
 import { OnChainAccountException } from './exceptions';
-import { MptHolderStatus } from './keyringBalance';
+import { MptHolderStatus, toMptBalanceEntry } from './keyringBalance';
 import type { OnChainAccount } from './OnChainAccount';
 import { OnChainAccountService } from './OnChainAccountService';
 
@@ -637,18 +637,18 @@ describe('OnChainAccountService', () => {
       expect(mptDecimals(account, mptAssetId)).toBe(6);
       const mpt = account?.getRawAsset(mptAssetId) as MptAssetBalance;
       expect(mpt.type).toBe(OnChainAssetType.Mpt);
-      expect(mpt.mptAuthorized).not.toBe(true);
+      expect(mpt.mptAuthorized).toBe(MptHolderStatus.HolderOptedIn);
     });
 
     it('maps controller issuer-authorized status onto mptAuthorized', async () => {
       const { service, getAccountAssetsByScope } =
         createOnChainAccountServiceTest();
+      const authorizedStatus =
+        // eslint-disable-next-line no-bitwise -- HolderOptedIn | IssuerAuthorized
+        MptHolderStatus.HolderOptedIn | MptHolderStatus.IssuerAuthorized;
       getAccountAssetsByScope.mockResolvedValue([
         nativeCoreAsset(),
-        mptCoreAsset(
-          // eslint-disable-next-line no-bitwise -- HolderOptedIn | IssuerAuthorized
-          MptHolderStatus.HolderOptedIn | MptHolderStatus.IssuerAuthorized,
-        ),
+        mptCoreAsset(authorizedStatus),
       ]);
 
       const account = await service.resolveFromController(
@@ -659,7 +659,31 @@ describe('OnChainAccountService', () => {
 
       expect(account?.getRawAsset(mptAssetId)).toMatchObject({
         type: OnChainAssetType.Mpt,
-        mptAuthorized: true,
+        mptAuthorized: authorizedStatus,
+      });
+    });
+
+    it('stores watched MPT rows as present but Inactive', async () => {
+      const { service, getAccountAssetsByScope } =
+        createOnChainAccountServiceTest();
+      getAccountAssetsByScope.mockResolvedValue([
+        nativeCoreAsset(),
+        mptCoreAsset(MptHolderStatus.Inactive),
+      ]);
+
+      const account = await service.resolveFromController(
+        'account-id',
+        address,
+        KnownCaip2ChainId.Mainnet,
+      );
+
+      const mpt = account?.getRawAsset(mptAssetId) as MptAssetBalance;
+      expect(mpt).toMatchObject({
+        type: OnChainAssetType.Mpt,
+        mptAuthorized: MptHolderStatus.Inactive,
+      });
+      expect(toMptBalanceEntry(mpt).metadata).toStrictEqual({
+        status: MptHolderStatus.Inactive,
       });
     });
   });

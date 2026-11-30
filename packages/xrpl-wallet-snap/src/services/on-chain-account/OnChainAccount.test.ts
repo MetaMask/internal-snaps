@@ -18,6 +18,7 @@ import {
   SerializableMptSpendableBalanceStruct,
 } from './api';
 import { OnChainAccountException } from './exceptions';
+import { MptHolderStatus } from './keyringBalance';
 import { OnChainAccount } from './OnChainAccount';
 
 const address = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
@@ -218,6 +219,43 @@ describe('OnChainAccount', () => {
       balance: '0',
       mptLocked: true,
     });
+  });
+
+  it('hides Inactive MPT rows from getAsset but keeps them in getRawAsset', () => {
+    const inactive = SerializableMptSpendableBalanceStruct.create({
+      type: OnChainAssetType.Mpt,
+      assetId: mptAssetId,
+      mptAmount: '0',
+      balance: '0',
+      decimals: 6,
+      mptAuthorized: MptHolderStatus.Inactive,
+    });
+    const account = fundedAccount([inactive]);
+
+    expect(account.getAsset(mptAssetId)).toBeUndefined();
+    expect(account.hasAsset(mptAssetId)).toBe(false);
+    expect(account.assetIds).not.toContain(mptAssetId);
+    expect(account.getRawAsset(mptAssetId)).toMatchObject({
+      type: OnChainAssetType.Mpt,
+      mptAuthorized: MptHolderStatus.Inactive,
+    });
+    expect(account.rawAssetIds).toContain(mptAssetId);
+  });
+
+  it('shows opted-in MPT rows from getAsset', () => {
+    const optedIn = SerializableMptSpendableBalanceStruct.create({
+      type: OnChainAssetType.Mpt,
+      assetId: mptAssetId,
+      mptAmount: '1500000',
+      balance: '1500000',
+      decimals: 6,
+      mptAuthorized: MptHolderStatus.HolderOptedIn,
+    });
+    const account = fundedAccount([optedIn]);
+
+    expect(account.getAsset(mptAssetId)?.type).toBe(OnChainAssetType.Mpt);
+    expect(account.hasAsset(mptAssetId)).toBe(true);
+    expect(account.assetIds).toContain(mptAssetId);
   });
 
   it('returns BigNumber clones from getAsset and getRawAsset', () => {

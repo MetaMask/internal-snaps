@@ -14,6 +14,7 @@ import { BigNumber } from 'bignumber.js';
 import type { KnownCaip19AssetIdOrSlip44Id } from '../../api';
 import { IOU_DECIMAL_PLACES, NATIVE_ASSET_SYMBOL } from '../../constants';
 import {
+  denormalizeCurrencyCode,
   parseIouAsset,
   parseMptIssuanceId,
   removeTrailingZeros,
@@ -120,17 +121,31 @@ function formatIouAmount(amount: BigNumber): string {
 /**
  * Builds the MPT keyring status bitmask from a stored holding.
  *
- * A stored MPT entry means the holder object exists, so this always sets
- * {@link MptHolderStatus.HolderOptedIn} (`1`). {@link MptHolderStatus.IssuerAuthorized}
- * is added when `mptAuthorized` is true (`3`). Status `0` (inactive) is only
- * for the absence of a holder object — not returned here.
+ * Uses `mptAuthorized` when set (full {@link MptHolderStatus} bitmask,
+ * including Inactive). When omitted, defaults to
+ * {@link MptHolderStatus.HolderOptedIn} (ledger holder object).
  *
  * @param asset - MPT balance stored on the account.
- * @returns `1` or `3` for keyring `metadata.status`.
+ * @returns `0`, `1`, or `3` for keyring `metadata.status`.
  */
 export function mptHolderStatusFromBalance(asset: MptAssetBalance): number {
+  return asset.mptAuthorized ?? MptHolderStatus.HolderOptedIn;
+}
+
+/**
+ * Builds the {@link MptHolderStatus} bitmask for a ledger MPT holder object.
+ *
+ * Ledger holdings always imply {@link MptHolderStatus.HolderOptedIn}; the
+ * issuer-authorized bit is set when `mpt_authorized` is true.
+ *
+ * @param mptAuthorized - Ledger `mpt_authorized` flag.
+ * @returns `1` or `3`.
+ */
+export function mptHolderStatusFromLedgerAuthorized(
+  mptAuthorized: boolean | undefined,
+): number {
   let status: number = MptHolderStatus.HolderOptedIn;
-  if (asset.mptAuthorized === true) {
+  if (mptAuthorized === true) {
     // eslint-disable-next-line no-bitwise -- combine HolderOptedIn with IssuerAuthorized
     status |= MptHolderStatus.IssuerAuthorized;
   }
@@ -176,7 +191,8 @@ export function toNativeBalanceEntry(params: {
 /**
  * Keyring balance payload for an IOU trust line.
  *
- * The unit is the currency code. The amount is a display string with trailing
+ * The unit is the denormalized currency code (3-character ticker or ASCII
+ * decoded from 160-bit hex). The amount is a display string with trailing
  * zeros removed, using at most {@link IOU_DECIMAL_PLACES} fractional digits.
  *
  * @param asset - IOU balance stored on the account.
@@ -185,7 +201,7 @@ export function toNativeBalanceEntry(params: {
 export function toIouBalanceEntry(asset: IouAssetBalance): KeyringBalanceEntry {
   const { assetCode } = parseIouAsset(asset.assetId);
   return IouBalanceEntryStruct.create({
-    unit: assetCode,
+    unit: denormalizeCurrencyCode(assetCode),
     amount: formatIouAmount(asset.balance),
     metadata: {
       limit: formatIouAmount(asset.limit),
@@ -197,8 +213,8 @@ export function toIouBalanceEntry(asset: IouAssetBalance): KeyringBalanceEntry {
  * Keyring balance payload for an MPT holding.
  *
  * The unit is the issuance id. Decimals are the issuance `AssetScale` stored on the balance.
- * `metadata.status` is a {@link MptHolderStatus} bitmask from the holding
- * (`HolderOptedIn`, plus `IssuerAuthorized` when `mptAuthorized` is true).
+ * `metadata.status` is the {@link MptHolderStatus} bitmask from
+ * `mptAuthorized` (Inactive / HolderOptedIn / issuer-authorized).
  * An issuer freeze is `mptLocked` on the account balance and shows up as a
  * zero spendable amount, not as a different status.
  *
