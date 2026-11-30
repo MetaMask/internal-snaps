@@ -7,9 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- chore(braze-snap): scaffold package, ownership, and dependencies ([#721](https://github.com/MetaMask/internal-snaps/pull/721))
+## [0.1.0]
 
 ### Added
 
@@ -19,5 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Only reports the device time zone to Braze, without the user agent, platform, or browser language.
   - Only lets the SDK `POST` to `https://<endpoint>/api/v3/data/` with a 20-second request timeout.
   - Persists the SDK storage once per request in unencrypted snap state, without the in-app message triggers.
+- Initial package release ([#721](https://github.com/MetaMask/internal-snaps/pull/721))
 
-[Unreleased]: https://github.com/MetaMask/internal-snaps/
+[Unreleased]: https://github.com/MetaMask/internal-snaps/compare/@metamask/braze-snap@0.1.0...HEAD
+[0.1.0]: https://github.com/MetaMask/internal-snaps/releases/tag/@metamask/braze-snap@0.1.0

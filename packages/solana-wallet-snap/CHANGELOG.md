@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- refactor(solana): resolve transaction confirmation with security properties only ([#711](https://github.com/MetaMask/internal-snaps/pull/711))
-
 ### Added
 
 - Add security fields to the "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized" events for in-app sends and dApp transactions ([#674](https://github.com/MetaMask/internal-snaps/pull/674))
