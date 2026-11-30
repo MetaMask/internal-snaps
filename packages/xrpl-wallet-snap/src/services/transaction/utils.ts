@@ -20,7 +20,6 @@ import {
 import { XrplTransactionType } from '../network';
 import type { OnChainAccount } from '../on-chain-account';
 import type { XrplKeyringTransaction } from './api';
-import { DraftBatchTxJsonStruct, DraftTxJsonStruct } from './api';
 import {
   InvalidDestinationTagException,
   RequiresDestinationTagException,
@@ -28,10 +27,6 @@ import {
   TransactionValidationException,
 } from './exceptions';
 import type { Transaction } from './Transaction';
-
-export function isXrplTransaction(value: unknown): value is XrplTransaction {
-  return DraftTxJsonStruct.is(value) || DraftBatchTxJsonStruct.is(value);
-}
 
 /**
  * Ensures the envelope’s network matches the expected chain before network I/O or simulation.

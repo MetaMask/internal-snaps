@@ -89,7 +89,7 @@ function createPayment(
       ...(destinationTag === undefined
         ? {}
         : { DestinationTag: destinationTag }),
-    } as XrplTransaction,
+    },
     KnownCaip2ChainId.Mainnet,
   );
 }
@@ -413,7 +413,7 @@ describe('TransactionSimulator', () => {
             { RawTransaction: inner('5000000') },
             { RawTransaction: inner('5000000') },
           ],
-        } as XrplTransaction,
+        },
         KnownCaip2ChainId.Mainnet,
       );
 

@@ -127,6 +127,63 @@ describe('TransactionAutofiller', () => {
     expect(networkService.getBaseFee).toHaveBeenCalledTimes(1);
   });
 
+  it('sets Sequence to 0 on a ticketed outer payment without loading account sequence', async () => {
+    const { autofiller: service, networkService } = autofiller();
+    const filled = await service.autofill(
+      {
+        TransactionType: 'Payment',
+        Account: account,
+        Destination: destination,
+        Amount: '10',
+        TicketSequence: 42,
+      },
+      KnownCaip2ChainId.Mainnet,
+    );
+
+    expect(filled.Sequence).toBe(0);
+    expect(filled.TicketSequence).toBe(42);
+    expect(networkService.fetchAccountInfo).not.toHaveBeenCalled();
+  });
+
+  it('overwrites a non-zero Sequence on a ticketed outer payment', async () => {
+    const { autofiller: service, networkService } = autofiller();
+    const filled = await service.autofill(
+      {
+        TransactionType: 'Payment',
+        Account: account,
+        Destination: destination,
+        Amount: '10',
+        TicketSequence: 42,
+        Sequence: 7,
+      },
+      KnownCaip2ChainId.Mainnet,
+    );
+
+    expect(filled.Sequence).toBe(0);
+    expect(networkService.fetchAccountInfo).not.toHaveBeenCalled();
+  });
+
+  it('keeps Sequence 0 on forceRefresh when the outer payment uses a ticket', async () => {
+    const { autofiller: service, networkService } = autofiller();
+    const filled = await service.autofill(
+      {
+        TransactionType: 'Payment',
+        Account: account,
+        Destination: destination,
+        Amount: '10',
+        TicketSequence: 42,
+        Sequence: 0,
+        Fee: '12',
+        LastLedgerSequence: 1000,
+      },
+      KnownCaip2ChainId.Mainnet,
+      { forceRefresh: true },
+    );
+
+    expect(filled.Sequence).toBe(0);
+    expect(networkService.fetchAccountInfo).not.toHaveBeenCalled();
+  });
+
   it('sets Sequence to 0 on batch inners that use a ticket', async () => {
     const { autofiller: service } = autofiller();
     const filled = await service.autofill(

@@ -9,16 +9,10 @@ import { KnownCaip2ChainId } from '../../api';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../utils';
 import { TxJsonStruct, XrplTransactionType } from '../network/api';
 import type { TxJson } from '../network/api';
-import type { DraftTxJson } from './api';
 import { TransactionDeserializationException } from './exceptions';
-import {
-  isIouPaymentAmt,
-  isMptPaymentAmt,
-  isSignedTransaction,
-  isXrplTransaction,
-} from './utils';
+import { isIouPaymentAmt, isMptPaymentAmt, isSignedTransaction } from './utils';
 
-type TransactionRawData = DraftTxJson | TxJson | XrplTransaction;
+type TransactionRawData = TxJson | XrplTransaction;
 
 /**
  * Snap-domain wrapper around unsigned or signed XRPL transaction JSON.
@@ -293,7 +287,7 @@ export class Transaction {
    * @returns Wrapped transaction.
    */
   static fromRaw(
-    transaction: DraftTxJson | TxJson | XrplTransaction,
+    transaction: TransactionRawData,
     scope: KnownCaip2ChainId,
   ): Transaction {
     try {
@@ -337,9 +331,12 @@ export class Transaction {
    * @returns XRPL transaction hex blob.
    */
   toString(): string {
-    if (isXrplTransaction(this.#rawData)) {
-      return encode(this.#rawData);
+    try {
+      return encode(this.#rawData as XrplTransaction);
+    } catch (error: unknown) {
+      throw new TransactionDeserializationException({
+        cause: error,
+      });
     }
-    throw new TransactionDeserializationException();
   }
 }

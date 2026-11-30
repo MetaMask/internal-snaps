@@ -82,7 +82,10 @@ export class TransactionAutofiller {
       fillItems,
       key: TransactionAutofillerFillItems.sequence,
       forceRefresh,
-      isMissing: isNullOrUndefined(raw.Sequence),
+      // Ticketed txs must use Sequence 0; rewrite a wrong non-zero value too.
+      isMissing:
+        isNullOrUndefined(raw.Sequence) ||
+        (raw.TicketSequence !== undefined && raw.Sequence !== 0),
     });
     const shouldFillFee = this.#shouldFill({
       fillItems,
@@ -138,7 +141,10 @@ export class TransactionAutofiller {
   }
 
   /**
-   * Sets `Sequence` from the account's sequence on the current ledger.
+   * Sets `Sequence` for the outer transaction.
+   *
+   * When `TicketSequence` is set, XRPL requires `Sequence` to be `0` (same as
+   * batch inners). Otherwise loads the account's current ledger sequence.
    *
    * @param transaction - Raw transaction whose `Account` is loaded.
    * @param scope - CAIP-2 chain ID used to choose the rippled client.
@@ -150,6 +156,12 @@ export class TransactionAutofiller {
     scope: KnownCaip2ChainId,
     useCache: boolean = false,
   ): Promise<void> {
+    if (transaction.TicketSequence !== undefined) {
+      // XRPL requires Sequence 0 whenever a ticket is used.
+      transaction.Sequence = 0;
+      return;
+    }
+
     const { Account: account } = transaction;
     if (account === undefined || account === '') {
       throw new TransactionAutofillerException(
