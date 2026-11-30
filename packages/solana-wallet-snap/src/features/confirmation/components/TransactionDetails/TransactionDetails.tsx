@@ -220,10 +220,8 @@ export const TransactionDetails: SnapComponent<TransactionDetailsProps> = ({
                 }`}
               </Strikethrough>
             </Text>
-            <Tooltip content={translate('confirmation.free.tooltip')}>
-              <Text color="success" fontWeight="bold">
-                {translate('confirmation.free')}
-              </Text>
+            <Tooltip content={translate('confirmation.included.tooltip')}>
+              <Text>{translate('confirmation.included')}</Text>
             </Tooltip>
           </Box>
         ) : null}

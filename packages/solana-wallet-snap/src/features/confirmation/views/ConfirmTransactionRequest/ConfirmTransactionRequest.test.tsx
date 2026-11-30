@@ -608,7 +608,7 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).toContain('"children":"0.000005 SOL"');
       expect(serialized).not.toContain('Sponsored by');
       expect(serialized).not.toContain('Fee paid by');
-      expect(serialized).not.toContain('"children":"Free"');
+      expect(serialized).not.toContain('"children":"Included"');
     });
 
     it('renders the paying account when another wallet account pays', () => {
@@ -625,7 +625,7 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).toContain(
         `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp:${sponsor}`,
       );
-      expect(serialized).not.toContain('"children":"Free"');
+      expect(serialized).not.toContain('"children":"Included"');
     });
 
     it('strikes the fee through as free in a sponsored transaction', () => {
@@ -638,9 +638,8 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).toContain('"color":"muted"');
       expect(serialized).toContain('"type":"Strikethrough"');
       expect(serialized).toContain('"children":"0.000005 SOL"');
-      expect(serialized).toContain('"children":"Free"');
-      expect(serialized).toContain('"color":"success"');
-      expect(serialized).toContain('"fontWeight":"bold"');
+      expect(serialized).toContain('"children":"Included"');
+      expect(serialized).not.toContain('"color":"success"');
       expect(serialized).not.toContain('Account rent');
       expect(serialized).not.toContain('Paid to sponsor');
       expect(serialized).not.toContain('Not free');
@@ -661,7 +660,7 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).toContain('Sponsored by');
       expect(serialized).toContain('"type":"Strikethrough"');
       expect(serialized).toContain('"children":"0.000005 SOL"');
-      expect(serialized).toContain('"children":"Free"');
+      expect(serialized).toContain('"children":"Included"');
       expect(serialized).not.toContain('Account rent');
       expect(serialized).not.toContain('Paid to sponsor');
       expect(serialized).not.toContain('Not free');
@@ -679,7 +678,7 @@ describe('ConfirmTransactionRequest', () => {
       expect(serialized).toContain('Sponsored by');
       expect(serialized).toContain('"type":"Strikethrough"');
       expect(serialized).toContain('"children":"0.000005 SOL"');
-      expect(serialized).toContain('"children":"Free"');
+      expect(serialized).toContain('"children":"Included"');
       expect(serialized).not.toContain("Can't confirm");
       expect(serialized).not.toContain(
         "can't check these programs: JUP6L...VTaV4.",

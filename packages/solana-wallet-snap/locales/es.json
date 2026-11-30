@@ -190,10 +190,10 @@
     "confirmation.paidBy.tooltip": {
       "message": "Otra cuenta de tu billetera paga la tarifa de red de esta transacción."
     },
-    "confirmation.free": {
-      "message": "Gratis"
+    "confirmation.included": {
+      "message": "Incluida"
     },
-    "confirmation.free.tooltip": {
+    "confirmation.included.tooltip": {
       "message": "El patrocinador paga la tarifa de red de esta transacción. Otros costos, como la renta de cuenta o las transferencias, aparecen en los cambios estimados."
     },
     "confirmation.origin": {

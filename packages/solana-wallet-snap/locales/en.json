@@ -202,10 +202,10 @@
     "confirmation.paidBy.tooltip": {
       "message": "Another account in your wallet pays the network fee for this transaction."
     },
-    "confirmation.free": {
-      "message": "Free"
+    "confirmation.included": {
+      "message": "Included"
     },
-    "confirmation.free.tooltip": {
+    "confirmation.included.tooltip": {
       "message": "The sponsor pays the network fee for this transaction. Other costs, like account rent or transfers, are listed in the estimated changes."
     },
     "confirmation.origin": {
