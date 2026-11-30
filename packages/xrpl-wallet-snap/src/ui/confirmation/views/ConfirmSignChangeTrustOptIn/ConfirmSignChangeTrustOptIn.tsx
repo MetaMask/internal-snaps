@@ -2,10 +2,8 @@ import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
 import { getAssetReference } from '../../../../utils';
 import { getIouAssetExplorerUrl } from '../../utils';
-import {
-  ConfirmSignChangeAsset,
-  type ConfirmSignChangeAssetProps,
-} from '../ConfirmSignChangeAsset/ConfirmSignChangeAsset';
+import { ConfirmSignChangeAsset } from '../ConfirmSignChangeAsset/ConfirmSignChangeAsset';
+import type { ConfirmSignChangeAssetProps } from '../ConfirmSignChangeAsset/ConfirmSignChangeAsset';
 import { ConfirmSignChangeTrustOptInFormNames } from './events';
 
 export type ConfirmSignChangeTrustOptInProps = Omit<

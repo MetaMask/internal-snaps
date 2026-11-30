@@ -44,7 +44,7 @@ describe('ReadableTransactionMapper', () => {
         LastLedgerSequence: 99,
         DestinationTag: 4242,
         SigningPubKey: 'ED00',
-      } as XrplTransaction,
+      },
       KnownCaip2ChainId.Mainnet,
     );
 
@@ -86,7 +86,7 @@ describe('ReadableTransactionMapper', () => {
         Amount: { currency: 'USD', issuer, value: '10.50' },
         Fee: '12',
         Sequence: 1,
-      } as XrplTransaction,
+      },
       KnownCaip2ChainId.Mainnet,
     );
 
@@ -108,7 +108,7 @@ describe('ReadableTransactionMapper', () => {
         Amount: { mpt_issuance_id: mptIssuanceId, value: '100' },
         Fee: '12',
         Sequence: 1,
-      } as XrplTransaction,
+      },
       KnownCaip2ChainId.Mainnet,
     );
 
@@ -128,7 +128,7 @@ describe('ReadableTransactionMapper', () => {
         Sequence: 1,
         LimitAmount: { currency: 'USD', issuer, value: '1000' },
         Flags: 0x00_02_00_00,
-      } as XrplTransaction,
+      },
       KnownCaip2ChainId.Mainnet,
     );
 
@@ -155,7 +155,7 @@ describe('ReadableTransactionMapper', () => {
         Sequence: 1,
         TakerGets: '5000000',
         TakerPays: { currency: 'USD', issuer, value: '3' },
-      } as XrplTransaction,
+      },
       KnownCaip2ChainId.Mainnet,
     );
 
@@ -197,7 +197,7 @@ describe('ReadableTransactionMapper', () => {
             },
           },
         ],
-      } as XrplTransaction,
+      },
       KnownCaip2ChainId.Mainnet,
     );
 

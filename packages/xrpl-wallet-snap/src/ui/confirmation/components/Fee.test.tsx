@@ -9,7 +9,7 @@ const fee = {
   symbol: 'XRP',
   iconUrl: '',
   amount: '0.00001',
-} as FeeData;
+};
 const fiat = formatFiat(tokenToFiat(fee.amount, '0.1'), 'usd', 'en');
 
 const render = (props: Partial<Parameters<typeof FeeRow>[0]> = {}): string =>

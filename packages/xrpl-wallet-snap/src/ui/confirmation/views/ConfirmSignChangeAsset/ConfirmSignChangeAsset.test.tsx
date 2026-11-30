@@ -103,7 +103,7 @@ describe.each([
     },
   ],
 ] as const)('%s', (_name, View, props, expected) => {
-  const serialized = JSON.stringify(View(props as never));
+  const serialized = JSON.stringify(View(props));
 
   it('renders the asset icon at the large size in the header', () => {
     expect(serialized).toContain(

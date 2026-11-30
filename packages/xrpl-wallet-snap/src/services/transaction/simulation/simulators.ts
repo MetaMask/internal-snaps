@@ -343,7 +343,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
         `Issuer ${issuer} could not be loaded for global-freeze checks on ${assetId}`,
       );
     }
-    if (issuerState.globalFreeze === true) {
+    if (issuerState.globalFreeze) {
       throw new TrustlineFrozenException(assetId, senderId);
     }
   }

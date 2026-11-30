@@ -4,11 +4,8 @@ import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import { groupBy } from 'lodash';
 import type { Transaction as XrplTransaction } from 'xrpl';
 
-import {
-  ValidDestinationTagStruct,
-  type KnownCaip19AssetIdOrSlip44Id,
-  type KnownCaip2ChainId,
-} from '../../api';
+import { ValidDestinationTagStruct } from '../../api';
+import type { KnownCaip19AssetIdOrSlip44Id, KnownCaip2ChainId } from '../../api';
 import { AppConfig } from '../../config';
 import {
   getSlip44AssetId,

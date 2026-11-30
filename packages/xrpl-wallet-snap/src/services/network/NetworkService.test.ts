@@ -423,7 +423,7 @@ describe('NetworkService', () => {
         KnownCaip2ChainId.Mainnet,
       );
 
-      expect(ledgerIndex).toStrictEqual(42);
+      expect(ledgerIndex).toBe(42);
       expect(fetchLedgerInfo).toHaveBeenCalledWith({
         ledger_index: LedgerState.Validated,
       });

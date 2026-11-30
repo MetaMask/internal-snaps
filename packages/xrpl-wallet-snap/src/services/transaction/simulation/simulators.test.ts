@@ -95,7 +95,7 @@ describe('PaymentSimulator IOU', () => {
     const balance = ctx.state.accounts
       .get(holder)
       ?.trustlines.get(assetId)?.balance;
-    expect(balance?.toString()).toStrictEqual('3.5');
+    expect(balance?.toString()).toBe('3.5');
   });
 
   it('still requires the holder trust line when paying the issuer', () => {
@@ -253,7 +253,7 @@ describe('MPTokenAuthorizeSimulator', () => {
 
     const holderState = ctx.state.accounts.get(holder);
     expect(holderState?.mptokens.has(mptAssetId)).toBe(true);
-    expect(holderState?.ownerCount).toStrictEqual(1);
+    expect(holderState?.ownerCount).toBe(1);
   });
 
   it('is a no-op apply when the holding already exists', () => {
@@ -288,7 +288,7 @@ describe('MPTokenAuthorizeSimulator', () => {
     expect(ctx.state.accounts.get(holder)?.mptokens.has(mptAssetId)).toBe(
       false,
     );
-    expect(ctx.state.accounts.get(holder)?.ownerCount).toStrictEqual(0);
+    expect(ctx.state.accounts.get(holder)?.ownerCount).toBe(0);
   });
 
   it('rejects unauthorize when the holding is missing', () => {

@@ -127,7 +127,7 @@ describe('EstimatedChanges', () => {
       scanFetchStatus: FetchStatus.Fetched,
     });
 
-    expect(getType(component)).toStrictEqual('Section');
+    expect(getType(component)).toBe('Section');
 
     const serialized = JSON.stringify(component);
     const imageSources = collectImageSources(component);

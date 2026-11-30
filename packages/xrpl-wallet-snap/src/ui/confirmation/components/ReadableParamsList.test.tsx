@@ -33,7 +33,7 @@ describe('ReadableParamsList', () => {
     it('renders the fiat value before an asset amount', () => {
       const serialized = render({
         preferences,
-        tokenPrices: { [nativeAssetId]: '0.1' } as never,
+        tokenPrices: { [nativeAssetId]: '0.1' },
       });
 
       expect(serialized).toContain('"children":"1.5 XRP"');
@@ -46,7 +46,7 @@ describe('ReadableParamsList', () => {
     it('renders a skeleton instead of the fiat value while prices load', () => {
       const serialized = render({
         preferences,
-        tokenPrices: { [nativeAssetId]: '0.1' } as never,
+        tokenPrices: { [nativeAssetId]: '0.1' },
         priceLoading: true,
       });
 
@@ -56,7 +56,7 @@ describe('ReadableParamsList', () => {
 
     it('renders neither fiat nor skeleton without preferences', () => {
       const serialized = render({
-        tokenPrices: { [nativeAssetId]: '0.1' } as never,
+        tokenPrices: { [nativeAssetId]: '0.1' },
         priceLoading: true,
       });
 
@@ -66,7 +66,7 @@ describe('ReadableParamsList', () => {
     });
 
     it('renders neither fiat nor skeleton when the price is undefined', () => {
-      const serialized = render({ preferences, tokenPrices: {} as never });
+      const serialized = render({ preferences, tokenPrices: {} });
 
       expect(serialized).not.toContain('"type":"Skeleton"');
       expect(serialized).not.toContain(fiat);
@@ -78,7 +78,7 @@ describe('ReadableParamsList', () => {
         preferences,
         tokenPrices: {
           [resolveAssetDisplay(scope, USDC)?.assetId as string]: '0.1',
-        } as never,
+        },
         priceLoading: true,
       });
 
@@ -112,7 +112,7 @@ describe('ReadableParamsList', () => {
         preferences,
         tokenPrices: {
           [resolved?.assetId as string]: '0.1',
-        } as never,
+        },
       });
 
       expect(resolved?.link).toContain(`/mpt/${issuanceId}`);

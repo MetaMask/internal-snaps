@@ -50,7 +50,7 @@ describe('ConfirmationAlerts', () => {
         scanFetchStatus: FetchStatus.Fetching,
       });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'info',
         title: 'Checking for security issues',
@@ -60,7 +60,7 @@ describe('ConfirmationAlerts', () => {
     it('renders API scan failures as danger banners', () => {
       const component = renderScanAlert({ scanFetchStatus: FetchStatus.Error });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'danger',
         title: 'Security scan failed',
@@ -77,7 +77,7 @@ describe('ConfirmationAlerts', () => {
         },
       });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'warning',
         title: 'This transaction is expected to fail.',
@@ -107,7 +107,7 @@ describe('ConfirmationAlerts', () => {
         },
       });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'warning',
         title: 'Security check unavailable',
@@ -124,7 +124,7 @@ describe('ConfirmationAlerts', () => {
         },
       });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'warning',
         title: 'Security scan incomplete',
@@ -175,7 +175,7 @@ describe('ConfirmationAlerts', () => {
         validation: maliciousScan.validation,
       });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'danger',
         title: 'This is a deceptive request',
@@ -195,7 +195,7 @@ describe('ConfirmationAlerts', () => {
         },
       });
 
-      expect(getType(component)).toStrictEqual('Banner');
+      expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
         severity: 'warning',
         title: 'This request may be risky',
@@ -223,7 +223,7 @@ describe('ConfirmationAlerts', () => {
       transactionsFetchStatus: FetchStatus.Error,
     });
 
-    expect(getType(component)).toStrictEqual('Banner');
+    expect(getType(component)).toBe('Banner');
     expect(getProps(component)).toMatchObject({
       severity: 'danger',
       title: 'This transaction is expected to fail.',
@@ -238,7 +238,7 @@ describe('ConfirmationAlerts', () => {
       transactionsFetchStatus: FetchStatus.Fetched,
     });
 
-    expect(getType(component)).toStrictEqual('Banner');
+    expect(getType(component)).toBe('Banner');
     expect(getProps(component)).toMatchObject({
       title: 'This is a deceptive request',
     });
@@ -268,14 +268,14 @@ describe('ConfirmationAlerts', () => {
       errorMessage: 'confirmation.txnError.requireDestTag',
     });
 
-    expect(getType(component)).toStrictEqual('Banner');
+    expect(getType(component)).toBe('Banner');
     expect(getProps(component)).toMatchObject({
       severity: 'danger',
       title: 'This transaction is expected to fail.',
     });
     expect(
       getProps(getProps(component)?.children as ComponentOrElement)?.children,
-    ).toStrictEqual(
+    ).toBe(
       'This account requires a destination tag. Add a destination tag to continue.',
     );
   });

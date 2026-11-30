@@ -124,7 +124,7 @@ describe('TransactionService', () => {
       XrplTransactionType.Payment,
     );
     expect(transaction.account).toStrictEqual(accountAddress);
-    expect(transaction.sequence).toStrictEqual(42);
+    expect(transaction.sequence).toBe(42);
     expect(transaction.fee.toFixed(0)).toStrictEqual(
       String(baseFeeDrops * feeMultiplier),
     );
@@ -132,7 +132,7 @@ describe('TransactionService', () => {
       1_000 + LEDGER_SEQUENCE_OFFSET,
     );
     expect(transaction.getRaw()).not.toHaveProperty('NetworkID');
-    expect(transaction.getRaw().Amount).toStrictEqual('1000000');
+    expect(transaction.getRaw().Amount).toBe('1000000');
   });
 
   it('builds an IOU payment with a 15-digit value', async () => {
@@ -168,7 +168,7 @@ describe('TransactionService', () => {
       destinationTag: 1234,
     });
 
-    expect(transaction.destinationTag).toStrictEqual(1234);
+    expect(transaction.destinationTag).toBe(1234);
   });
 
   it('passes preflight with fee-only autofill (amount-input path)', async () => {
@@ -189,7 +189,7 @@ describe('TransactionService', () => {
       String(baseFeeDrops * feeMultiplier),
     );
     // Sequence comes from the builder snapshot; LLS is intentionally omitted.
-    expect(transaction.sequence).toStrictEqual(42);
+    expect(transaction.sequence).toBe(42);
     expect(transaction.getRaw().LastLedgerSequence).toBeUndefined();
     expect(fetchActivatedAccount).not.toHaveBeenCalled();
     expect(fetchValidatedLedgerIndex).not.toHaveBeenCalled();
@@ -279,7 +279,7 @@ describe('TransactionService', () => {
       signedTransaction,
     });
 
-    expect(hash).toStrictEqual('abc');
+    expect(hash).toBe('abc');
     expect(sendTransaction).toHaveBeenCalledWith(signedTransaction, scope);
     expect(fetchValidatedLedgerIndex).not.toHaveBeenCalled();
     expect(getBaseFee).not.toHaveBeenCalled();
