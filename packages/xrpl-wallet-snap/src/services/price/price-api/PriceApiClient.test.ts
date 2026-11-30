@@ -68,7 +68,8 @@ describe('PriceApiClient', () => {
     it.each([
       {
         name: 'default vsCurrency',
-        invoke: (client: PriceApiClient): Promise<SpotPricesResponse> => client.getSpotPrices([USDC_IOU]),
+        invoke: (client: PriceApiClient): Promise<SpotPricesResponse> =>
+          client.getSpotPrices([USDC_IOU]),
         expectedVsCurrency: 'usd',
       },
       {
