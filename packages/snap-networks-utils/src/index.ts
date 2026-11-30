@@ -95,6 +95,13 @@ export {
   batchesAllWithChunks,
   chunks,
 } from './utils/async/async';
+export {
+  entries,
+  keys,
+  pushToMapSet,
+  pushToRecordArray,
+  values,
+} from './utils/array/array';
 export { Logger, LogLevel } from './utils/logger/Logger';
 export type {
   LoggerOptions,
