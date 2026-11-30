@@ -12,6 +12,7 @@ import {
   XRP_PER_BASE_RESERVE_ACCOUNT,
 } from '../../../constants';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../../utils';
+import { MptHolderStatus } from '../../on-chain-account';
 import { IouPaymentStruct, NativePaymentStruct } from '../api';
 import {
   InsufficientBalanceException,
@@ -713,7 +714,7 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
         balance: new BigNumber(0),
         mptAmount: new BigNumber(0),
         lockedAmount: new BigNumber(0),
-        mptAuthorized: true,
+        mptAuthorized: MptHolderStatus.HolderOptedIn,
       });
       holder.ownerCount += 1;
     }
@@ -721,6 +722,9 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
 
   /**
    * Reads the MPT holding this authorize targets.
+   *
+   * Inactive (`mptAuthorized === 0`) watched rows are not holder objects — treat
+   * them as missing so opt-in still reserves and writes {@link MptHolderStatus.HolderOptedIn}.
    *
    * @param ctx - Scope used to build the asset id.
    * @param transaction - MPTokenAuthorize JSON.
@@ -740,10 +744,16 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
       ctx.scope,
       transaction.MPTokenIssuanceID,
     );
+    const stored = holder.mptokens.get(assetId);
+    // Omitted status means opted in (ledger default); `0` is Inactive/watched-only.
+    const holding =
+      stored !== undefined && stored.mptAuthorized !== MptHolderStatus.Inactive
+        ? stored
+        : undefined;
     return {
       assetId,
       unauthorize: this.#isMptUnauthorize(transaction),
-      holding: holder.mptokens.get(assetId),
+      holding,
     };
   }
 

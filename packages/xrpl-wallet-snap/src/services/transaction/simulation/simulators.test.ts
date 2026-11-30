@@ -4,6 +4,7 @@ import { MPTokenAuthorizeFlags } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../../api';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../../utils';
+import { MptHolderStatus } from '../../on-chain-account';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverBaseReserveException,
@@ -468,7 +469,7 @@ describe('MPTokenAuthorizeSimulator', () => {
         balance: new BigNumber(balance),
         mptAmount: new BigNumber(balance),
         lockedAmount: new BigNumber(0),
-        mptAuthorized: true,
+        mptAuthorized: MptHolderStatus.HolderOptedIn,
       });
     }
     return {
@@ -497,8 +498,48 @@ describe('MPTokenAuthorizeSimulator', () => {
     simulator.apply(ctx, authorizeTx());
 
     const holderState = ctx.state.accounts.get(holder);
-    expect(holderState?.mptokens.has(mptAssetId)).toBe(true);
+    expect(holderState?.mptokens.get(mptAssetId)).toMatchObject({
+      mptAuthorized: MptHolderStatus.HolderOptedIn,
+    });
     expect(holderState?.ownerCount).toBe(1);
+  });
+
+  it('treats Inactive watched rows as missing and opts in on authorize', () => {
+    const ctx = mptContext(false);
+    const holderState = ctx.state.accounts.get(holder) as NonNullable<
+      ReturnType<typeof ctx.state.accounts.get>
+    >;
+    holderState.mptokens.set(mptAssetId, {
+      balance: new BigNumber(0),
+      mptAmount: new BigNumber(0),
+      lockedAmount: new BigNumber(0),
+      mptAuthorized: MptHolderStatus.Inactive,
+    });
+
+    expect(() => simulator.validate(ctx, authorizeTx())).not.toThrow();
+    simulator.apply(ctx, authorizeTx());
+
+    expect(holderState.mptokens.get(mptAssetId)).toMatchObject({
+      mptAuthorized: MptHolderStatus.HolderOptedIn,
+    });
+    expect(holderState.ownerCount).toBe(1);
+  });
+
+  it('rejects unauthorize when only an Inactive watched row exists', () => {
+    const ctx = mptContext(false);
+    const holderState = ctx.state.accounts.get(holder) as NonNullable<
+      ReturnType<typeof ctx.state.accounts.get>
+    >;
+    holderState.mptokens.set(mptAssetId, {
+      balance: new BigNumber(0),
+      mptAmount: new BigNumber(0),
+      lockedAmount: new BigNumber(0),
+      mptAuthorized: MptHolderStatus.Inactive,
+    });
+
+    expect(() => simulator.validate(ctx, authorizeTx(true))).toThrow(
+      MptHoldingNotFoundException,
+    );
   });
 
   it('is a no-op apply when the holding already exists', () => {
@@ -533,7 +574,7 @@ describe('MPTokenAuthorizeSimulator', () => {
       balance: new BigNumber(0),
       mptAmount: new BigNumber('1500000'),
       lockedAmount: new BigNumber('500000'),
-      mptAuthorized: true,
+      mptAuthorized: MptHolderStatus.HolderOptedIn,
     });
 
     expect(() => simulator.validate(ctx, authorizeTx(true))).toThrow(

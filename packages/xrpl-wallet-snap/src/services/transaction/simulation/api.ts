@@ -29,7 +29,7 @@ export type MptState = {
   balance: BigNumber;
   mptAmount: BigNumber;
   lockedAmount: BigNumber;
-  mptAuthorized?: boolean;
+  mptAuthorized?: number;
 };
 
 /**
