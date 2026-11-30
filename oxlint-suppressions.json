@@ -2102,6 +2102,127 @@
       "count": 2
     }
   },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/AccountRow.tsx": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/ConfirmationAlerts.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 2
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/ConfirmationFooter.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/EstimatedChanges/EstimatedChanges.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/Fee.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/JsonParamsSummary.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 4
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/Network.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/OriginRow.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/ReadableParamsList.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 14
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/components/TransactionValidationAlert.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/AccountActivationPrompt/AccountActivationPrompt.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/AccountActivationPrompt/render.tsx": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSendTransaction/ConfirmSendTransaction.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignChangeAsset/ConfirmSignChangeAsset.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignChangeMptOptIn/ConfirmSignChangeMptOptIn.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignChangeMptOptOut/ConfirmSignChangeMptOptOut.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignChangeTrustOptIn/ConfirmSignChangeTrustOptIn.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignChangeTrustOptOut/ConfirmSignChangeTrustOptOut.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignMessage/ConfirmSignMessage.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignTransaction/ConfirmSignTransaction.tsx": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 3
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/MaliciousAcknowledgement/MaliciousAcknowledgementScreen.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/PaymentReference/PaymentReferenceScreen.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/xrpl-wallet-snap/src/ui/confirmation/views/render.tsx": {
+    "typescript/no-unsafe-return": {
+      "count": 8
+    }
+  },
   "scripts/create-package/cli.test.ts": {
     "typescript/no-unsafe-call": {
       "count": 91
