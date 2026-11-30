@@ -20,15 +20,15 @@ export const MaliciousAcknowledgementScreen = ({
   locale,
   acknowledged = false,
 }: MaliciousAcknowledgementScreenProps): ComponentOrElement => {
-  const t = i18n(locale);
+  const translate = i18n(locale);
   return (
     <SharedMaliciousAcknowledgementScreen
       labels={{
-        title: t('confirmation.maliciousAck.title'),
-        description: t('confirmation.maliciousAck.description'),
-        checkbox: t('confirmation.maliciousAck.checkbox'),
-        proceed: t('confirmation.maliciousAck.proceed'),
-        back: t('confirmation.maliciousAck.back'),
+        title: translate('confirmation.maliciousAck.title'),
+        description: translate('confirmation.maliciousAck.description'),
+        checkbox: translate('confirmation.maliciousAck.checkbox'),
+        proceed: translate('confirmation.maliciousAck.proceed'),
+        back: translate('confirmation.maliciousAck.back'),
       }}
       acknowledged={acknowledged}
     />

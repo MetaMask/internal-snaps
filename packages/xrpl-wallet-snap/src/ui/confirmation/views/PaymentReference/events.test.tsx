@@ -60,7 +60,10 @@ describe('PaymentReference event handlers', () => {
   beforeEach(() => {
     vi.spyOn(SnapUtils, 'getInterfaceContextIfExists').mockResolvedValue(null);
     vi.spyOn(SnapUtils, 'updateInterfaceIfExists').mockResolvedValue(true);
-    vi.spyOn(ConfirmationRender, 'renderConfirmationView').mockReturnValue(
+    vi.spyOn(
+      ConfirmationRender.confirmationRender,
+      'renderConfirmationView',
+    ).mockReturnValue(
       'RENDERED' as unknown as ReturnType<typeof renderConfirmationView>,
     );
     vi.clearAllMocks();
@@ -68,7 +71,9 @@ describe('PaymentReference event handlers', () => {
       .spyOn(RefreshConfirmationContextHandler, 'scheduleBackgroundEvent')
       .mockResolvedValue('new-event-id');
     vi.mocked(getInterfaceContextIfExists).mockResolvedValue(null);
-    vi.mocked(renderConfirmationView).mockReturnValue(
+    vi.mocked(
+      ConfirmationRender.confirmationRender.renderConfirmationView,
+    ).mockReturnValue(
       'RENDERED' as unknown as ReturnType<typeof renderConfirmationView>,
     );
   });

@@ -1,7 +1,11 @@
+import type { SecurityAlertResponse } from '@metamask/snap-networks-utils';
 import type { GetPreferencesResult } from '@metamask/snaps-sdk';
 import { enums } from '@metamask/superstruct';
 
-import type { KnownCaip2ChainId } from '../../api';
+import type {
+  KnownCaip19AssetIdOrSlip44Id,
+  KnownCaip2ChainId,
+} from '../../api';
 import type { LocalizedMessage } from '../../utils';
 
 /** Confirmation UI fetch lifecycle for prices, scans, and transaction re-validation. */
@@ -14,9 +18,9 @@ export const FetchStatus = {
 
 export type FetchStatus = (typeof FetchStatus)[keyof typeof FetchStatus];
 
-/** Display fee row data. Asset id is opaque to the UI. */
+/** Display fee row data. */
 export type FeeData = {
-  assetId: string;
+  assetId: KnownCaip19AssetIdOrSlip44Id | string;
   symbol: string;
   iconUrl: string;
   amount: string;
@@ -27,7 +31,7 @@ export type ConfirmationTokenPrices = Record<string, string | null>;
 
 /** Scan validation slice used by banners and malicious-ack gating. */
 export type ConfirmationScanValidation = {
-  type: string | null;
+  type: SecurityAlertResponse | null;
   reason?: string | null;
   description?: string | null;
 };

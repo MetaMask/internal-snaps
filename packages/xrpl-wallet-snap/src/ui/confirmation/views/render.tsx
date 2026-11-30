@@ -18,11 +18,95 @@ import type { ConfirmSignTransactionProps } from './ConfirmSignTransaction/Confi
 import { ConfirmSignTransaction } from './ConfirmSignTransaction/ConfirmSignTransaction';
 import { MaliciousAcknowledgementScreen } from './MaliciousAcknowledgement/MaliciousAcknowledgementScreen';
 import { DestinationTagEditScreen } from './PaymentReference/PaymentReferenceScreen';
-// Self-import so {@link reRenderConfirmation} calls the export binding (spyable in tests).
-import * as ConfirmationRender from './render';
 
 /** Serializable props bag stored on the interface and merged into each view. */
 export type ConfirmationViewProps = Record<string, Json>;
+
+type RenderConfirmationView = (
+  interfaceKey: ConfirmationInterfaceKey,
+  context: ConfirmationViewProps,
+) => ComponentOrElement;
+
+/**
+ * Live dispatch for confirmation rendering.
+ *
+ * Same-module callers (e.g. {@link reRenderConfirmation}) go through this
+ * object so tests can `vi.spyOn(confirmationRender, 'renderConfirmationView')`
+ * without a self-import (banned by oxlint `import/no-self-import`).
+ */
+export const confirmationRender: {
+  renderConfirmationView: RenderConfirmationView;
+} = {
+  renderConfirmationView: (
+    interfaceKey: ConfirmationInterfaceKey,
+    context: ConfirmationViewProps,
+  ): ComponentOrElement => {
+    const baseContext = context as ConfirmationBaseProps;
+    if (baseContext.acknowledgementScreen) {
+      return (
+        <MaliciousAcknowledgementScreen
+          locale={baseContext.locale}
+          acknowledged={baseContext.acknowledged}
+        />
+      );
+    }
+
+    if (baseContext.destinationTagScreen) {
+      return (
+        <DestinationTagEditScreen
+          locale={baseContext.locale}
+          destinationTag={
+            baseContext.destinationTagDraft ?? baseContext.destinationTag
+          }
+          errorKey={baseContext.destinationTagError}
+        />
+      );
+    }
+
+    switch (interfaceKey) {
+      case ConfirmationInterfaceKey.ChangeTrustlineOptIn:
+        return (
+          <ConfirmSignChangeTrustOptIn
+            {...(context as unknown as ConfirmSignChangeTrustOptInProps)}
+          />
+        );
+      case ConfirmationInterfaceKey.ChangeTrustlineOptOut:
+        return (
+          <ConfirmSignChangeTrustOptOut
+            {...(context as unknown as ConfirmSignChangeTrustOptOutProps)}
+          />
+        );
+      case ConfirmationInterfaceKey.ChangeMptOptIn:
+        return (
+          <ConfirmSignChangeMptOptIn
+            {...(context as unknown as ConfirmSignChangeMptOptInProps)}
+          />
+        );
+      case ConfirmationInterfaceKey.ChangeMptOptOut:
+        return (
+          <ConfirmSignChangeMptOptOut
+            {...(context as unknown as ConfirmSignChangeMptOptOutProps)}
+          />
+        );
+      case ConfirmationInterfaceKey.SignTransaction:
+        return (
+          <ConfirmSignTransaction
+            {...(context as unknown as ConfirmSignTransactionProps)}
+          />
+        );
+      case ConfirmationInterfaceKey.ConfirmSendTransaction:
+        return (
+          <ConfirmSendTransaction
+            {...(context as unknown as ConfirmSendTransactionProps)}
+          />
+        );
+      default: {
+        const exhaustive: never = interfaceKey;
+        throw new Error(`Unsupported interface key: ${String(exhaustive)}`);
+      }
+    }
+  },
+};
 
 /**
  * Renders the confirmation view for an interface key and context.
@@ -39,70 +123,7 @@ export function renderConfirmationView(
   interfaceKey: ConfirmationInterfaceKey,
   context: ConfirmationViewProps,
 ): ComponentOrElement {
-  const baseContext = context as ConfirmationBaseProps;
-  if (baseContext.acknowledgementScreen) {
-    return (
-      <MaliciousAcknowledgementScreen
-        locale={baseContext.locale}
-        acknowledged={baseContext.acknowledged}
-      />
-    );
-  }
-
-  if (baseContext.destinationTagScreen) {
-    return (
-      <DestinationTagEditScreen
-        locale={baseContext.locale}
-        destinationTag={
-          baseContext.destinationTagDraft ?? baseContext.destinationTag
-        }
-        errorKey={baseContext.destinationTagError}
-      />
-    );
-  }
-
-  switch (interfaceKey) {
-    case ConfirmationInterfaceKey.ChangeTrustlineOptIn:
-      return (
-        <ConfirmSignChangeTrustOptIn
-          {...(context as unknown as ConfirmSignChangeTrustOptInProps)}
-        />
-      );
-    case ConfirmationInterfaceKey.ChangeTrustlineOptOut:
-      return (
-        <ConfirmSignChangeTrustOptOut
-          {...(context as unknown as ConfirmSignChangeTrustOptOutProps)}
-        />
-      );
-    case ConfirmationInterfaceKey.ChangeMptOptIn:
-      return (
-        <ConfirmSignChangeMptOptIn
-          {...(context as unknown as ConfirmSignChangeMptOptInProps)}
-        />
-      );
-    case ConfirmationInterfaceKey.ChangeMptOptOut:
-      return (
-        <ConfirmSignChangeMptOptOut
-          {...(context as unknown as ConfirmSignChangeMptOptOutProps)}
-        />
-      );
-    case ConfirmationInterfaceKey.SignTransaction:
-      return (
-        <ConfirmSignTransaction
-          {...(context as unknown as ConfirmSignTransactionProps)}
-        />
-      );
-    case ConfirmationInterfaceKey.ConfirmSendTransaction:
-      return (
-        <ConfirmSendTransaction
-          {...(context as unknown as ConfirmSendTransactionProps)}
-        />
-      );
-    default: {
-      const exhaustive: never = interfaceKey;
-      throw new Error(`Unsupported interface key: ${String(exhaustive)}`);
-    }
-  }
+  return confirmationRender.renderConfirmationView(interfaceKey, context);
 }
 
 /**
@@ -121,7 +142,7 @@ export async function reRenderConfirmation(
   const interfaceKey = context.interfaceKey as ConfirmationInterfaceKey;
   await updateInterfaceIfExists(
     id,
-    ConfirmationRender.renderConfirmationView(interfaceKey, nextContext),
+    confirmationRender.renderConfirmationView(interfaceKey, nextContext),
     nextContext,
   );
 }

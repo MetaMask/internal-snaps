@@ -30,12 +30,12 @@ export const ConfirmationFooter = ({
   confirmDisabled = false,
   requiresAcknowledgement = false,
 }: ConfirmationFooterProps): ComponentOrElement => {
-  const t = i18n(locale);
+  const translate = i18n(locale);
   return (
     <SharedConfirmationFooter
       labels={{
-        cancelButton: t('confirmation.cancelButton'),
-        confirmButton: t('confirmation.confirmButton'),
+        cancelButton: translate('confirmation.cancelButton'),
+        confirmButton: translate('confirmation.confirmButton'),
       }}
       cancelButtonName={cancelButtonName}
       confirmButtonName={confirmButtonName}

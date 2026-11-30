@@ -1,3 +1,4 @@
+import { SecurityAlertResponse } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
 import {
@@ -189,7 +190,7 @@ describe('ConfirmationAlerts', () => {
       const component = renderScanAlert({
         preferences: { ...preferences, simulateOnChainActions: false },
         validation: {
-          type: 'Warning',
+          type: SecurityAlertResponse.Warning,
           reason: 'suspicious_request',
           description: null,
         },
@@ -205,7 +206,7 @@ describe('ConfirmationAlerts', () => {
     it('renders nothing for benign validation', () => {
       const component = renderScanAlert({
         validation: {
-          type: 'Benign',
+          type: SecurityAlertResponse.Benign,
           reason: null,
           description: null,
         },

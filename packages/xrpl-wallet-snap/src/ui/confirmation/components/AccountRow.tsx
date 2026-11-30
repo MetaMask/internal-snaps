@@ -29,7 +29,7 @@ export const AccountRow = ({
   locale,
   href,
 }: AccountRowProps): ComponentOrElement => {
-  const t = i18n(locale);
+  const translate = i18n(locale);
   const addressElement = (
     <Address
       address={getAccountName(scope, address)}
@@ -42,7 +42,7 @@ export const AccountRow = ({
   return (
     <Box alignment="space-between" direction="horizontal">
       <SnapText fontWeight="medium" color="alternative">
-        {t('confirmation.account')}
+        {translate('confirmation.account')}
       </SnapText>
       {href ? <Link href={href}>{addressElement}</Link> : addressElement}
     </Box>

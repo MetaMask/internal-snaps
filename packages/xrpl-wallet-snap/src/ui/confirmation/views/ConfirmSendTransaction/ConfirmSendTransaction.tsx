@@ -58,7 +58,7 @@ export const ConfirmSendTransaction = ({
   errorMessage,
   destinationTag: contextPaymentReference,
 }: ConfirmSendTransactionProps): ComponentOrElement => {
-  const t = i18n(locale);
+  const translate = i18n(locale);
   const { address } = account;
   const shouldDisableConfirmButton = shouldDisableConfirmation({
     scanFetchStatus,
@@ -87,7 +87,7 @@ export const ConfirmSendTransaction = ({
           transactionsFetchStatus={transactionsFetchStatus}
           errorMessage={errorMessage}
         />
-        <ActionHeader title={t('confirmation.transaction.title')} />
+        <ActionHeader title={translate('confirmation.transaction.title')} />
 
         {/* Always shown: the rows are seeded locally from the known send
             amount, so this is the only place the user sees what they're
@@ -110,7 +110,7 @@ export const ConfirmSendTransaction = ({
           {/* To */}
           <Box alignment="space-between" direction="horizontal">
             <SnapText fontWeight="medium" color="alternative">
-              {t('confirmation.to')}
+              {translate('confirmation.to')}
             </SnapText>
             <Link href={getAccountExplorerUrl(toAddress)}>
               <Address
@@ -142,19 +142,20 @@ export const ConfirmSendTransaction = ({
         <Section>
           <Box alignment="space-between" direction="horizontal">
             <SnapText fontWeight="medium" color="alternative">
-              {t('confirmation.destinationTag')}
+              {translate('confirmation.destinationTag')}
             </SnapText>
             <Box direction="horizontal" alignment="end">
               <SnapText>
-                {destinationTag ?? t('confirmation.destinationTag.none')}
+                {destinationTag ??
+                  translate('confirmation.destinationTag.none')}
               </SnapText>
               <Button
                 name={DestinationTagEditFormNames.Open}
                 disabled={shouldDisableDestinationTagEdit}
               >
                 {destinationTag
-                  ? t('confirmation.destinationTag.update')
-                  : t('confirmation.destinationTag.add')}
+                  ? translate('confirmation.destinationTag.update')
+                  : translate('confirmation.destinationTag.add')}
               </Button>
             </Box>
           </Box>

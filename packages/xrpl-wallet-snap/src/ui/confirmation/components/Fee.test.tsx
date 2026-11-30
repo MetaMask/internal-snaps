@@ -1,6 +1,5 @@
 import { formatFiat, tokenToFiat } from '../../../utils';
 import { defaultPreferences as preferences } from '../__fixtures__/confirmation.fixtures';
-import type { FeeData } from '../api';
 import { FetchStatus } from '../api';
 import { FeeRow } from './Fee';
 

@@ -39,11 +39,16 @@ describe('malicious acknowledgement events', () => {
   beforeEach(() => {
     vi.spyOn(SnapUtils, 'resolveInterface').mockResolvedValue(null);
     vi.spyOn(SnapUtils, 'updateInterfaceIfExists').mockResolvedValue(true);
-    vi.spyOn(ConfirmationRender, 'renderConfirmationView').mockReturnValue(
+    vi.spyOn(
+      ConfirmationRender.confirmationRender,
+      'renderConfirmationView',
+    ).mockReturnValue(
       'RENDERED' as unknown as ReturnType<typeof renderConfirmationView>,
     );
     vi.clearAllMocks();
-    vi.mocked(renderConfirmationView).mockReturnValue(
+    vi.mocked(
+      ConfirmationRender.confirmationRender.renderConfirmationView,
+    ).mockReturnValue(
       'RENDERED' as unknown as ReturnType<typeof renderConfirmationView>,
     );
   });
@@ -61,7 +66,9 @@ describe('malicious acknowledgement events', () => {
       acknowledgementScreen: true,
       acknowledged: false,
     };
-    expect(renderConfirmationView).toHaveBeenCalledWith(
+    expect(
+      ConfirmationRender.confirmationRender.renderConfirmationView,
+    ).toHaveBeenCalledWith(
       ConfirmationInterfaceKey.ConfirmSendTransaction,
       expectedContext,
     );

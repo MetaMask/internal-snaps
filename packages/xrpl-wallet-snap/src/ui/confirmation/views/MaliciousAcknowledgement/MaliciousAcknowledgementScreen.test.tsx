@@ -37,13 +37,17 @@ function find(
   return undefined;
 }
 
-const byNamed = (type: string, name: string) => (element: Element) =>
-  element.type === type && element.props?.name === name;
+const byNamed =
+  (type: string, name: string) =>
+  (element: Element): boolean =>
+    element.type === type && element.props?.name === name;
 
-const findButton = (node: ComponentOrElement | null, name: string) =>
-  find(node, byNamed('Button', name));
+const findButton = (
+  node: ComponentOrElement | null,
+  name: string,
+): Record<string, unknown> | undefined => find(node, byNamed('Button', name));
 
-const isBanner = (element: Element) => element.type === 'Banner';
+const isBanner = (element: Element): boolean => element.type === 'Banner';
 
 describe('MaliciousAcknowledgementScreen', () => {
   it('renders a danger banner with the malicious warning copy', () => {

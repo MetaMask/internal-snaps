@@ -11,6 +11,7 @@ import {
   Text as SnapText,
 } from '@metamask/snaps-sdk/jsx';
 
+import type { KnownCaip19AssetIdOrSlip44Id } from '../../../../api';
 import type { Locale, LocalizedMessage } from '../../../../utils';
 import { i18n } from '../../../../utils';
 import type { ConfirmationViewBaseProps, FeeData } from '../../api';
@@ -28,7 +29,7 @@ import { shouldDisableConfirmation } from '../../utils';
 export type ConfirmSignChangeAssetProps = ConfirmationViewBaseProps & {
   account: { address: string };
   assetMetadata: {
-    assetId: string;
+    assetId: KnownCaip19AssetIdOrSlip44Id;
     symbol: string;
     iconUrl: string | null;
   };
@@ -46,6 +47,24 @@ export type ConfirmSignChangeAssetProps = ConfirmationViewBaseProps & {
  * keeps its own events.
  *
  * @param props - The confirmation props.
+ * @param props.account - Account shown in the from-row.
+ * @param props.scope - CAIP-2 chain of the confirmation.
+ * @param props.assetMetadata - Asset symbol, id, and optional icon.
+ * @param props.locale - Active locale.
+ * @param props.networkImage - Network icon URL.
+ * @param props.feeData - Fee row display data.
+ * @param props.tokenPrices - Spot prices keyed by asset id.
+ * @param props.origin - Request origin, when known.
+ * @param props.preferences - User preferences for alerts and pricing.
+ * @param props.tokenPricesFetchStatus - Price fetch lifecycle.
+ * @param props.scan - Security scan display slice.
+ * @param props.scanFetchStatus - Scan fetch lifecycle.
+ * @param props.transactionsFetchStatus - Transaction re-validation lifecycle.
+ * @param props.errorMessage - Optional validation banner locale key.
+ * @param props.assetLink - Explorer URL for the asset row.
+ * @param props.titleKey - Locale key for the action header title.
+ * @param props.cancelButtonName - Footer cancel button event name.
+ * @param props.confirmButtonName - Footer confirm button event name.
  * @returns The asset authorization confirmation view.
  */
 export const ConfirmSignChangeAsset = ({
@@ -68,7 +87,7 @@ export const ConfirmSignChangeAsset = ({
   cancelButtonName,
   confirmButtonName,
 }: ConfirmSignChangeAssetProps): ComponentOrElement => {
-  const t = i18n(locale);
+  const translate = i18n(locale);
   const { address } = account;
   const shouldDisableConfirmButton = shouldDisableConfirmation({
     scanFetchStatus,
@@ -86,10 +105,10 @@ export const ConfirmSignChangeAsset = ({
           errorMessage={errorMessage}
         />
         <ActionHeader
-          title={t(titleKey, {
+          title={translate(titleKey, {
             asset: assetMetadata.symbol,
           })}
-          iconUrl={assetMetadata.iconUrl}
+          iconUrl={assetMetadata.iconUrl ?? undefined}
         />
 
         <Section>
@@ -97,7 +116,7 @@ export const ConfirmSignChangeAsset = ({
           <AccountRow scope={scope} address={address} locale={locale} />
           <Box alignment="space-between" direction="horizontal">
             <SnapText fontWeight="medium" color="alternative">
-              {t('confirmation.asset')}
+              {translate('confirmation.asset')}
             </SnapText>
 
             <Asset

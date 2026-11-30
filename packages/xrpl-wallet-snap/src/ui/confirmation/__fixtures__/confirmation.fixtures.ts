@@ -1,7 +1,10 @@
+import { SecurityAlertResponse } from '@metamask/snap-networks-utils';
 import type {
   ComponentOrElement,
   GetPreferencesResult,
 } from '@metamask/snaps-sdk';
+
+import type { ConfirmationScanDisplay } from '../api';
 
 /** Default user preferences with every alert/scan toggle enabled. */
 export const defaultPreferences: GetPreferencesResult = {
@@ -19,11 +22,14 @@ export const defaultPreferences: GetPreferencesResult = {
 };
 
 /** A successful scan result flagged as malicious. */
-export const maliciousScan = {
-  status: 'SUCCESS' as const,
+export const maliciousScan: NonNullable<ConfirmationScanDisplay> & {
+  status: 'SUCCESS';
+  error: null;
+} = {
+  status: 'SUCCESS',
   estimatedChanges: { assets: [] },
   validation: {
-    type: 'Malicious',
+    type: SecurityAlertResponse.Malicious,
     reason: 'known_attacker',
     description: null,
   },
