@@ -9,6 +9,7 @@ import {
   MptBalanceEntryStruct,
   MptHolderStatus,
   mptAuthorizedFromHolderStatus,
+  mptHolderStatusFromLedgerAuthorized,
   toIouBalanceEntry,
   toMptBalanceEntry,
   toNativeBalanceEntry,
@@ -16,6 +17,9 @@ import {
 
 const issuer = 'rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY';
 const iouAssetId = `xrpl:0/token:USD.${issuer}` as KnownCaip19IouAssetId;
+const rlusdHexCode = '524C555344000000000000000000000000000000';
+const rlusdIouAssetId =
+  `xrpl:0/token:${rlusdHexCode}.${issuer}` as KnownCaip19IouAssetId;
 const issuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
 const mptAssetId = `xrpl:0/xls33:${issuanceId}` as KnownCaip19MptAssetId;
 
@@ -23,10 +27,11 @@ function iouBalance(
   balance: string,
   limit: string,
   peerAuthorized?: boolean,
+  assetId: KnownCaip19IouAssetId = iouAssetId,
 ): IouAssetBalance {
   return {
     type: OnChainAssetType.Iou,
-    assetId: iouAssetId,
+    assetId,
     balance: new BigNumber(balance),
     decimals: IOU_DECIMAL_PLACES,
     limit: new BigNumber(limit),
@@ -36,7 +41,7 @@ function iouBalance(
   };
 }
 
-function mptBalance(amount: string, mptAuthorized?: boolean): MptAssetBalance {
+function mptBalance(amount: string, mptAuthorized?: number): MptAssetBalance {
   return {
     type: OnChainAssetType.Mpt,
     assetId: mptAssetId,
@@ -89,6 +94,18 @@ describe('toIouBalanceEntry', () => {
       },
     });
   });
+
+  it('denormalizes 160-bit hex currency codes to the ticker', () => {
+    expect(
+      toIouBalanceEntry(iouBalance('1.5', '10', undefined, rlusdIouAssetId)),
+    ).toStrictEqual({
+      unit: 'RLUSD',
+      amount: '1.5',
+      metadata: {
+        limit: '10',
+      },
+    });
+  });
 });
 
 describe('mptAuthorizedFromHolderStatus', () => {
@@ -108,8 +125,26 @@ describe('mptAuthorizedFromHolderStatus', () => {
   });
 });
 
+describe('mptHolderStatusFromLedgerAuthorized', () => {
+  it('is holder opted-in when the ledger flag is unset', () => {
+    expect(mptHolderStatusFromLedgerAuthorized(undefined)).toBe(
+      MptHolderStatus.HolderOptedIn,
+    );
+    expect(mptHolderStatusFromLedgerAuthorized(false)).toBe(
+      MptHolderStatus.HolderOptedIn,
+    );
+  });
+
+  it('adds issuer-authorized when the ledger flag is true', () => {
+    expect(mptHolderStatusFromLedgerAuthorized(true)).toBe(
+      // eslint-disable-next-line no-bitwise -- HolderOptedIn | IssuerAuthorized
+      MptHolderStatus.HolderOptedIn | MptHolderStatus.IssuerAuthorized,
+    );
+  });
+});
+
 describe('toMptBalanceEntry', () => {
-  it('reports holder opted-in when the issuer has not authorized', () => {
+  it('reports holder opted-in when status is omitted', () => {
     expect(toMptBalanceEntry(mptBalance('1500000'))).toStrictEqual({
       unit: issuanceId,
       amount: '1.5',
@@ -119,14 +154,34 @@ describe('toMptBalanceEntry', () => {
     });
   });
 
-  it('sets issuer-authorized when mptAuthorized is true', () => {
-    expect(toMptBalanceEntry(mptBalance('1500000', true))).toStrictEqual({
+  it('passes through the holder status bitmask', () => {
+    expect(
+      toMptBalanceEntry(
+        mptBalance(
+          '1500000',
+          // eslint-disable-next-line no-bitwise -- HolderOptedIn | IssuerAuthorized
+          MptHolderStatus.HolderOptedIn | MptHolderStatus.IssuerAuthorized,
+        ),
+      ),
+    ).toStrictEqual({
       unit: issuanceId,
       amount: '1.5',
       metadata: {
         status:
           // eslint-disable-next-line no-bitwise -- combine disjoint MptHolderStatus bits
           MptHolderStatus.HolderOptedIn | MptHolderStatus.IssuerAuthorized,
+      },
+    });
+  });
+
+  it('keeps Inactive when mptAuthorized is 0', () => {
+    expect(
+      toMptBalanceEntry(mptBalance('0', MptHolderStatus.Inactive)),
+    ).toStrictEqual({
+      unit: issuanceId,
+      amount: '0',
+      metadata: {
+        status: MptHolderStatus.Inactive,
       },
     });
   });

@@ -284,7 +284,8 @@ export class OnChainAccount {
    * Whether the asset is visible for keyring and client flows.
    *
    * A native entry is visible when stored. An IOU entry is hidden only when
-   * both `limit` and `balance` are zero. An MPT entry is visible when stored.
+   * both `limit` and `balance` are zero. An MPT entry is hidden when
+   * `mptAuthorized` is Inactive (`0`); omitted status counts as opted in.
    *
    * @param assetId - The asset id to check.
    * @returns `true` when {@link getAsset} would return an entry.
@@ -299,8 +300,10 @@ export class OnChainAccount {
    * A native entry is returned when stored; its `balance` is the raw on-ledger
    * total in drops (not spendable after reserve). An IOU entry is returned
    * unless both `limit` and `balance` are zero (cleared / fully removed line).
-   * An MPT entry is returned when stored. Empty lines with `limit > 0` stay
-   * visible so opt-out and redundant opt-in checks can see them.
+   * Empty IOU lines with `limit > 0` stay visible so opt-out and redundant
+   * opt-in checks can see them. An MPT entry is returned when opted in
+   * (`mptAuthorized` omitted or non-zero); Inactive (`0`) watched rows stay
+   * in {@link getRawAsset} only.
    *
    * @param assetId - The asset id to look up.
    * @returns A copy of the entry with cloned BigNumbers, or `undefined` when
@@ -341,10 +344,13 @@ export class OnChainAccount {
       return undefined;
     }
 
-    if (
-      entry.type === OnChainAssetType.Native ||
-      entry.type === OnChainAssetType.Mpt
-    ) {
+    if (entry.type === OnChainAssetType.Native) {
+      return cloneSpendableBalance(entry);
+    }
+
+    // `mptAuthorized === 0` is Inactive (watched, no holder). Omitted status
+    // means opted in (ledger default), same as a non-zero bitmask.
+    if (entry.type === OnChainAssetType.Mpt && entry.mptAuthorized !== 0) {
       return cloneSpendableBalance(entry);
     }
 

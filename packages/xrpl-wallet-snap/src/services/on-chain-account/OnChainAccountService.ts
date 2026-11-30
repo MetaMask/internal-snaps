@@ -45,7 +45,7 @@ import type {
   SerializableSpendableBalance,
 } from './api';
 import { OnChainAccountException } from './exceptions';
-import { mptAuthorizedFromHolderStatus } from './keyringBalance';
+import { mptHolderStatusFromLedgerAuthorized } from './keyringBalance';
 import { OnChainAccount } from './OnChainAccount';
 import {
   calculateLedgerMetaFromMinReserve,
@@ -341,7 +341,9 @@ export class OnChainAccountService {
         lockedAmount,
         balance: holding.mpt_locked === true ? '0' : unlocked.toFixed(0),
         decimals,
-        mptAuthorized: holding.mpt_authorized,
+        mptAuthorized: mptHolderStatusFromLedgerAuthorized(
+          holding.mpt_authorized,
+        ),
         ...(holding.mpt_locked === undefined
           ? {}
           : { mptLocked: holding.mpt_locked }),
@@ -495,6 +497,8 @@ export class OnChainAccountService {
    * {@link OnChainAccount.fromSerializable}.
    *
    * Lossy relative to a ledger bind: see {@link resolveFromController}.
+   * Inactive (watched, not opted-in) MPT rows keep `mptAuthorized: 0` so
+   * keyring status round-trips as Inactive.
    *
    * @param params - Account header and controller assets.
    * @param params.accountAddress - XRPL account address.
@@ -562,9 +566,6 @@ export class OnChainAccountService {
           new BigNumber(asset.balance.amount),
           decimals,
         ).toFixed(0);
-        const mptAuthorized = mptAuthorizedFromHolderStatus(
-          asset.balance.metadata.status,
-        );
         balances.push(
           SerializableMptSpendableBalanceStruct.create({
             type: OnChainAssetType.Mpt,
@@ -572,7 +573,7 @@ export class OnChainAccountService {
             mptAmount: spendable,
             balance: spendable,
             decimals,
-            ...(mptAuthorized ? { mptAuthorized: true } : {}),
+            mptAuthorized: asset.balance.metadata.status,
           }),
         );
       }

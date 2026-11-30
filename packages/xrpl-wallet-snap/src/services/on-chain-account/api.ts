@@ -92,7 +92,10 @@ export type SerializableIouSpendableBalance = Infer<
  * MPT holding. `mptAmount` and `lockedAmount` are both stored.
  * `balance` is `mptAmount - lockedAmount`, or `0` when `mptLocked` is true.
  * `decimals` is the issuance `AssetScale`.
- * `mptLocked` is the issuer freeze (`mpt_locked`). The holder still holds
+ * `mptAuthorized` is the MPT holder status bitmask (`0` Inactive, `1` holder
+ * opted in, `3` holder + issuer authorized). Omitted defaults to holder
+ * opted in when mapping to keyring status.
+ * `mptLocked` is the issuer freeze (`mpt_locked`); the holder still holds
  * `mptAmount`, but none of it can be sent.
  */
 export const SerializableMptSpendableBalanceStruct = refine(
@@ -103,7 +106,7 @@ export const SerializableMptSpendableBalanceStruct = refine(
     lockedAmount: defaulted(UnSignedIntegerStringStruct, '0'),
     balance: string(),
     decimals: integer(),
-    mptAuthorized: optional(boolean()),
+    mptAuthorized: optional(number()),
     mptLocked: optional(boolean()),
   }),
   'mpt_spendable_balance',
