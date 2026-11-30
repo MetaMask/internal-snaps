@@ -52,16 +52,16 @@ export const OnChainAccountBaseDataStruct = object({
 export type OnChainAccountBaseData = Infer<typeof OnChainAccountBaseDataStruct>;
 
 /**
- * Native XRP holding. The ledger balance in drops, with no reserve math.
+ * Native holding. `balance` is the on-ledger total in drops.
  */
-export const SerializableNativeSpendableBalanceStruct = object({
+export const SerializableNativeBalanceStruct = object({
   type: literal(OnChainAssetType.Native),
   assetId: KnownCaip19Slip44IdStruct,
   balance: ValidXrplDropsStruct,
 });
 
-export type SerializableNativeSpendableBalance = Infer<
-  typeof SerializableNativeSpendableBalanceStruct
+export type SerializableNativeBalance = Infer<
+  typeof SerializableNativeBalanceStruct
 >;
 
 /**
@@ -92,7 +92,10 @@ export type SerializableIouSpendableBalance = Infer<
  * MPT holding. `mptAmount` and `lockedAmount` are both stored.
  * `balance` is `mptAmount - lockedAmount`, or `0` when `mptLocked` is true.
  * `decimals` is the issuance `AssetScale`.
- * `mptLocked` is the issuer freeze (`mpt_locked`). The holder still holds
+ * `mptAuthorized` is the MPT holder status bitmask (`0` Inactive, `1` holder
+ * opted in, `3` holder + issuer authorized). Omitted defaults to holder
+ * opted in when mapping to keyring status.
+ * `mptLocked` is the issuer freeze (`mpt_locked`); the holder still holds
  * `mptAmount`, but none of it can be sent.
  */
 export const SerializableMptSpendableBalanceStruct = refine(
@@ -103,7 +106,7 @@ export const SerializableMptSpendableBalanceStruct = refine(
     lockedAmount: defaulted(UnSignedIntegerStringStruct, '0'),
     balance: string(),
     decimals: integer(),
-    mptAuthorized: optional(boolean()),
+    mptAuthorized: optional(number()),
     mptLocked: optional(boolean()),
   }),
   'mpt_spendable_balance',
@@ -128,11 +131,12 @@ export type SerializableMptSpendableBalance = Infer<
 >;
 
 /**
- * JSON-safe asset entries. Native is drops. IOU amounts stay decimal strings.
- * MPT amounts stay integer strings.
+ * JSON-safe asset entries. Native `balance` is raw ledger drops (not spendable).
+ * IOU amounts stay decimal strings. MPT amounts stay integer strings; MPT
+ * `balance` is the spendable amount.
  */
 export const SerializableSpendableBalanceStruct = union([
-  SerializableNativeSpendableBalanceStruct,
+  SerializableNativeBalanceStruct,
   SerializableIouSpendableBalanceStruct,
   SerializableMptSpendableBalanceStruct,
 ]);
@@ -143,8 +147,6 @@ export type SerializableSpendableBalance = Infer<
 
 /**
  * Full binding: reserve meta, asset entries, and the on-ledger XRP total in drops.
- * Spendable XRP is recomputed on bind from `rawNativeBalance` and `meta`.
- * `flags` holds enabled `lsf*` keys.
  */
 export const OnChainAccountSerializableFullStruct = assign(
   OnChainAccountBaseDataStruct,
@@ -156,6 +158,7 @@ export const OnChainAccountSerializableFullStruct = assign(
       sponsoredOwnerCount: number(),
       paysOwnBaseReserve: boolean(),
       flags: optional(record(string(), boolean())),
+      transferRate: optional(number()),
     }),
     balances: array(SerializableSpendableBalanceStruct),
     rawNativeBalance: ValidXrplDropsStruct,
@@ -173,12 +176,10 @@ export type OnChainAccountSerializable =
 
 /**
  * XRP holding kept in memory.
- * Same shape as {@link SerializableNativeSpendableBalance}, with `balance` as a {@link BigNumber}.
+ * Same shape as {@link SerializableNativeBalance}, with `balance` as a {@link BigNumber}.
+ * `balance` is the raw on-ledger total in drops (not spendable after reserve).
  */
-export type NativeAssetBalance = Omit<
-  SerializableNativeSpendableBalance,
-  'balance'
-> & {
+export type NativeAssetBalance = Omit<SerializableNativeBalance, 'balance'> & {
   balance: BigNumber;
 };
 

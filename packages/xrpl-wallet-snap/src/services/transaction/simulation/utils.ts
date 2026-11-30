@@ -1,6 +1,7 @@
 import { BigNumber } from 'bignumber.js';
-import type { Payment } from 'xrpl';
+import { transferRateToDecimal } from 'xrpl';
 
+import { IOU_DECIMAL_PLACES } from '../../../constants';
 import type { AnyErrorConstructor } from '../../../utils';
 import { calculateSpendableBalance } from '../../on-chain-account/utils';
 import { TransactionValidationException } from '../exceptions';
@@ -79,23 +80,32 @@ export function createdAccount(amount: BigNumber): AccountState {
     paysOwnBaseReserve: true,
     requireDestTag: false,
     globalFreeze: false,
+    requireAuthorization: false,
+    transferRate: 0,
     trustlines: new Map(),
     mptokens: new Map(),
   };
 }
 
 /**
- * Issued-currency amount, as opposed to a native string or an MPT amount.
+ * Scales an IOU delivery amount by the issuer `TransferRate`.
  *
- * @param amount - Payment `Amount`.
- * @returns Whether the amount carries `currency` and `issuer`.
+ * `transferRateToDecimal` returns the fee portion (`0.01` for 1%). `0` and
+ * `1000000000` both mean no fee. Rounds up to {@link IOU_DECIMAL_PLACES}.
+ *
+ * @param amount - Delivered amount (Payment `Amount`).
+ * @param transferRate - AccountRoot `TransferRate` in billionths.
+ * @returns Amount the sender must debit.
  */
-export function isIssuedAmount(
-  amount: Payment['Amount'],
-): amount is { currency: string; issuer: string; value: string } {
-  return (
-    typeof amount === 'object' &&
-    Object.hasOwn(amount, 'currency') &&
-    Object.hasOwn(amount, 'issuer')
-  );
+export function applyTransferRate(
+  amount: BigNumber,
+  transferRate: number,
+): BigNumber {
+  const rateInDecimal = transferRateToDecimal(transferRate);
+  if (rateInDecimal === '0') {
+    return amount;
+  }
+  return amount
+    .times(new BigNumber(1).plus(rateInDecimal))
+    .decimalPlaces(IOU_DECIMAL_PLACES, BigNumber.ROUND_UP);
 }

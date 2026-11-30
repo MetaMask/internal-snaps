@@ -22,7 +22,7 @@ import {
   OnChainAssetType,
   SerializableIouSpendableBalanceStruct,
   SerializableMptSpendableBalanceStruct,
-  SerializableNativeSpendableBalanceStruct,
+  SerializableNativeBalanceStruct,
 } from './api';
 import {
   OnChainAccountBalanceNotAvailableException,
@@ -40,11 +40,35 @@ import type { ReserveLedgerMeta } from './utils';
 export type XrplAccountFlags = LedgerEntry.AccountRootFlagsInterface;
 
 /**
- * XRPL account bound from {@link OnChainAccountSerializable}.
+ * Deep-copies a spendable balance entry so callers cannot mutate stored BigNumbers.
  *
- * A snapshot is either minimal (`accountId`, `sequenceNumber`, `scope`) or full
- * (reserve meta, flags, XRP balance, trust lines, and MPT holdings).
- * Build a full account with {@link OnChainAccount.fromSerializable}.
+ * @param entry - Stored inventory entry.
+ * @returns A new entry with cloned {@link BigNumber} fields.
+ */
+function cloneSpendableBalance(entry: SpendableBalance): SpendableBalance {
+  if (entry.type === OnChainAssetType.Native) {
+    return {
+      ...entry,
+      balance: new BigNumber(entry.balance),
+    };
+  }
+  if (entry.type === OnChainAssetType.Iou) {
+    return {
+      ...entry,
+      balance: new BigNumber(entry.balance),
+      limit: new BigNumber(entry.limit),
+    };
+  }
+  return {
+    ...entry,
+    mptAmount: new BigNumber(entry.mptAmount),
+    lockedAmount: new BigNumber(entry.lockedAmount),
+    balance: new BigNumber(entry.balance),
+  };
+}
+
+/**
+ * XRPL account bound from {@link OnChainAccountSerializable}.
  */
 export class OnChainAccount {
   readonly #accountId: string;
@@ -56,6 +80,8 @@ export class OnChainAccount {
   #reserveMeta: ReserveLedgerMeta | undefined;
 
   #flags: XrplAccountFlags | undefined;
+
+  #transferRate: number | undefined;
 
   #rawNativeBalance: BigNumber | undefined;
 
@@ -162,12 +188,12 @@ export class OnChainAccount {
   }
 
   /**
-   * AccountRoot flags. Empty until the account is fully bound.
+   * AccountRoot flags. `undefined` until the account is fully bound.
    *
-   * @returns Enabled `lsf*` flags stored on the snapshot.
+   * @returns Enabled `lsf*` flags stored on the snapshot, or `undefined` when unbound.
    */
-  get flags(): XrplAccountFlags {
-    return this.#flags ?? {};
+  get flags(): XrplAccountFlags | undefined {
+    return this.#flags;
   }
 
   /**
@@ -183,12 +209,24 @@ export class OnChainAccount {
   /**
    * Whether inbound payments must set a destination tag.
    *
-   * This is AccountRoot `lsfRequireDestTag`.
+   * This is AccountRoot `lsfRequireDestTag`. `false` when flags are unbound.
    *
    * @returns `true` when the account requires a destination tag.
    */
   get requireDestTag(): boolean {
-    return this.flags.lsfRequireDestTag === true;
+    return this.flags?.lsfRequireDestTag === true;
+  }
+
+  /**
+   * AccountRoot `TransferRate` in billionths.
+   *
+   * Omitted/`undefined` when unbound or the ledger omits the field (no fee).
+   * `0` also means no fee.
+   *
+   * @returns Transfer rate, or `undefined` when not bound.
+   */
+  get transferRate(): number | undefined {
+    return this.#transferRate;
   }
 
   /**
@@ -246,7 +284,8 @@ export class OnChainAccount {
    * Whether the asset is visible for keyring and client flows.
    *
    * A native entry is visible when stored. An IOU entry is hidden only when
-   * both `limit` and `balance` are zero. An MPT entry is visible when stored.
+   * both `limit` and `balance` are zero. An MPT entry is hidden when
+   * `mptAuthorized` is Inactive (`0`); omitted status counts as opted in.
    *
    * @param assetId - The asset id to check.
    * @returns `true` when {@link getAsset} would return an entry.
@@ -258,13 +297,17 @@ export class OnChainAccount {
   /**
    * Visible asset entry for keyring, sends, and trust-line UX.
    *
-   * A native entry is returned when stored. An IOU entry is returned unless
-   * both `limit` and `balance` are zero (cleared / fully removed line). An MPT
-   * entry is returned when stored. Empty lines with `limit > 0` stay visible
-   * so opt-out and redundant opt-in checks can see them.
+   * A native entry is returned when stored; its `balance` is the raw on-ledger
+   * total in drops (not spendable after reserve). An IOU entry is returned
+   * unless both `limit` and `balance` are zero (cleared / fully removed line).
+   * Empty IOU lines with `limit > 0` stay visible so opt-out and redundant
+   * opt-in checks can see them. An MPT entry is returned when opted in
+   * (`mptAuthorized` omitted or non-zero); Inactive (`0`) watched rows stay
+   * in {@link getRawAsset} only.
    *
    * @param assetId - The asset id to look up.
-   * @returns A shallow copy of the entry, or `undefined` when the asset is not visible.
+   * @returns A copy of the entry with cloned BigNumbers, or `undefined` when
+   * the asset is not visible.
    */
   getAsset(
     assetId: KnownCaip19AssetIdOrSlip44Id,
@@ -276,10 +319,12 @@ export class OnChainAccount {
    * Stored asset entry, with no visibility filter.
    *
    * Pairs with {@link rawAssetIds}. Includes cleared IOU entries (`limit` and
-   * `balance` both zero) that {@link getAsset} omits.
+   * `balance` both zero) that {@link getAsset} omits. Native `balance` is the
+   * raw on-ledger total in drops.
    *
    * @param assetId - The asset id to look up.
-   * @returns A shallow copy of the entry, or `undefined` when nothing is stored for the id.
+   * @returns A copy of the entry with cloned BigNumbers, or `undefined` when
+   * nothing is stored for the id.
    */
   getRawAsset(
     assetId: KnownCaip19AssetIdOrSlip44Id,
@@ -288,7 +333,7 @@ export class OnChainAccount {
     if (entry === undefined) {
       return undefined;
     }
-    return { ...entry };
+    return cloneSpendableBalance(entry);
   }
 
   #getVisibleAsset(
@@ -299,18 +344,21 @@ export class OnChainAccount {
       return undefined;
     }
 
-    if (
-      entry.type === OnChainAssetType.Native ||
-      entry.type === OnChainAssetType.Mpt
-    ) {
-      return { ...entry };
+    if (entry.type === OnChainAssetType.Native) {
+      return cloneSpendableBalance(entry);
+    }
+
+    // `mptAuthorized === 0` is Inactive (watched, no holder). Omitted status
+    // means opted in (ledger default), same as a non-zero bitmask.
+    if (entry.type === OnChainAssetType.Mpt && entry.mptAuthorized !== 0) {
+      return cloneSpendableBalance(entry);
     }
 
     if (
       entry.type === OnChainAssetType.Iou &&
       !(entry.limit.isZero() && entry.balance.isZero())
     ) {
-      return { ...entry };
+      return cloneSpendableBalance(entry);
     }
 
     return undefined;
@@ -356,7 +404,7 @@ export class OnChainAccount {
     for (const [assetId, entry] of this.#balances) {
       if (entry.type === OnChainAssetType.Native) {
         balances.push(
-          SerializableNativeSpendableBalanceStruct.create({
+          SerializableNativeBalanceStruct.create({
             type: OnChainAssetType.Native,
             assetId: entry.assetId,
             balance: entry.balance.toFixed(0),
@@ -382,23 +430,24 @@ export class OnChainAccount {
         );
         continue;
       }
-      if (entry.type !== OnChainAssetType.Mpt || !isMptId(assetId)) {
-        throw new OnChainAccountException(`Asset id not supported: ${assetId}`);
+      if (entry.type === OnChainAssetType.Mpt && isMptId(assetId)) {
+        balances.push(
+          SerializableMptSpendableBalanceStruct.create({
+            type: OnChainAssetType.Mpt,
+            assetId,
+            mptAmount: entry.mptAmount.toFixed(0),
+            lockedAmount: entry.lockedAmount.toFixed(0),
+            balance: entry.balance.toFixed(0),
+            decimals: entry.decimals,
+            mptAuthorized: entry.mptAuthorized,
+            ...(entry.mptLocked === undefined
+              ? {}
+              : { mptLocked: entry.mptLocked }),
+          }),
+        );
+        continue;
       }
-      balances.push(
-        SerializableMptSpendableBalanceStruct.create({
-          type: OnChainAssetType.Mpt,
-          assetId,
-          mptAmount: entry.mptAmount.toFixed(0),
-          lockedAmount: entry.lockedAmount.toFixed(0),
-          balance: entry.balance.toFixed(0),
-          decimals: entry.decimals,
-          mptAuthorized: entry.mptAuthorized,
-          ...(entry.mptLocked === undefined
-            ? {}
-            : { mptLocked: entry.mptLocked }),
-        }),
-      );
+      throw new OnChainAccountException(`Asset id not supported: ${assetId}`);
     }
 
     return {
@@ -408,6 +457,9 @@ export class OnChainAccount {
       meta: {
         ...reserveMeta,
         flags: getEnabledFlags(this.#flags),
+        ...(this.#transferRate === undefined
+          ? {}
+          : { transferRate: this.#transferRate }),
       },
       balances,
       rawNativeBalance: this.#rawNativeBalance.toFixed(0),
@@ -459,6 +511,7 @@ export class OnChainAccount {
       };
 
       this.#flags = meta.flags ?? {};
+      this.#transferRate = meta.transferRate;
 
       this.#rawNativeBalance = new BigNumber(data.rawNativeBalance);
       this.#balances.set(getSlip44AssetId(this.#scope), {
@@ -468,7 +521,7 @@ export class OnChainAccount {
       });
 
       assetEntries.forEach((assetEntry) => {
-        if (SerializableNativeSpendableBalanceStruct.is(assetEntry)) {
+        if (SerializableNativeBalanceStruct.is(assetEntry)) {
           return;
         }
 

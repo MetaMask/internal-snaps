@@ -4,8 +4,11 @@ import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import { groupBy } from 'lodash';
 import type { Transaction as XrplTransaction } from 'xrpl';
 
+import type {
+  KnownCaip19AssetIdOrSlip44Id,
+  KnownCaip2ChainId,
+} from '../../api';
 import { ValidDestinationTagStruct } from '../../api';
-import type { KnownCaip19AssetIdOrSlip44Id, KnownCaip2ChainId } from '../../api';
 import { AppConfig } from '../../config';
 import {
   getSlip44AssetId,
@@ -13,12 +16,10 @@ import {
   getXrplAssetChainId,
   parseIouAssetCodeIssuer,
   toCaip19IouAssetId,
-  toCaip19MptAssetId,
 } from '../../utils';
 import { XrplTransactionType } from '../network';
 import type { OnChainAccount } from '../on-chain-account';
 import type { XrplKeyringTransaction } from './api';
-import { DraftBatchTxJsonStruct, DraftTxJsonStruct } from './api';
 import {
   InvalidDestinationTagException,
   RequiresDestinationTagException,
@@ -26,10 +27,6 @@ import {
   TransactionValidationException,
 } from './exceptions';
 import type { Transaction } from './Transaction';
-
-export function isXrplTransaction(value: unknown): value is XrplTransaction {
-  return DraftTxJsonStruct.is(value) || DraftBatchTxJsonStruct.is(value);
-}
 
 /**
  * Ensures the envelope’s network matches the expected chain before network I/O or simulation.
@@ -100,36 +97,26 @@ export function assertDestinationTagIfNeeded(
 /**
  * Rejects a raw transaction that names a non-mainnet chain.
  *
- * Mainnet's network id is 0, and a mainnet transaction must omit `NetworkID`.
- * A set `NetworkID` means the blob is for a chain whose id is 1025 or higher.
- * Crafted transactions never set the field. This check is for a raw
- * transaction a caller asked the snap to sign.
+ * Mainnet's network id is 0, and a transaction must omit NetworkID.
+ * @see https://xrpl.org/docs/references/protocol/transactions/common-fields#networkid-field
  *
  * @param transaction - Wrapped transaction decoded from the request.
  * @throws {TransactionValidationException} When the outer transaction or a batch inner sets `NetworkID`.
  */
 export function assertMainnetTransaction(transaction: Transaction): void {
-  rejectNetworkId(transaction.getRaw());
-}
-
-/**
- * @param raw - Outer transaction, or one batch inner.
- * @throws {TransactionValidationException} When `NetworkID` is set.
- */
-function rejectNetworkId(raw: XrplTransaction): void {
+  const raw = transaction.getRaw();
   if (raw.NetworkID !== undefined) {
     throw new TransactionValidationException(
       `Transaction targets network ${raw.NetworkID}. This snap only signs mainnet transactions, which omit NetworkID.`,
     );
   }
-  if (raw.TransactionType !== 'Batch') {
-    return;
-  }
-  for (const inner of raw.RawTransactions ?? []) {
-    if (inner.RawTransaction.NetworkID !== undefined) {
-      throw new TransactionValidationException(
-        `Batch inner transaction targets network ${inner.RawTransaction.NetworkID}. This snap only signs mainnet transactions, which omit NetworkID.`,
-      );
+  if (raw.TransactionType === 'Batch') {
+    for (const inner of raw.RawTransactions ?? []) {
+      if (inner.RawTransaction.NetworkID !== undefined) {
+        throw new TransactionValidationException(
+          `Batch inner transaction targets network ${inner.RawTransaction.NetworkID}. This snap only signs mainnet transactions, which omit NetworkID.`,
+        );
+      }
     }
   }
 }
@@ -153,6 +140,13 @@ export function assertAssetScopeMatch(
   }
 }
 
+/**
+ * Ensures the account scope matches the expected chain before network I/O or simulation.
+ *
+ * @param account - On-chain account.
+ * @param expectedScope - CAIP-2 chain ID the caller intends.
+ * @throws {TransactionValidationException} When {@link OnChainAccount.scope} differs from `expectedScope`.
+ */
 export function assertAccountScopeMatch(
   account: OnChainAccount,
   expectedScope: KnownCaip2ChainId,
@@ -165,11 +159,10 @@ export function assertAccountScopeMatch(
 }
 
 /**
- * Maps a native, IOU, or MPT asset reference to its CAIP-19 id.
+ * Maps a native or IOU asset reference to its CAIP-19 id.
  *
  * @param scope - CAIP-2 chain of the transaction.
- * @param assetReference - `'native'`, classic `CODE.issuer`, or a 48-hex MPT
- * issuance id (as emitted by {@link ReadableTransactionMapper} for MPT amounts).
+ * @param assetReference - Either `'native'` or a classic `CODE.issuer` string.
  * @returns The CAIP-19 id, or `null` when the reference cannot be parsed.
  */
 export function parseOperationAssetReferenceSafe(
@@ -178,11 +171,6 @@ export function parseOperationAssetReferenceSafe(
 ): KnownCaip19AssetIdOrSlip44Id | null {
   if (assetReference === 'native') {
     return getSlip44AssetId(scope);
-  }
-  try {
-    return toCaip19MptAssetId(scope, assetReference);
-  } catch {
-    // Not a valid MPT issuance id — try classic IOU next.
   }
   try {
     const { assetCode, assetIssuer } = parseIouAssetCodeIssuer(assetReference);
@@ -361,7 +349,7 @@ export async function emitAccountTransactionsUpdated(
  * @param transaction - The batch transaction.
  * @returns The canonicalized list of transactions.
  */
-export function getTransactions(transaction: Transaction): Transaction[] {
+export function normalizeTransactions(transaction: Transaction): Transaction[] {
   if (transaction.transactionType === XrplTransactionType.Batch) {
     return transaction.innerTransactions;
   }

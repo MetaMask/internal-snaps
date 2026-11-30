@@ -29,7 +29,7 @@ export type MptState = {
   balance: BigNumber;
   mptAmount: BigNumber;
   lockedAmount: BigNumber;
-  mptAuthorized?: boolean;
+  mptAuthorized?: number;
 };
 
 /**
@@ -40,6 +40,9 @@ export type AccountState = ReserveLedgerMeta & {
   requireDestTag: boolean;
   /** AccountRoot `lsfGlobalFreeze`. Freezes every token this account issues. */
   globalFreeze: boolean;
+  /** AccountRoot `lsfRequireAuth`. Holders need issuer authorization to hold IOUs. */
+  requireAuthorization: boolean;
+  transferRate: number;
   trustlines: Map<KnownCaip19IouAssetId, LineState>;
   mptokens: Map<KnownCaip19MptAssetId, MptState>;
 };
@@ -71,7 +74,7 @@ export type TypedTransactionSimulator<TransactionJson> = {
    * Checks the transaction against the current snapshot.
    *
    * @param ctx - Accounts and chain id.
-   * @param transaction - Payment or TrustSet JSON.
+   * @param transaction - Payment, TrustSet, or MPTokenAuthorize JSON.
    */
   validate(ctx: SimulationContext, transaction: TransactionJson): void;
 
@@ -79,7 +82,15 @@ export type TypedTransactionSimulator<TransactionJson> = {
    * Writes the transaction's balance changes into the snapshot.
    *
    * @param ctx - Accounts to update.
-   * @param transaction - Payment or TrustSet JSON that already passed {@link validate}.
+   * @param transaction - Payment, TrustSet, or MPTokenAuthorize JSON that already
+   * passed {@link validate}.
    */
   apply(ctx: SimulationContext, transaction: TransactionJson): void;
 };
+
+export const PaymentType = {
+  Iou: 'iou',
+  Native: 'native',
+} as const;
+
+export type PaymentType = (typeof PaymentType)[keyof typeof PaymentType];

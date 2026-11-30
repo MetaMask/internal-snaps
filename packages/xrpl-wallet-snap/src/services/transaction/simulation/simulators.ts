@@ -12,6 +12,8 @@ import {
   XRP_PER_BASE_RESERVE_ACCOUNT,
 } from '../../../constants';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../../utils';
+import { MptHolderStatus } from '../../on-chain-account';
+import { IouPaymentStruct, NativePaymentStruct } from '../api';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverBaseReserveException,
@@ -29,18 +31,20 @@ import {
   UnsupportedTransactionTypeException,
 } from '../exceptions';
 import { assertDestinationTagIfNeeded } from '../utils';
+import { PaymentType } from './api';
 import type {
   AccountState,
   LineState,
   MptState,
   SimulationContext,
+  SimulationState,
   TypedTransactionSimulator,
 } from './api';
 import {
+  applyTransferRate,
   createdAccount,
   getAccount,
   getSpendable,
-  isIssuedAmount,
   shouldSkipValidationException,
 } from './utils';
 
@@ -82,7 +86,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       );
     }
 
-    if (payment.kind === 'native') {
+    if (payment.kind === PaymentType.Native) {
       this.#validateNative({
         sender,
         destinationState,
@@ -95,17 +99,19 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       throw new InvalidAssetForCreateAccountException(payment.assetId);
     }
 
-    this.#validateIou({
-      sender,
-      senderId: transaction.Account,
-      destinationState,
-      destination,
-      assetId: payment.assetId,
-      amount: payment.amount,
-      issuer: payment.issuer,
-      issuerState: ctx.state.accounts.get(payment.issuer),
-      skipExceptions: ctx.skipExceptions,
-    });
+    if (payment.kind === PaymentType.Iou) {
+      this.#validateIou({
+        sender,
+        senderId: transaction.Account,
+        destinationState,
+        destination,
+        assetId: payment.assetId,
+        amount: payment.amount,
+        issuer: payment.issuer,
+        issuerState: ctx.state.accounts.get(payment.issuer),
+        skipExceptions: ctx.skipExceptions,
+      });
+    }
   }
 
   /**
@@ -119,43 +125,112 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     const destination = transaction.Destination;
     const payment = this.#paymentAmount(ctx, transaction);
 
-    if (payment.kind === 'native') {
-      sender.nativeRawBalance = sender.nativeRawBalance.minus(payment.amount);
-      const destinationState = ctx.state.accounts.get(destination);
-      if (destinationState === undefined) {
-        ctx.state.accounts.set(destination, createdAccount(payment.amount));
-        return;
-      }
-      destinationState.nativeRawBalance =
-        destinationState.nativeRawBalance.plus(payment.amount);
-      return;
+    if (payment.kind === PaymentType.Native) {
+      this.#applyNative({
+        state: ctx.state,
+        sender,
+        destination,
+        amount: payment.amount,
+      });
+    } else if (payment.kind === PaymentType.Iou) {
+      this.#applyIou({
+        state: ctx.state,
+        sender,
+        senderId: transaction.Account,
+        destination,
+        assetId: payment.assetId,
+        amount: payment.amount,
+        issuer: payment.issuer,
+      });
+    } else {
+      throw new UnsupportedTransactionTypeException('MPT Payment');
     }
+  }
 
-    if (destination === payment.issuer) {
-      const senderLine = sender.trustlines.get(payment.assetId);
-      if (senderLine !== undefined) {
-        senderLine.balance = senderLine.balance.minus(payment.amount);
-      }
-      return;
-    }
-
-    const destinationState = ctx.state.accounts.get(destination);
+  /**
+   * Debits XRP from the sender and credits the destination (or creates it).
+   *
+   * @param params - Snapshot, sender, destination, and amount.
+   * @param params.state - Simulation accounts.
+   * @param params.sender - Sender simulation state.
+   * @param params.destination - Destination classic address.
+   * @param params.amount - Amount in drops.
+   */
+  #applyNative(params: {
+    state: SimulationState;
+    sender: AccountState;
+    destination: string;
+    amount: BigNumber;
+  }): void {
+    const { state, sender, destination, amount } = params;
+    sender.nativeRawBalance = sender.nativeRawBalance.minus(amount);
+    const destinationState = state.accounts.get(destination);
     if (destinationState === undefined) {
+      state.accounts.set(destination, createdAccount(amount));
       return;
     }
-    const receiverLine = destinationState.trustlines.get(payment.assetId);
-    if (receiverLine === undefined) {
+    destinationState.nativeRawBalance =
+      destinationState.nativeRawBalance.plus(amount);
+  }
+
+  /**
+   * Debits the sender trust line (with transfer fee when needed) and credits
+   * the receiver. Redeem to issuer only debits; issuer payout only credits.
+   *
+   * @param params - Snapshot, parties, asset, and amount.
+   * @param params.state - Simulation accounts.
+   * @param params.sender - Sender simulation state.
+   * @param params.senderId - Sender classic address.
+   * @param params.destination - Destination classic address.
+   * @param params.assetId - CAIP-19 IOU id.
+   * @param params.amount - Delivered issued amount.
+   * @param params.issuer - Issuer classic address.
+   */
+  #applyIou(params: {
+    state: SimulationState;
+    sender: AccountState;
+    senderId: string;
+    destination: string;
+    assetId: KnownCaip19IouAssetId;
+    amount: BigNumber;
+    issuer: string;
+  }): void {
+    const { state, sender, senderId, destination, assetId, amount, issuer } =
+      params;
+
+    if (destination === issuer) {
+      const senderLine = sender.trustlines.get(assetId);
+      if (senderLine !== undefined) {
+        senderLine.balance = senderLine.balance.minus(amount);
+      }
       return;
+    }
+
+    const destinationState = state.accounts.get(destination);
+    if (destinationState === undefined) {
+      throw new InvalidAssetForCreateAccountException(assetId);
+    }
+    const receiverLine = destinationState.trustlines.get(assetId);
+    if (receiverLine === undefined) {
+      throw new TrustlineNotFoundException(assetId, destination);
     }
     // Issuer payouts create IOU without a sender trust line.
-    if (transaction.Account !== payment.issuer) {
-      const senderLine = sender.trustlines.get(payment.assetId);
+    if (senderId !== issuer) {
+      const senderLine = sender.trustlines.get(assetId);
       if (senderLine === undefined) {
-        return;
+        throw new TrustlineNotFoundException(assetId, senderId);
       }
-      senderLine.balance = senderLine.balance.minus(payment.amount);
+      const issuerState = state.accounts.get(issuer);
+      const senderDebit = this.#getActualIouSendAmt({
+        amount,
+        senderId,
+        destination,
+        issuer,
+        transferRate: issuerState?.transferRate ?? 0,
+      });
+      senderLine.balance = senderLine.balance.minus(senderDebit);
     }
-    receiverLine.balance = receiverLine.balance.plus(payment.amount);
+    receiverLine.balance = receiverLine.balance.plus(amount);
   }
 
   /**
@@ -169,26 +244,31 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     ctx: SimulationContext,
     transaction: Payment,
   ):
-    | { kind: 'native'; amount: BigNumber }
+    | { kind: typeof PaymentType.Native; amount: BigNumber }
     | {
-        kind: 'iou';
+        kind: typeof PaymentType.Iou;
         amount: BigNumber;
         assetId: KnownCaip19IouAssetId;
         issuer: string;
       } {
-    if (typeof transaction.Amount === 'string') {
-      return { kind: 'native', amount: new BigNumber(transaction.Amount) };
+    if (NativePaymentStruct.is(transaction.Amount)) {
+      return {
+        kind: PaymentType.Native,
+        amount: new BigNumber(transaction.Amount),
+      };
+    } else if (IouPaymentStruct.is(transaction.Amount)) {
+      return {
+        kind: PaymentType.Iou,
+        amount: new BigNumber(transaction.Amount.value),
+        assetId: toCaip19IouAssetId(
+          ctx.scope,
+          transaction.Amount.currency,
+          transaction.Amount.issuer,
+        ),
+        issuer: transaction.Amount.issuer,
+      };
     }
-    if (!isIssuedAmount(transaction.Amount)) {
-      throw new UnsupportedTransactionTypeException('MPT Payment');
-    }
-    const { currency, issuer, value } = transaction.Amount;
-    return {
-      kind: 'iou',
-      amount: new BigNumber(value),
-      assetId: toCaip19IouAssetId(ctx.scope, currency, issuer),
-      issuer,
-    };
+    throw new UnsupportedTransactionTypeException('MPT Payment');
   }
 
   /**
@@ -242,7 +322,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     amount: BigNumber;
     issuer: string;
     issuerState: AccountState | undefined;
-    skipExceptions?: SimulationContext['skipExceptions'];
+    skipExceptions: SimulationContext['skipExceptions'];
   }): void {
     const {
       sender,
@@ -266,13 +346,31 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       issuer,
     });
 
+    // account_lines leaves out peer_authorized when it is false. Only check
+    // authorization when the issuer has lsfRequireAuth; otherwise omit is normal.
+    const issuerRequiresAuth = issuerState?.requireAuthorization === true;
+    // Individual / peer freeze still allows direct payments with the issuer
+    // (redeem or issuer payout). Holder-to-holder payments remain blocked.
+    const isDirectWithIssuer = senderId === issuer || destination === issuer;
+
     // Issuer → holder payout: the issuer does not hold a trust line to itself.
     if (senderId !== issuer) {
-      this.#assertTrustline(senderLine, assetId, senderId);
-      if (senderLine.balance.isLessThan(amount)) {
+      this.#assertTrustline(senderLine, assetId, senderId, issuerRequiresAuth, {
+        checkFreeze: !isDirectWithIssuer,
+      });
+
+      const senderDebit = this.#getActualIouSendAmt({
+        amount,
+        senderId,
+        destination,
+        issuer,
+        transferRate: issuerState?.transferRate ?? 0,
+      });
+
+      if (senderLine.balance.isLessThan(senderDebit)) {
         throw new InsufficientBalanceException(
           senderLine.balance.toString(),
-          amount.toString(),
+          senderDebit.toString(),
           assetId,
         );
       }
@@ -284,7 +382,19 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       return;
     }
 
-    this.#assertTrustline(receiverLine, assetId, destination);
+    this.#assertTrustline(
+      receiverLine,
+      assetId,
+      destination,
+      issuerRequiresAuth,
+      { checkFreeze: !isDirectWithIssuer },
+    );
+
+    // Self-payment debits and credits the same line and nets to zero in apply.
+    // Comparing balance + amount to the limit would false-fail.
+    if (destination === senderId) {
+      return;
+    }
 
     const delivered = receiverLine.balance.plus(amount);
     if (
@@ -298,16 +408,53 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     }
   }
 
+  /**
+   * IOU amount the sender is debited, including transfer fee when it applies.
+   *
+   * @param params - Payment amount, parties, and issuer transfer rate.
+   * @param params.amount - Payment `Amount` (what the destination receives).
+   * @param params.senderId - Payment Account.
+   * @param params.destination - Payment Destination.
+   * @param params.issuer - IOU issuer classic address.
+   * @param params.transferRate - Issuer AccountRoot `TransferRate` (`0` = no fee).
+   * @returns Debit from the sender's trust line.
+   */
+  #getActualIouSendAmt(params: {
+    amount: BigNumber;
+    senderId: string;
+    destination: string;
+    issuer: string;
+    transferRate: number;
+  }): BigNumber {
+    const { amount, senderId, destination, issuer, transferRate } = params;
+    // Transfer fees apply only between holders.
+    if (senderId === issuer || destination === issuer) {
+      return amount;
+    }
+    // amount * TransferRate / 1e9 (0 and 1e9 mean no fee).
+    return applyTransferRate(amount, transferRate);
+  }
+
   #assertTrustline(
     trustline: LineState | undefined,
     assetId: KnownCaip19IouAssetId,
     accountAddress: string,
+    issuerRequiresAuth: boolean,
+    options: { checkFreeze?: boolean } = {},
   ): asserts trustline is LineState {
+    const { checkFreeze = true } = options;
     if (trustline === undefined) {
       throw new TrustlineNotFoundException(assetId, accountAddress);
     }
-    this.#assertLineAuthorized(trustline, assetId, accountAddress);
-    this.#assertLineNotFrozen(trustline, assetId, accountAddress);
+    this.#assertLineAuthorized(
+      trustline,
+      assetId,
+      accountAddress,
+      issuerRequiresAuth,
+    );
+    if (checkFreeze) {
+      this.#assertLineNotFrozen(trustline, assetId, accountAddress);
+    }
   }
 
   /**
@@ -344,23 +491,25 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       );
     }
     if (issuerState.globalFreeze) {
-      throw new TrustlineFrozenException(assetId, senderId);
+      throw new TrustlineFrozenException(assetId, issuer);
     }
   }
 
   /**
-   * Rejects a line the issuer has not authorized.
+   * Rejects a line the issuer has not authorized when Require Auth is enabled.
    *
    * @param line - Trust line from the account snapshot.
    * @param assetId - CAIP-19 IOU id.
    * @param accountAddress - Holder address.
+   * @param issuerRequiresAuth - Issuer AccountRoot `lsfRequireAuth`.
    */
   #assertLineAuthorized(
     line: LineState,
     assetId: KnownCaip19IouAssetId,
     accountAddress: string,
+    issuerRequiresAuth: boolean,
   ): void {
-    if (line.peerAuthorized === false) {
+    if (issuerRequiresAuth && line.peerAuthorized !== true) {
       throw new TrustlineNotAuthorizedException(assetId, accountAddress);
     }
   }
@@ -369,11 +518,13 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
    * Rejects a line frozen by the holder or the issuer.
    *
    * `freeze` is this account's freeze. `freezePeer` is the issuer's freeze.
-   * Either one blocks a payment of that currency.
+   * Either blocks holder-to-holder payments. Direct payments with the issuer
+   * (redeem / issuer payout) skip this check — see {@link #validateIou}.
    *
    * @param line - Trust line from the account snapshot.
    * @param assetId - CAIP-19 IOU id.
    * @param accountAddress - Holder address.
+   * @see https://xrpl.org/docs/concepts/tokens/fungible-tokens/freezes
    */
   #assertLineNotFrozen(
     line: LineState,
@@ -446,11 +597,10 @@ export class TrustSetSimulator implements TypedTransactionSimulator<TrustSet> {
       holder.trustlines.set(assetId, {
         balance: new BigNumber(0),
         limit,
-        // Most issuers (gateways and stablecoin providers) do not require
-        // authorization. A new line is treated as authorized. Issuers that
-        // set lsfRequireAuth still have to authorize the holder on ledger;
-        // this snapshot does not model that wait.
-        peerAuthorized: true,
+        // Holder TrustSet from MM does not authorize the line. Keep this false.
+        // If the issuer has lsfRequireAuth, payment validation should fail until
+        // they authorize. If they don't, peerAuthorized is ignored anyway.
+        peerAuthorized: false,
         freeze: false,
         freezePeer: false,
       });
@@ -518,9 +668,11 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
       if (holding === undefined) {
         throw new MptHoldingNotFoundException(assetId, transaction.Account);
       }
-      if (!holding.balance.isZero()) {
+      // Spendable `balance` can be 0 while tokens remain locked / frozen.
+      // Opt-out requires the holder object to be empty (mptAmount and locked).
+      if (!holding.mptAmount.isZero() || !holding.lockedAmount.isZero()) {
         throw new RemoveMptWithNonZeroBalanceException(
-          `MPT ${assetId} still holds ${holding.balance.toString()}`,
+          `MPT ${assetId} still holds ${holding.mptAmount.toString()} (locked ${holding.lockedAmount.toString()})`,
         );
       }
       return;
@@ -562,7 +714,7 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
         balance: new BigNumber(0),
         mptAmount: new BigNumber(0),
         lockedAmount: new BigNumber(0),
-        mptAuthorized: true,
+        mptAuthorized: MptHolderStatus.HolderOptedIn,
       });
       holder.ownerCount += 1;
     }
@@ -570,6 +722,9 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
 
   /**
    * Reads the MPT holding this authorize targets.
+   *
+   * Inactive (`mptAuthorized === 0`) watched rows are not holder objects — treat
+   * them as missing so opt-in still reserves and writes {@link MptHolderStatus.HolderOptedIn}.
    *
    * @param ctx - Scope used to build the asset id.
    * @param transaction - MPTokenAuthorize JSON.
@@ -589,29 +744,35 @@ export class MPTokenAuthorizeSimulator implements TypedTransactionSimulator<MPTo
       ctx.scope,
       transaction.MPTokenIssuanceID,
     );
+    const stored = holder.mptokens.get(assetId);
+    // Omitted status means opted in (ledger default); `0` is Inactive/watched-only.
+    const holding =
+      stored !== undefined && stored.mptAuthorized !== MptHolderStatus.Inactive
+        ? stored
+        : undefined;
     return {
       assetId,
-      unauthorize: isMptUnauthorize(transaction),
-      holding: holder.mptokens.get(assetId),
+      unauthorize: this.#isMptUnauthorize(transaction),
+      holding,
     };
   }
-}
 
-/* eslint-disable no-bitwise -- XRPL Flags are uint32 bitmasks */
-/**
- * Whether an MPTokenAuthorize clears the holder MPT object.
- *
- * @param transaction - MPTokenAuthorize JSON.
- * @returns `true` when `tfMPTUnauthorize` is set.
- */
-function isMptUnauthorize(transaction: MPTokenAuthorize): boolean {
-  const { Flags } = transaction;
-  if (typeof Flags === 'number') {
-    return (Flags & MPTokenAuthorizeFlags.tfMPTUnauthorize) !== 0;
+  /**
+   * Whether an MPTokenAuthorize clears the holder MPT object.
+   *
+   * @param transaction - MPTokenAuthorize JSON.
+   * @returns `true` when `tfMPTUnauthorize` is set.
+   */
+  #isMptUnauthorize(transaction: MPTokenAuthorize): boolean {
+    const { Flags } = transaction;
+    /* eslint-disable no-bitwise -- XRPL Flags are uint32 bitmasks */
+    if (typeof Flags === 'number') {
+      return (Flags & MPTokenAuthorizeFlags.tfMPTUnauthorize) !== 0;
+    }
+    /* eslint-enable no-bitwise */
+    if (Flags !== undefined && typeof Flags === 'object') {
+      return Flags.tfMPTUnauthorize === true;
+    }
+    return false;
   }
-  if (Flags !== undefined && typeof Flags === 'object') {
-    return Flags.tfMPTUnauthorize === true;
-  }
-  return false;
 }
-/* eslint-enable no-bitwise */

@@ -9,32 +9,28 @@ import { KnownCaip2ChainId } from '../../api';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../utils';
 import { TxJsonStruct, XrplTransactionType } from '../network/api';
 import type { TxJson } from '../network/api';
-import type { DraftTxJson } from './api';
 import { TransactionDeserializationException } from './exceptions';
-import {
-  isIouPaymentAmt,
-  isMptPaymentAmt,
-  isSignedTransaction,
-  isXrplTransaction,
-} from './utils';
+import { isIouPaymentAmt, isMptPaymentAmt, isSignedTransaction } from './utils';
+
+type TransactionRawData = TxJson | XrplTransaction;
 
 /**
  * Snap-domain wrapper around unsigned or signed XRPL transaction JSON.
  *
  * Protocol fill (sequence, fee, last ledger) belongs on raw JSON via
- * {@link TransactionService.autofill}, not on this class.
+ * {@link TransactionAutofiller.autofill}, not on this class.
  */
 export class Transaction {
   readonly #status: TransactionStatus;
 
   readonly #scope: KnownCaip2ChainId;
 
-  #rawData: DraftTxJson | TxJson | XrplTransaction;
+  #rawData: TransactionRawData;
 
   #innerTransactions: Transaction[] = [];
 
   constructor(
-    inner: DraftTxJson | TxJson | XrplTransaction,
+    inner: TransactionRawData,
     scope: KnownCaip2ChainId,
     {
       status,
@@ -71,7 +67,7 @@ export class Transaction {
    * @param raw - Filled or updated transaction JSON.
    * @returns This wrapper for chaining.
    */
-  withRaw(raw: DraftTxJson | TxJson | XrplTransaction): this {
+  withRaw(raw: TransactionRawData): this {
     this.#rawData = raw;
     this.refresh();
     return this;
@@ -160,6 +156,7 @@ export class Transaction {
    * CAIP-19 MPT ids carried by this transaction.
    *
    * A Payment contributes one id from `Amount` when it is an MPT amount.
+   * An `MPTokenAuthorize` contributes its `MPTokenIssuanceID`.
    * A Batch contributes the ids from each inner.
    *
    * @returns Distinct MPT asset ids, in first-seen order.
@@ -179,12 +176,15 @@ export class Transaction {
   }
 
   /**
-   * MPT id for a single Payment.
+   * MPT id for a single Payment or MPTokenAuthorize.
    *
    * @param raw - Underlying XRPL JSON.
    * @returns The asset id, or `undefined` when this transaction has none.
    */
   #mptAssetIdFromRaw(raw: XrplTransaction): KnownCaip19MptAssetId | undefined {
+    if (raw.TransactionType === XrplTransactionType.MPTokenAuthorize) {
+      return toCaip19MptAssetId(this.#scope, raw.MPTokenIssuanceID);
+    }
     if (raw.TransactionType !== XrplTransactionType.Payment) {
       return undefined;
     }
@@ -202,18 +202,18 @@ export class Transaction {
    * @returns The asset id, or `undefined` when this transaction has none.
    */
   #iouAssetIdFromRaw(raw: XrplTransaction): KnownCaip19IouAssetId | undefined {
-    if (raw.TransactionType === XrplTransactionType.Payment) {
-      const { Amount } = raw;
-      if (!isIouPaymentAmt(Amount)) {
-        return undefined;
-      }
-      return toCaip19IouAssetId(this.#scope, Amount.currency, Amount.issuer);
-    }
     if (raw.TransactionType === XrplTransactionType.TrustSet) {
       const { currency, issuer } = raw.LimitAmount;
       return toCaip19IouAssetId(this.#scope, currency, issuer);
     }
-    return undefined;
+    if (raw.TransactionType !== XrplTransactionType.Payment) {
+      return undefined;
+    }
+    const { Amount } = raw;
+    if (!isIouPaymentAmt(Amount)) {
+      return undefined;
+    }
+    return toCaip19IouAssetId(this.#scope, Amount.currency, Amount.issuer);
   }
 
   /**
@@ -287,7 +287,7 @@ export class Transaction {
    * @returns Wrapped transaction.
    */
   static fromRaw(
-    transaction: DraftTxJson | TxJson | XrplTransaction,
+    transaction: TransactionRawData,
     scope: KnownCaip2ChainId,
   ): Transaction {
     try {
@@ -331,9 +331,12 @@ export class Transaction {
    * @returns XRPL transaction hex blob.
    */
   toString(): string {
-    if (isXrplTransaction(this.#rawData)) {
-      return encode(this.#rawData);
+    try {
+      return encode(this.#rawData as XrplTransaction);
+    } catch (error: unknown) {
+      throw new TransactionDeserializationException({
+        cause: error,
+      });
     }
-    throw new TransactionDeserializationException();
   }
 }

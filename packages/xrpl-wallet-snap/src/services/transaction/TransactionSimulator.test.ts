@@ -2,7 +2,7 @@ import type { Transaction as XrplTransaction } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../api';
 import type { KnownCaip19IouAssetId } from '../../api';
-import { XrplTransactionType } from '../network/api';
+import { TxJson, XrplTransactionType } from '../network/api';
 import { OnChainAssetType } from '../on-chain-account';
 import type { OnChainAccountSerializableFull } from '../on-chain-account/api';
 import { OnChainAccount } from '../on-chain-account/OnChainAccount';
@@ -15,10 +15,14 @@ import {
   RemoveTrustlineWithNonZeroBalanceException,
   RequiresDestinationTagException,
   TrustlineExceedLimitException,
+  TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
 } from './exceptions';
 import { Transaction } from './Transaction';
 import { TransactionSimulator } from './TransactionSimulator';
+
+/** 1% issuer transfer fee. */
+const TRANSFER_RATE_1_PERCENT = 1_010_000_000;
 
 const sender = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 const destination = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
@@ -29,6 +33,7 @@ function createSnapshot(params: {
   accountId: string;
   rawNativeBalance?: string;
   flags?: Record<string, boolean>;
+  transferRate?: number;
   balances?: OnChainAccountSerializableFull['balances'];
 }): OnChainAccount {
   return OnChainAccount.fromSerializable({
@@ -43,6 +48,9 @@ function createSnapshot(params: {
       sponsoredOwnerCount: 0,
       paysOwnBaseReserve: true,
       flags: params.flags,
+      ...(params.transferRate === undefined
+        ? {}
+        : { transferRate: params.transferRate }),
     },
     balances: params.balances ?? [],
   });
@@ -81,7 +89,7 @@ function createPayment(
       ...(destinationTag === undefined
         ? {}
         : { DestinationTag: destinationTag }),
-    } as XrplTransaction,
+    } as TxJson,
     KnownCaip2ChainId.Mainnet,
   );
 }
@@ -118,8 +126,12 @@ function createSimulatorTest({
   fetchDepositAuthorized: ReturnType<typeof vi.fn>;
 } {
   const fetchDepositAuthorized = vi.fn().mockResolvedValue(depositAuthorized);
-  const logger = {
-    withPrefix() {
+  type TestLogger = {
+    withPrefix: () => TestLogger;
+    debug: ReturnType<typeof vi.fn>;
+  };
+  const logger: TestLogger = {
+    withPrefix(): TestLogger {
       return this;
     },
     debug: vi.fn(),
@@ -138,7 +150,9 @@ describe('TransactionSimulator', () => {
     it.each([
       {
         name: 'native payment that does not cover the amount after the fee',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createPayment('1000000'),
             createSnapshot({
@@ -147,30 +161,39 @@ describe('TransactionSimulator', () => {
             }),
           ),
         expected: InsufficientBalanceException,
+        depositAuthorized: true,
       },
       {
         name: 'unfunded destination when the XRP amount is below the account reserve',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createPayment('1000'),
             createSnapshot({ accountId: sender }),
             [],
           ),
         expected: InvalidAmountForCreateAccountException,
+        depositAuthorized: true,
       },
       {
         name: 'missing destination tag when the destination requires one',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createPayment('1000000'),
             createSnapshot({ accountId: sender }),
             [createFundedDestination({ lsfRequireDestTag: true })],
           ),
         expected: RequiresDestinationTagException,
+        depositAuthorized: true,
       },
       {
         name: 'unauthorized deposit',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createPayment('1000000'),
             createSnapshot({ accountId: sender }),
@@ -181,7 +204,9 @@ describe('TransactionSimulator', () => {
       },
       {
         name: 'IOU payment that would exceed the destination trust-line limit',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createPayment({ currency: 'USD', issuer, value: '20' }),
             createSnapshot({
@@ -197,10 +222,69 @@ describe('TransactionSimulator', () => {
             ],
           ),
         expected: TrustlineExceedLimitException,
+        depositAuthorized: true,
+      },
+      {
+        name: 'holder-to-holder IOU payment that cannot cover a 1% transfer fee',
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
+          simulator.simulate(
+            createPayment({ currency: 'USD', issuer, value: '100' }),
+            createSnapshot({
+              accountId: sender,
+              balances: [createIouBalance('100', '200')],
+            }),
+            [
+              createSnapshot({
+                accountId: destination,
+                balances: [createIouBalance('0', '200')],
+              }),
+              createSnapshot({
+                accountId: issuer,
+                transferRate: TRANSFER_RATE_1_PERCENT,
+              }),
+            ],
+          ),
+        expected: InsufficientBalanceException,
+        depositAuthorized: true,
+      },
+      {
+        name: 'issuer payout when RequireAuth is set and peer_authorized is omitted',
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
+          simulator.simulate(
+            new Transaction(
+              {
+                TransactionType: XrplTransactionType.Payment,
+                Account: issuer,
+                Destination: destination,
+                Amount: { currency: 'USD', issuer, value: '1' },
+                Fee: '12',
+                Sequence: 1,
+              },
+              KnownCaip2ChainId.Mainnet,
+            ),
+            createSnapshot({
+              accountId: issuer,
+              flags: { lsfRequireAuth: true },
+            }),
+            [
+              createSnapshot({
+                accountId: destination,
+                balances: [createIouBalance('0', '100')],
+              }),
+            ],
+          ),
+        expected: TrustlineNotAuthorizedException,
+        depositAuthorized: true,
       },
       {
         name: 'IOU payment to an unactivated destination',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createPayment({ currency: 'USD', issuer, value: '20' }),
             createSnapshot({
@@ -210,10 +294,13 @@ describe('TransactionSimulator', () => {
             [],
           ),
         expected: InvalidAssetForCreateAccountException,
+        depositAuthorized: true,
       },
       {
         name: 'removing a trust line that still has a balance',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createTrustSet('0'),
             createSnapshot({
@@ -222,19 +309,25 @@ describe('TransactionSimulator', () => {
             }),
           ),
         expected: RemoveTrustlineWithNonZeroBalanceException,
+        depositAuthorized: true,
       },
       {
         name: 'removing a trust line that does not exist',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createTrustSet('0'),
             createSnapshot({ accountId: sender }),
           ),
         expected: TrustlineNotFoundException,
+        depositAuthorized: true,
       },
       {
         name: 'new trust line when the sender cannot cover the owner reserve',
-        run: (simulator: TransactionSimulator) =>
+        run: (
+          simulator: TransactionSimulator,
+        ): ReturnType<TransactionSimulator['simulate']> =>
           simulator.simulate(
             createTrustSet('100'),
             createSnapshot({
@@ -243,10 +336,11 @@ describe('TransactionSimulator', () => {
             }),
           ),
         expected: InsufficientBalanceToCoverBaseReserveException,
+        depositAuthorized: true,
       },
     ])('rejects $name', async ({ run, expected, depositAuthorized }) => {
       const { simulator } = createSimulatorTest({
-        depositAuthorized: depositAuthorized ?? true,
+        depositAuthorized,
       });
 
       await expect(run(simulator)).rejects.toBeInstanceOf(expected);
@@ -319,7 +413,7 @@ describe('TransactionSimulator', () => {
             { RawTransaction: inner('5000000') },
             { RawTransaction: inner('5000000') },
           ],
-        } as XrplTransaction,
+        } as TxJson,
         KnownCaip2ChainId.Mainnet,
       );
 

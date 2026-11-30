@@ -1,5 +1,3 @@
-import type { Transaction as XrplTransaction } from 'xrpl';
-
 import { KnownCaip2ChainId } from '../../api';
 import { XrplTransactionType } from '../network/api';
 import {
@@ -57,7 +55,7 @@ describe('ReadableTransactionMapper', () => {
       feeDrops: '12',
       destinationTag: 4242,
     });
-    expect(readable.params).toEqual(
+    expect(readable.params).toStrictEqual(
       expect.arrayContaining([
         {
           key: 'destination',
@@ -71,10 +69,10 @@ describe('ReadableTransactionMapper', () => {
         },
       ]),
     );
-    expect(readable.params.map((param) => param.key)).not.toEqual(
+    expect(readable.params.map((param) => param.key)).not.toStrictEqual(
       expect.arrayContaining([...HIDDEN_PARAM_KEYS]),
     );
-    expect(readable.innerTransactions).toEqual([]);
+    expect(readable.innerTransactions).toStrictEqual([]);
   });
 
   it('maps an IOU Payment amount as CODE.issuer', () => {
@@ -160,7 +158,7 @@ describe('ReadableTransactionMapper', () => {
     );
 
     const readable = mapper.map(transaction);
-    expect(readable.params).toEqual(
+    expect(readable.params).toStrictEqual(
       expect.arrayContaining([
         {
           key: 'takerGets',
@@ -173,6 +171,36 @@ describe('ReadableTransactionMapper', () => {
           type: FieldType.assetWithAmount,
         },
       ]),
+    );
+  });
+
+  it('maps MPTokenIssuanceCreate MaximumAmount as raw units, not as XRP', () => {
+    const transaction = new Transaction(
+      {
+        TransactionType: XrplTransactionType.MPTokenIssuanceCreate,
+        Account: sender,
+        Fee: '12',
+        Sequence: 1,
+        AssetScale: 6,
+        MaximumAmount: '1000000',
+      },
+      KnownCaip2ChainId.Mainnet,
+    );
+
+    const readable = mapper.map(transaction);
+    expect(readable.type).toStrictEqual(
+      XrplTransactionType.MPTokenIssuanceCreate,
+    );
+    expect(readable.params).toContainEqual({
+      key: 'maximumAmount',
+      value: '1000000',
+      type: FieldType.text,
+    });
+    expect(readable.params).not.toContainEqual(
+      expect.objectContaining({
+        key: 'maximumAmount',
+        value: ['native', expect.anything()],
+      }),
     );
   });
 

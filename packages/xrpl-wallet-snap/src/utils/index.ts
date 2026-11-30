@@ -26,5 +26,4 @@ export {
   resolveInterface,
   getPreferences,
 } from '@metamask/snap-networks-utils';
-export * from './array';
 export * from './i18n';

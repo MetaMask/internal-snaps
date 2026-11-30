@@ -10,6 +10,7 @@ import { BatchInnerTransactionStruct } from './api';
 import { TransactionAutofillerException } from './exceptions';
 import { Transaction } from './Transaction';
 import type { TransactionFeeEstimator } from './TransactionFeeEstimator';
+import { isIouPaymentAmt, isMptPaymentAmt } from './utils';
 
 export const TransactionAutofillerFillItems = {
   sequence: 'sequence',
@@ -53,12 +54,6 @@ export class TransactionAutofiller {
   /**
    * Fills XRPL autofill fields on raw transaction JSON using rippled JSON-RPC.
    *
-   * Returns a shallow copy (deep-copied batch inners) so confirmation UI state
-   * is not mutated. `NetworkID` is never set. This snap only supports mainnet,
-   * and mainnet must omit that field or rippled rejects the blob with
-   * `telNETWORK_ID_MAKES_TX_NON_CANONICAL`. Selected missing fields are loaded
-   * in parallel. When `forceRefresh` is set, selected fields are written again.
-   *
    * @param transaction - Unsigned XRPL JSON.
    * @param scope - CAIP-2 chain ID used to choose the rippled client.
    * @param options - Autofill options.
@@ -83,33 +78,43 @@ export class TransactionAutofiller {
       this.#applyDeliverMax(raw);
     }
 
+    const shouldFillSequence = this.#shouldFill({
+      fillItems,
+      key: TransactionAutofillerFillItems.sequence,
+      forceRefresh,
+      // Ticketed txs must use Sequence 0; rewrite a wrong non-zero value too.
+      isMissing:
+        isNullOrUndefined(raw.Sequence) ||
+        (raw.TicketSequence !== undefined && raw.Sequence !== 0),
+    });
+    const shouldFillFee = this.#shouldFill({
+      fillItems,
+      key: TransactionAutofillerFillItems.fee,
+      forceRefresh,
+      isMissing: isNullOrUndefined(raw.Fee),
+    });
+    const shouldFillLastLedgerSequence = this.#shouldFill({
+      fillItems,
+      key: TransactionAutofillerFillItems.lastLedgerSequence,
+      forceRefresh,
+      isMissing: isNullOrUndefined(raw.LastLedgerSequence),
+    });
+    const shouldFillBatch =
+      raw.TransactionType === XrplTransactionType.Batch &&
+      fillItems.has(TransactionAutofillerFillItems.batch);
+
+    // Outer Sequence must be known before batch inners (same-account inners
+    // start at outer + 1, or at the ledger sequence when the outer uses a ticket).
+    if (shouldFillSequence) {
+      await this.fillSequence(raw, scope, useCache);
+    }
+
     await Promise.all([
-      this.#shouldFill({
-        fillItems,
-        key: TransactionAutofillerFillItems.sequence,
-        forceRefresh,
-        isMissing: isNullOrUndefined(raw.Sequence),
-      })
-        ? this.fillSequence(raw, scope, useCache)
-        : Promise.resolve(),
-      this.#shouldFill({
-        fillItems,
-        key: TransactionAutofillerFillItems.fee,
-        forceRefresh,
-        isMissing: isNullOrUndefined(raw.Fee),
-      })
-        ? this.fillFee(raw, scope, useCache)
-        : Promise.resolve(),
-      this.#shouldFill({
-        fillItems,
-        key: TransactionAutofillerFillItems.lastLedgerSequence,
-        forceRefresh,
-        isMissing: isNullOrUndefined(raw.LastLedgerSequence),
-      })
+      shouldFillFee ? this.fillFee(raw, scope, useCache) : Promise.resolve(),
+      shouldFillLastLedgerSequence
         ? this.fillLastLedgerSequence(raw, scope, useCache)
         : Promise.resolve(),
-      raw.TransactionType === XrplTransactionType.Batch &&
-      fillItems.has(TransactionAutofillerFillItems.batch)
+      shouldFillBatch
         ? this.autofillBatch(raw, scope, forceRefresh, useCache)
         : Promise.resolve(),
     ]);
@@ -137,10 +142,14 @@ export class TransactionAutofiller {
   }
 
   /**
-   * Sets `Sequence` from the account's sequence on the current ledger.
+   * Sets `Sequence` for the outer transaction.
+   *
+   * When `TicketSequence` is set, XRPL requires `Sequence` to be `0` (same as
+   * batch inners). Otherwise loads the account's current ledger sequence.
    *
    * @param transaction - Raw transaction whose `Account` is loaded.
    * @param scope - CAIP-2 chain ID used to choose the rippled client.
+   * @param useCache - When true, reuse a cached `account_info` read.
    * @throws {TransactionAutofillerException} When `Account` is missing.
    */
   async fillSequence(
@@ -148,6 +157,12 @@ export class TransactionAutofiller {
     scope: KnownCaip2ChainId,
     useCache: boolean = false,
   ): Promise<void> {
+    if (transaction.TicketSequence !== undefined) {
+      // XRPL requires Sequence 0 whenever a ticket is used.
+      transaction.Sequence = 0;
+      return;
+    }
+
     const { Account: account } = transaction;
     if (account === undefined || account === '') {
       throw new TransactionAutofillerException(
@@ -265,6 +280,22 @@ export class TransactionAutofiller {
     const nextSequence = new Map<string, number>();
     await Promise.all(
       [...accountsToLoad].map(async (account) => {
+        // Outer Batch Sequence is already filled. Same-account inners normally
+        // start at outer + 1. A ticketed outer does not consume the ledger
+        // sequence, so those inners start at the account's current sequence.
+        if (account === transaction.Account) {
+          if (transaction.TicketSequence !== undefined) {
+            nextSequence.set(
+              account,
+              await this.#loadCurrentSequence(account, scope, useCache),
+            );
+            return;
+          }
+          if (transaction.Sequence !== undefined) {
+            nextSequence.set(account, transaction.Sequence + 1);
+            return;
+          }
+        }
         const current = await this.#loadCurrentSequence(
           account,
           scope,
@@ -277,7 +308,10 @@ export class TransactionAutofiller {
     );
 
     for (const inner of parsed) {
-      if (this.#batchInnerNeedsSequence(inner, forceRefresh)) {
+      if (inner.TicketSequence !== undefined) {
+        // XRPL requires Sequence 0 whenever a ticket is used.
+        inner.Sequence = 0;
+      } else if (this.#batchInnerNeedsSequence(inner, forceRefresh)) {
         const { Account: account } = inner;
         const sequence = nextSequence.get(account);
         if (sequence === undefined) {
@@ -287,6 +321,12 @@ export class TransactionAutofiller {
         }
         inner.Sequence = sequence;
         nextSequence.set(account, sequence + 1);
+      } else if (inner.Sequence !== undefined) {
+        const { Account: account } = inner;
+        const next = nextSequence.get(account);
+        if (next !== undefined) {
+          nextSequence.set(account, Math.max(next, inner.Sequence + 1));
+        }
       }
       // Batch inner transactions MUST have no fee or signing pubkey.
       inner.Fee = '0';
@@ -295,11 +335,13 @@ export class TransactionAutofiller {
   }
 
   /**
-   * Whether a batch inner still needs a sequence assigned.
+   * Whether a batch inner still needs an account sequence assigned.
+   *
+   * Ticketed inners are handled separately (`Sequence` must be `0`).
    *
    * @param inner - Inner transaction already checked by {@link BatchInnerTransactionStruct}.
-   * @param forceRefresh - When true, a sequence is assigned again unless a ticket is set.
-   * @returns True when this autofill pass should write `Sequence`.
+   * @param forceRefresh - When true, a sequence is assigned again.
+   * @returns True when this autofill pass should write a non-ticket `Sequence`.
    */
   #batchInnerNeedsSequence(
     inner: { Sequence?: number; TicketSequence?: number },
@@ -311,10 +353,7 @@ export class TransactionAutofiller {
     if (forceRefresh) {
       return true;
     }
-    return (
-      isNullOrUndefined(inner.TicketSequence) &&
-      isNullOrUndefined(inner.Sequence)
-    );
+    return isNullOrUndefined(inner.Sequence);
   }
 
   /**
@@ -330,63 +369,34 @@ export class TransactionAutofiller {
     }
     if (isNullOrUndefined(transaction.Amount)) {
       transaction.Amount = deliverMax;
-    } else if (!paymentAmountsEqual(transaction.Amount, deliverMax)) {
+    } else if (!this.#paymentAmountsEqual(transaction.Amount, deliverMax)) {
       throw new TransactionAutofillerException(
         'Payment Amount and DeliverMax must be identical when both are provided',
       );
     }
     delete transaction.DeliverMax;
   }
-}
 
-/**
- * Whether two payment amounts are the same drops string or the same issued
- * currency. Object identity is not enough: equal IOU amounts are different
- * objects.
- *
- * @param left - Payment `Amount`.
- * @param right - Payment `DeliverMax`.
- * @returns True when both amounts would deliver the same value.
- */
-function paymentAmountsEqual(
-  left: Payment['Amount'],
-  right: NonNullable<Payment['DeliverMax']>,
-): boolean {
-  if (typeof left === 'string' || typeof right === 'string') {
-    return left === right;
+  #paymentAmountsEqual(
+    left: Payment['Amount'],
+    right: NonNullable<Payment['DeliverMax']>,
+  ): boolean {
+    if (typeof left === 'string' || typeof right === 'string') {
+      return left === right;
+    }
+    if (isIouPaymentAmt(left) && isIouPaymentAmt(right)) {
+      return (
+        left.currency === right.currency &&
+        left.issuer === right.issuer &&
+        left.value === right.value
+      );
+    }
+    if (isMptPaymentAmt(left) && isMptPaymentAmt(right)) {
+      return (
+        left.mpt_issuance_id === right.mpt_issuance_id &&
+        left.value === right.value
+      );
+    }
+    return false;
   }
-  if (isIouPaymentAmt(left) && isIouPaymentAmt(right)) {
-    return (
-      left.currency === right.currency &&
-      left.issuer === right.issuer &&
-      left.value === right.value
-    );
-  }
-  if (isMptPaymentAmt(left) && isMptPaymentAmt(right)) {
-    return (
-      left.mpt_issuance_id === right.mpt_issuance_id &&
-      left.value === right.value
-    );
-  }
-  return false;
-}
-
-/**
- * @param amount - Payment amount object.
- * @returns Whether the amount is an issued currency.
- */
-function isIouPaymentAmt(
-  amount: object,
-): amount is { currency: string; issuer: string; value: string } {
-  return Object.hasOwn(amount, 'currency') && Object.hasOwn(amount, 'issuer');
-}
-
-/**
- * @param amount - Payment amount object.
- * @returns Whether the amount is an MPT amount.
- */
-function isMptPaymentAmt(
-  amount: object,
-): amount is { mpt_issuance_id: string; value: string } {
-  return Object.hasOwn(amount, 'mpt_issuance_id');
 }

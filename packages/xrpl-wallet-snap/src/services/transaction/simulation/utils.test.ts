@@ -7,10 +7,10 @@ import {
 } from '../exceptions';
 import type { AccountState } from './api';
 import {
+  applyTransferRate,
   createdAccount,
   getAccount,
   getSpendable,
-  isIssuedAmount,
   shouldSkipValidationException,
 } from './utils';
 
@@ -24,6 +24,8 @@ function account(nativeRawBalance: string): AccountState {
     paysOwnBaseReserve: true,
     requireDestTag: false,
     globalFreeze: false,
+    requireAuthorization: false,
+    transferRate: 0,
     trustlines: new Map(),
     mptokens: new Map(),
   };
@@ -55,17 +57,13 @@ describe('simulation utils', () => {
   });
 
   it('subtracts the 1 XRP base reserve from spendable drops', () => {
-    expect(getSpendable(account('10000000')).toFixed(0)).toBe(
-      '9000000',
-    );
+    expect(getSpendable(account('10000000')).toFixed(0)).toBe('9000000');
   });
 
   it('returns a preloaded account and rejects a missing one', () => {
     const state = { accounts: new Map([['rSender', account('1')]]) };
 
-    expect(
-      getAccount(state, 'rSender').nativeRawBalance.toFixed(0),
-    ).toBe('1');
+    expect(getAccount(state, 'rSender').nativeRawBalance.toFixed(0)).toBe('1');
     expect(() => getAccount(state, 'rMissing')).toThrow(
       TransactionValidationException,
     );
@@ -78,13 +76,10 @@ describe('simulation utils', () => {
     expect(created.trustlines.size).toBe(0);
   });
 
-  it('detects an issued amount', () => {
-    expect(
-      isIssuedAmount({ currency: 'USD', issuer: 'rIssuer', value: '1' }),
-    ).toBe(true);
-    expect(isIssuedAmount('10')).toBe(false);
-    expect(
-      isIssuedAmount({ mpt_issuance_id: 'A'.repeat(48), value: '1' }),
-    ).toBe(false);
+  it('applies TransferRate via transferRateToDecimal', () => {
+    const amount = new BigNumber('100');
+    expect(applyTransferRate(amount, 0).toString()).toBe('100');
+    expect(applyTransferRate(amount, 1_000_000_000).toString()).toBe('100');
+    expect(applyTransferRate(amount, 1_010_000_000).toString()).toBe('101');
   });
 });
