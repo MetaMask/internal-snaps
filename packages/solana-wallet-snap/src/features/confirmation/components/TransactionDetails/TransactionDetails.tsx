@@ -6,6 +6,7 @@ import {
   Icon,
   Image,
   Section,
+  Strikethrough,
   Text,
   Tooltip,
 } from '@metamask/snaps-sdk/jsx';
@@ -211,12 +212,13 @@ export const TransactionDetails: SnapComponent<TransactionDetailsProps> = ({
           {translate('confirmation.fee')}
         </Text>
         {freeSponsored && feeInSol ? (
-          // shortcut: snaps-sdk has no strikethrough, so the waived fee is muted; revisit if the SDK adds one
           <Box direction="horizontal" alignment="center">
             <Text color="muted">
-              {`${formatCryptoBalance(feeInSol, locale)} ${
-                Networks[scope].nativeToken.symbol
-              }`}
+              <Strikethrough>
+                {`${formatCryptoBalance(feeInSol, locale)} ${
+                  Networks[scope].nativeToken.symbol
+                }`}
+              </Strikethrough>
             </Text>
             <Tooltip content={translate('confirmation.free.tooltip')}>
               <Text color="success" fontWeight="bold">

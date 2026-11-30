@@ -636,6 +636,7 @@ describe('ConfirmTransactionRequest', () => {
         `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp:${sponsor}`,
       );
       expect(serialized).toContain('"color":"muted"');
+      expect(serialized).toContain('"type":"Strikethrough"');
       expect(serialized).toContain('"children":"0.000005 SOL"');
       expect(serialized).toContain('"children":"Free"');
       expect(serialized).toContain('"color":"success"');
