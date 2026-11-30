@@ -1,10 +1,11 @@
-import { formatFiat, tokenToFiat } from '../../../utils';
+import { KnownCaip2ChainId } from '../../../api';
+import { formatFiat, getSlip44AssetId, tokenToFiat } from '../../../utils';
 import { defaultPreferences as preferences } from '../__fixtures__/confirmation.fixtures';
 import { FetchStatus } from '../api';
 import { FeeRow } from './Fee';
 
 const fee = {
-  assetId: 'xrpl:pubnet/slip44:144',
+  assetId: getSlip44AssetId(KnownCaip2ChainId.Mainnet),
   symbol: 'XRP',
   iconUrl: '',
   amount: '0.00001',

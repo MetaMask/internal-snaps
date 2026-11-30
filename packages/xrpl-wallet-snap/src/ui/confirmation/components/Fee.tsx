@@ -36,12 +36,10 @@ export const FeeRow = ({
   return (
     <Box>
       <Box alignment="space-between" direction="horizontal">
-        {/* Left side - show text only for first item (native TRX) */}
         <SnapText fontWeight="medium" color="alternative">
           {translate('confirmation.transactionFee')}
         </SnapText>
 
-        {/* Right side - fee value with asset display including price */}
         <Asset
           amount={fee.amount}
           symbol={fee.symbol}

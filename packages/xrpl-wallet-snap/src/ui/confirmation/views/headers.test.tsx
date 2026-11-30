@@ -4,6 +4,7 @@ import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
 import { KnownCaip2ChainId } from '../../../api';
 import { XrplTransactionType } from '../../../services/network/api';
+import { getSlip44AssetId, toCaip19IouAssetId } from '../../../utils';
 import { defaultPreferences as preferences } from '../__fixtures__/confirmation.fixtures';
 import { AccountActivationPrompt } from './AccountActivationPrompt/AccountActivationPrompt';
 import { ConfirmSendTransaction } from './ConfirmSendTransaction/ConfirmSendTransaction';
@@ -15,13 +16,15 @@ import { ConfirmSignTransaction } from './ConfirmSignTransaction/ConfirmSignTran
 import { MaliciousAcknowledgementScreen } from './MaliciousAcknowledgement/MaliciousAcknowledgementScreen';
 import { DestinationTagEditScreen as PaymentReferenceScreen } from './PaymentReference/PaymentReferenceScreen';
 
+const scope = KnownCaip2ChainId.Mainnet;
 const address = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
+const issuer = 'rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B';
 
 const props = {
   account: { address },
   accountAddress: address,
   toAddress: address,
-  scope: KnownCaip2ChainId.Mainnet,
+  scope,
   locale: 'en',
   networkImage: null,
   origin: null,
@@ -30,18 +33,18 @@ const props = {
   tokenPrices: {},
   message: 'Hello',
   assetMetadata: {
-    assetId: `xrpl:pubnet/asset:USDC-${address}`,
+    assetId: toCaip19IouAssetId(scope, 'USDC', issuer),
     symbol: 'USDC',
     iconUrl: 'https://icon.example/usdc.png',
   },
   feeData: {
-    assetId: 'xrpl:pubnet/slip44:144',
+    assetId: getSlip44AssetId(scope),
     symbol: 'XRP',
     iconUrl: '',
     amount: '0.00001',
   },
   readableTransaction: {
-    scope: KnownCaip2ChainId.Mainnet,
+    scope,
     type: XrplTransactionType.Payment,
     account: address,
     feeDrops: '100',

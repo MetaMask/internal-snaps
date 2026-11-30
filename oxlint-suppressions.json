@@ -2195,11 +2195,6 @@
       "count": 1
     }
   },
-  "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignMessage/ConfirmSignMessage.tsx": {
-    "typescript/no-unsafe-return": {
-      "count": 1
-    }
-  },
   "packages/xrpl-wallet-snap/src/ui/confirmation/views/ConfirmSignTransaction/ConfirmSignTransaction.tsx": {
     "typescript/no-unsafe-assignment": {
       "count": 1

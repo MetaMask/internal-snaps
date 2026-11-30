@@ -1,3 +1,3 @@
-import xrpIcon from './slip44-148.svg';
+import xrpIcon from './slip44-144.svg';
 
 export { xrpIcon };

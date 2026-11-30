@@ -1,5 +1,5 @@
 import { KnownCaip2ChainId } from '../../../../api';
-import { toCaip19MptAssetId } from '../../../../utils';
+import { getSlip44AssetId, toCaip19MptAssetId } from '../../../../utils';
 import { defaultPreferences as preferences } from '../../__fixtures__/confirmation.fixtures';
 import { getMptAssetExplorerUrl } from '../../utils';
 import { ConfirmSignChangeMptOptOut } from '../ConfirmSignChangeMptOptOut/ConfirmSignChangeMptOptOut';
@@ -7,14 +7,15 @@ import { ConfirmSignChangeMptOptIn } from './ConfirmSignChangeMptOptIn';
 
 type Props = Parameters<typeof ConfirmSignChangeMptOptIn>[0];
 
+const scope = KnownCaip2ChainId.Mainnet;
 const issuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
-const assetId = toCaip19MptAssetId(KnownCaip2ChainId.Mainnet, issuanceId);
+const assetId = toCaip19MptAssetId(scope, issuanceId);
 
 const props = {
   account: {
     address: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
   },
-  scope: KnownCaip2ChainId.Mainnet,
+  scope,
   assetMetadata: {
     assetId,
     symbol: 'MPT',
@@ -23,7 +24,7 @@ const props = {
   locale: 'en',
   networkImage: null,
   feeData: {
-    assetId: 'xrpl:0/slip44:144',
+    assetId: getSlip44AssetId(scope),
     symbol: 'XRP',
     iconUrl: '',
     amount: '0.00001',

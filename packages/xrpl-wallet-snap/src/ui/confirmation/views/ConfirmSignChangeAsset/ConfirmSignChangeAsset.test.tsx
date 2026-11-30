@@ -1,5 +1,10 @@
 import { KnownCaip2ChainId } from '../../../../api';
-import { toCaip19MptAssetId } from '../../../../utils';
+import {
+  getAssetReference,
+  getSlip44AssetId,
+  toCaip19IouAssetId,
+  toCaip19MptAssetId,
+} from '../../../../utils';
 import { defaultPreferences as preferences } from '../../__fixtures__/confirmation.fixtures';
 import { getIouAssetExplorerUrl, getMptAssetExplorerUrl } from '../../utils';
 import { ConfirmSignChangeMptOptIn } from '../ConfirmSignChangeMptOptIn/ConfirmSignChangeMptOptIn';
@@ -7,21 +12,27 @@ import { ConfirmSignChangeMptOptOut } from '../ConfirmSignChangeMptOptOut/Confir
 import { ConfirmSignChangeTrustOptIn } from '../ConfirmSignChangeTrustOptIn/ConfirmSignChangeTrustOptIn';
 import { ConfirmSignChangeTrustOptOut } from '../ConfirmSignChangeTrustOptOut/ConfirmSignChangeTrustOptOut';
 
+const scope = KnownCaip2ChainId.Mainnet;
+const address = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
+const issuer = 'rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B';
+const usdcAssetId = toCaip19IouAssetId(scope, 'USDC', issuer);
+const usdcAssetReference = getAssetReference(usdcAssetId);
+const nativeAssetId = getSlip44AssetId(scope);
+
 const trustProps = {
   account: {
-    address: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+    address,
   },
-  scope: KnownCaip2ChainId.Mainnet,
+  scope,
   assetMetadata: {
-    assetId:
-      'xrpl:pubnet/asset:USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+    assetId: usdcAssetId,
     symbol: 'USDC',
     iconUrl: 'https://icon.example/usdc.png',
   },
   locale: 'en',
   networkImage: null,
   feeData: {
-    assetId: 'xrpl:pubnet/slip44:144',
+    assetId: nativeAssetId,
     symbol: 'XRP',
     iconUrl: '',
     amount: '0.00001',
@@ -35,18 +46,18 @@ const trustProps = {
 const issuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
 const mptProps = {
   account: {
-    address: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+    address,
   },
-  scope: KnownCaip2ChainId.Mainnet,
+  scope,
   assetMetadata: {
-    assetId: toCaip19MptAssetId(KnownCaip2ChainId.Mainnet, issuanceId),
+    assetId: toCaip19MptAssetId(scope, issuanceId),
     symbol: 'MPT',
     iconUrl: 'https://icon.example/mpt.png',
   },
   locale: 'en',
   networkImage: null,
   feeData: {
-    assetId: 'xrpl:0/slip44:144',
+    assetId: nativeAssetId,
     symbol: 'XRP',
     iconUrl: '',
     amount: '0.00001',
@@ -64,9 +75,7 @@ describe.each([
     trustProps,
     {
       iconSrc: 'https://icon.example/usdc.png',
-      href: getIouAssetExplorerUrl(
-        'USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
-      ),
+      href: getIouAssetExplorerUrl(usdcAssetReference),
       symbol: 'USDC',
     },
   ],
@@ -76,9 +85,7 @@ describe.each([
     trustProps,
     {
       iconSrc: 'https://icon.example/usdc.png',
-      href: getIouAssetExplorerUrl(
-        'USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
-      ),
+      href: getIouAssetExplorerUrl(usdcAssetReference),
       symbol: 'USDC',
     },
   ],
