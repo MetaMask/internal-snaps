@@ -1000,6 +1000,18 @@ describe('CronHandler', () => {
       params: { accountIds: ['account-1', 'account-2'] },
     } as unknown as JsonRpcRequest;
 
+    /**
+     * Stubs the stored accounts: `getWalletsByIds` returns only the requested
+     * accounts.
+     *
+     * @param accounts - The stored accounts.
+     */
+    const mockStoredAccounts = (accounts: BitcoinAccount[]): void => {
+      mockAccountUseCases.getWalletsByIds.mockImplementation(
+        async (ids: string[]) => accounts.filter(({ id }) => ids.includes(id)),
+      );
+    };
+
     it('throws if invalid params', async () => {
       await expect(
         handler.route({ ...request, params: { invalid: true } }),
@@ -1015,14 +1027,19 @@ describe('CronHandler', () => {
         account: mockAccount2,
         transactionsToNotify: [],
       };
-      mockAccountUseCases.list.mockResolvedValue(mockAccounts);
+      mockStoredAccounts(mockAccounts);
       mockAccountUseCases.synchronize
         .mockResolvedValueOnce(mockResult1)
         .mockResolvedValueOnce(mockResult2);
 
       await handler.route(request);
 
-      expect(mockAccountUseCases.list).toHaveBeenCalled();
+      // Only the selected wallets are loaded, never every stored account.
+      expect(mockAccountUseCases.getWalletsByIds).toHaveBeenCalledWith([
+        'account-1',
+        'account-2',
+      ]);
+      expect(mockAccountUseCases.list).not.toHaveBeenCalled();
       expect(mockAccountUseCases.synchronize).toHaveBeenCalledTimes(2);
       expect(mockAccountUseCases.synchronize).toHaveBeenCalledWith(
         mockAccounts[0],
@@ -1053,9 +1070,9 @@ describe('CronHandler', () => {
       expect(mockAccountUseCases.synchronize).not.toHaveBeenCalled();
     });
 
-    it('propagates errors from list', async () => {
+    it('propagates errors from getWalletsByIds', async () => {
       const error = new Error();
-      mockAccountUseCases.list.mockRejectedValue(error);
+      mockAccountUseCases.getWalletsByIds.mockRejectedValue(error);
 
       await expect(handler.route(request)).rejects.toThrow(error);
     });
@@ -1066,7 +1083,7 @@ describe('CronHandler', () => {
         transactionsToNotify: [],
       };
       const syncError = new Error('scan failed');
-      mockAccountUseCases.list.mockResolvedValue(mockAccounts);
+      mockStoredAccounts(mockAccounts);
       mockAccountUseCases.synchronize
         .mockResolvedValueOnce(mockResult)
         .mockRejectedValueOnce(syncError);
@@ -1092,7 +1109,7 @@ describe('CronHandler', () => {
     it('reports every failed account with its reason when several fail', async () => {
       const syncError1 = new Error('esplora down');
       const syncError2 = new Error('rate limited');
-      mockAccountUseCases.list.mockResolvedValue(mockAccounts);
+      mockStoredAccounts(mockAccounts);
       mockAccountUseCases.synchronize
         .mockRejectedValueOnce(syncError1)
         .mockRejectedValueOnce(syncError2);
@@ -1119,7 +1136,7 @@ describe('CronHandler', () => {
       const wrappedError = new Error('Failed to synchronize account', {
         cause: new Error('502 Bad Gateway'),
       });
-      mockAccountUseCases.list.mockResolvedValue(mockAccounts);
+      mockStoredAccounts(mockAccounts);
       mockAccountUseCases.synchronize
         .mockResolvedValueOnce(mockResult)
         .mockRejectedValueOnce(wrappedError);
@@ -1136,7 +1153,7 @@ describe('CronHandler', () => {
 
     it('does not throw when reporting fails', async () => {
       const syncError = new Error('scan failed');
-      mockAccountUseCases.list.mockResolvedValue(mockAccounts);
+      mockStoredAccounts(mockAccounts);
       mockAccountUseCases.synchronize
         .mockRejectedValueOnce(syncError)
         .mockResolvedValueOnce({
@@ -1205,36 +1222,36 @@ describe('CronHandler', () => {
     });
 
     it('coalesces concurrent syncSelectedAccounts calls for the same accounts regardless of order', async () => {
-      mockAccountUseCases.list.mockResolvedValue([]);
+      mockAccountUseCases.getWalletsByIds.mockResolvedValue([]);
 
       await Promise.all([
         handler.syncSelectedAccounts(['account-1', 'account-2']),
         handler.syncSelectedAccounts(['account-2', 'account-1']),
       ]);
 
-      expect(mockAccountUseCases.list).toHaveBeenCalledTimes(1);
+      expect(mockAccountUseCases.getWalletsByIds).toHaveBeenCalledTimes(1);
     });
 
     it('coalesces concurrent syncSelectedAccounts calls for duplicate account IDs', async () => {
-      mockAccountUseCases.list.mockResolvedValue([]);
+      mockAccountUseCases.getWalletsByIds.mockResolvedValue([]);
 
       await Promise.all([
         handler.syncSelectedAccounts(['account-1']),
         handler.syncSelectedAccounts(['account-1', 'account-1']),
       ]);
 
-      expect(mockAccountUseCases.list).toHaveBeenCalledTimes(1);
+      expect(mockAccountUseCases.getWalletsByIds).toHaveBeenCalledTimes(1);
     });
 
     it('does not coalesce syncSelectedAccounts calls for different accounts', async () => {
-      mockAccountUseCases.list.mockResolvedValue([]);
+      mockAccountUseCases.getWalletsByIds.mockResolvedValue([]);
 
       await Promise.all([
         handler.syncSelectedAccounts(['account-1']),
         handler.syncSelectedAccounts(['account-2']),
       ]);
 
-      expect(mockAccountUseCases.list).toHaveBeenCalledTimes(2);
+      expect(mockAccountUseCases.getWalletsByIds).toHaveBeenCalledTimes(2);
     });
   });
 

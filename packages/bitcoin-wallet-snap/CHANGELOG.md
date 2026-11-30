@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The account repair scan now only repairs selected accounts; unselected accounts stay pending until they are selected ([#PR](https://github.com/MetaMask/internal-snaps/pull/PR))
+- The account repair scan now only repairs selected accounts; unselected accounts stay pending until they are selected ([#718](https://github.com/MetaMask/internal-snaps/pull/718))
 
 ### Fixed
 
-- Stop loading every stored wallet a second time during the account repair scan in `synchronizeAccounts`, which could exhaust WASM memory (`RuntimeError: unreachable`) for users with large wallets ([#PR](https://github.com/MetaMask/internal-snaps/pull/PR))
+- Load only the selected wallets in `synchronizeAccounts` and `syncSelectedAccounts` instead of every stored wallet, reducing WASM memory use for users with many wallets ([#718](https://github.com/MetaMask/internal-snaps/pull/718))
 
 ## [3.4.0]
 

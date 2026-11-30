@@ -225,12 +225,9 @@ export class CronHandler {
     const key = `syncSelectedAccounts:${JSON.stringify(uniqueAccountIds)}`;
 
     await this.#syncCoalescer.run(key, async () => {
-      const accountIdSet = new Set(uniqueAccountIds);
-      const allAccounts = await this.#accountsUseCases.list();
-
-      const selectedAccounts = allAccounts.filter((account) =>
-        accountIdSet.has(account.id),
-      );
+      // Load only the selected wallets, not every stored one.
+      const selectedAccounts =
+        await this.#accountsUseCases.getWalletsByIds(uniqueAccountIds);
 
       const results = await Promise.allSettled(
         selectedAccounts.map(async (account) =>
