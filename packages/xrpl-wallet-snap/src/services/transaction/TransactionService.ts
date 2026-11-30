@@ -277,20 +277,14 @@ export class TransactionService {
     const { onChainAccount, assetId, destination } = params;
     const addressAssetIdsMap = new Map<string, Set<KnownCaip19AssetId>>();
 
-    // `pushToMapSet` always inserts the key. Skip the source entirely so
-    // self-sends (amount-input) do not re-fetch the already-loaded account.
-    // Omit `lineAssetId` to register an AccountRoot-only load (empty set).
     const add = (address: string, lineAssetId?: KnownCaip19AssetId): void => {
-      if (address === onChainAccount.accountId) {
-        return;
-      }
-      if (lineAssetId === undefined) {
-        if (!addressAssetIdsMap.has(address)) {
-          addressAssetIdsMap.set(address, new Set());
-        }
-        return;
-      }
-      pushToMapSet(addressAssetIdsMap, address, lineAssetId);
+      pushToMapSet(
+        addressAssetIdsMap,
+        address,
+        lineAssetId,
+        (_key, value) =>
+          address === onChainAccount.accountId || value === undefined,
+      );
     };
 
     if (isSlip44Id(assetId)) {

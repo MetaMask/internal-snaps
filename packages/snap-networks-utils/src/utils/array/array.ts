@@ -50,18 +50,25 @@ export function pushToRecordArray<Key extends PropertyKey, Value>(
  * Adds a value to a `Set` stored under a map key.
  * Creates the set when the key is missing. Mutates and returns `map`.
  *
+ * Always ensures the key exists. When `skipAddValueIf` returns true, the value
+ * is not added (useful for empty-set / key-only registration).
+ *
  * @param map - The map to update.
  * @param key - The map key.
  * @param value - The value to add to the set.
+ * @param skipAddValueIf - Optional predicate; when true, skip adding `value`.
  * @returns The same map instance.
  */
 export function pushToMapSet<Key extends PropertyKey, Value>(
   map: Map<Key, Set<Value>>,
   key: Key,
   value: Value,
+  skipAddValueIf?: (key: Key, value: Value) => boolean,
 ): Map<Key, Set<Value>> {
   const valueSet = map.get(key) ?? new Set<Value>();
-  valueSet.add(value);
+  if (!skipAddValueIf?.(key, value)) {
+    valueSet.add(value);
+  }
   map.set(key, valueSet);
   return map;
 }

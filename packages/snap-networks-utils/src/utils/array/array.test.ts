@@ -81,4 +81,17 @@ describe('pushToMapSet', () => {
     const map = new Map<string, Set<number>>();
     expect(pushToMapSet(map, 'a', 1)).toBe(map);
   });
+
+  it('still inserts the key when skipAddValueIf returns true', () => {
+    const map = new Map<string, Set<number | undefined>>();
+    pushToMapSet(map, 'a', undefined, (_key, value) => value === undefined);
+    expect(map.has('a')).toBe(true);
+    expect(map.get('a')).toStrictEqual(new Set());
+  });
+
+  it('adds the value when skipAddValueIf returns false', () => {
+    const map = new Map<string, Set<number>>();
+    pushToMapSet(map, 'a', 1, () => false);
+    expect(map.get('a')).toStrictEqual(new Set([1]));
+  });
 });

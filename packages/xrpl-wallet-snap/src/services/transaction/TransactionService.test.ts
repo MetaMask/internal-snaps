@@ -225,7 +225,7 @@ describe('TransactionService', () => {
     expect(fetchAccountWithBalances).toHaveBeenCalledWith(issuer, scope, []);
     expect(
       fetchAccountWithBalances.mock.calls.filter(
-        ([address]: [string]) => address === issuer,
+        ([address]) => address === issuer,
       ),
     ).toHaveLength(1);
   });
