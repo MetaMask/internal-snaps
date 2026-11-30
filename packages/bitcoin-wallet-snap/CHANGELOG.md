@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The account repair scan now only repairs selected accounts; unselected accounts stay pending until they are selected ([#718](https://github.com/MetaMask/internal-snaps/pull/718))
+- Standardize on `@metamask/superstruct` and remove the plain `superstruct` dependency, so `HandlerMiddleware` recognizes `StructError`s from every validation path ([#725](https://github.com/MetaMask/internal-snaps/pull/725))
 
 ### Fixed
 

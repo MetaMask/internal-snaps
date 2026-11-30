@@ -26,7 +26,7 @@ export default mergeConfig(
           inline: [
             '@metamask/bitcoindevkit',
             '@metamask/keyring-snap-sdk',
-            'superstruct',
+            '@metamask/superstruct',
             'uuid',
             'wif',
           ],
@@ -37,10 +37,10 @@ export default mergeConfig(
       coverage: {
         exclude: ['src/utils/logger.ts'],
         thresholds: {
-          branches: 79.64,
-          functions: 69.34,
-          lines: 87.07,
-          statements: 87.04,
+          branches: 79.79,
+          functions: 69.77,
+          lines: 87.17,
+          statements: 87.14,
         },
       },
     },
