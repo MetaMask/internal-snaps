@@ -2100,7 +2100,7 @@
   },
   "packages/xrpl-wallet-snap/src/ui/confirmation/components/ConfirmationAlerts.tsx": {
     "typescript/no-unsafe-return": {
-      "count": 2
+      "count": 6
     }
   },
   "packages/xrpl-wallet-snap/src/ui/confirmation/components/ConfirmationFooter.tsx": {

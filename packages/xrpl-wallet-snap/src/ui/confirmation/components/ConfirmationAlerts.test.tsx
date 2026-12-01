@@ -1,6 +1,6 @@
-import { SecurityAlertResponse } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
+import { TransactionScanValidationType } from '../../../services/transaction-scan';
 import {
   defaultPreferences as preferences,
   getProps,
@@ -22,6 +22,7 @@ import { ConfirmationAlerts } from './ConfirmationAlerts';
  * @param params.preferences - User preferences controlling scan behavior.
  * @param params.validation - Scan validation result.
  * @param params.error - Scan error.
+ * @param params.validationError - Security validation or response error.
  * @param params.scanFetchStatus - Scan fetch status.
  * @returns The rendered banner, or `null`.
  */
@@ -29,16 +30,18 @@ function renderScanAlert({
   preferences: scanPreferences = preferences,
   validation = null,
   error = null,
+  validationError = null,
   scanFetchStatus = FetchStatus.Fetched,
 }: {
   preferences?: typeof preferences;
   validation?: ConfirmationScanValidation | null;
   error?: ConfirmationScanError | null;
+  validationError?: ConfirmationScanError | null;
   scanFetchStatus?: FetchStatusType;
 }): ComponentOrElement | null {
   return ConfirmationAlerts({
     preferences: scanPreferences,
-    scan: { ...maliciousScan, validation, error },
+    scan: { ...maliciousScan, validation, error, validationError },
     scanFetchStatus,
     transactionsFetchStatus: FetchStatus.Fetched,
   });
@@ -58,14 +61,17 @@ describe('ConfirmationAlerts', () => {
       });
     });
 
-    it('renders API scan failures as danger banners', () => {
+    it('renders API scan failures as unavailable informational banners', () => {
       const component = renderScanAlert({ scanFetchStatus: FetchStatus.Error });
 
       expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
-        severity: 'danger',
-        title: 'Security scan failed',
+        severity: 'info',
+        title: 'Security check unavailable',
       });
+      expect(JSON.stringify(component)).toContain(
+        "We couldn't complete this safety check. Only continue if you trust this site and/or every address involved.",
+      );
     });
 
     it('renders simulation errors when only simulation alerts are enabled', () => {
@@ -101,7 +107,7 @@ describe('ConfirmationAlerts', () => {
     it('renders validation scan errors with validation failure copy', () => {
       const component = renderScanAlert({
         preferences: { ...preferences, simulateOnChainActions: false },
-        error: {
+        validationError: {
           type: 'validation',
           code: 'invalid_transaction',
           message: 'invalid_transaction',
@@ -110,15 +116,19 @@ describe('ConfirmationAlerts', () => {
 
       expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
-        severity: 'warning',
+        severity: 'info',
         title: 'Security check unavailable',
       });
+      expect(JSON.stringify(component)).toContain(
+        "We couldn't complete this safety check. Only continue if you trust this site and/or every address involved.",
+      );
+      expect(JSON.stringify(component)).not.toContain('invalid_transaction');
     });
 
     it('renders response scan errors with incomplete scan copy', () => {
       const component = renderScanAlert({
         preferences: { ...preferences, simulateOnChainActions: false },
-        error: {
+        validationError: {
           type: 'response',
           code: 'empty',
           message: 'No scan results returned',
@@ -127,9 +137,58 @@ describe('ConfirmationAlerts', () => {
 
       expect(getType(component)).toBe('Banner');
       expect(getProps(component)).toMatchObject({
-        severity: 'warning',
-        title: 'Security scan incomplete',
+        severity: 'info',
+        title: 'Security check unavailable',
       });
+      expect(JSON.stringify(component)).toContain(
+        "We couldn't complete this safety check. Only continue if you trust this site and/or every address involved.",
+      );
+    });
+
+    it('renders an untyped scan error with its own message', () => {
+      const component = renderScanAlert({
+        preferences: { ...preferences, useSecurityAlerts: false },
+        error: {
+          type: null,
+          code: 'not_a_known_code',
+          message: 'Custom failure',
+        },
+      });
+
+      expect(getProps(component)).toMatchObject({
+        title: 'Security scan failed',
+      });
+      expect(JSON.stringify(component)).toContain('Custom failure');
+    });
+
+    it('renders the unknown-error copy when a scan error has no message', () => {
+      const component = renderScanAlert({
+        preferences: { ...preferences, simulateOnChainActions: false },
+        error: {
+          type: null,
+          code: null,
+          message: null,
+        },
+      });
+
+      expect(JSON.stringify(component)).toContain('An unknown error occurred');
+    });
+
+    it('hides an untyped scan error when both scan preferences are off', () => {
+      const component = renderScanAlert({
+        preferences: {
+          ...preferences,
+          useSecurityAlerts: false,
+          simulateOnChainActions: false,
+        },
+        error: {
+          type: null,
+          code: null,
+          message: 'Custom failure',
+        },
+      });
+
+      expect(component).toBeNull();
     });
 
     it('renders a localized message for transaction expired simulation errors', () => {
@@ -145,7 +204,7 @@ describe('ConfirmationAlerts', () => {
       expect(JSON.stringify(component)).toContain('Transaction expired');
     });
 
-    it('renders scan errors before validation severity findings', () => {
+    it('renders simulation errors and malicious security findings together', () => {
       const component = renderScanAlert({
         validation: maliciousScan.validation,
         error: {
@@ -155,10 +214,51 @@ describe('ConfirmationAlerts', () => {
         },
       });
 
-      expect(getProps(component)).toMatchObject({
-        severity: 'warning',
-        title: 'This transaction is expected to fail.',
+      expect(JSON.stringify(component)).toContain(
+        'This transaction is expected to fail.',
+      );
+      expect(JSON.stringify(component)).toContain(
+        'This is a deceptive request',
+      );
+    });
+
+    it('renders simulation and security errors together', () => {
+      const component = renderScanAlert({
+        error: {
+          type: 'simulation',
+          code: 'insufficient_balance',
+          message: 'insufficient_balance',
+        },
+        validationError: {
+          type: 'validation',
+          code: null,
+          message: 'Validation unavailable',
+        },
       });
+
+      expect(JSON.stringify(component)).toContain(
+        'This transaction is expected to fail.',
+      );
+      expect(JSON.stringify(component)).toContain('Security check unavailable');
+    });
+
+    it('hides the unavailable banner when security alerts are disabled', () => {
+      const component = renderScanAlert({
+        preferences: { ...preferences, useSecurityAlerts: false },
+        scanFetchStatus: FetchStatus.Error,
+        error: {
+          type: 'simulation',
+          code: 'insufficient_balance',
+          message: 'insufficient_balance',
+        },
+      });
+
+      expect(JSON.stringify(component)).toContain(
+        'This transaction is expected to fail.',
+      );
+      expect(JSON.stringify(component)).not.toContain(
+        'Security check unavailable',
+      );
     });
 
     it('does not render validation alerts when security alerts are disabled', () => {
@@ -190,7 +290,7 @@ describe('ConfirmationAlerts', () => {
       const component = renderScanAlert({
         preferences: { ...preferences, simulateOnChainActions: false },
         validation: {
-          type: SecurityAlertResponse.Warning,
+          type: TransactionScanValidationType.Warning,
           reason: 'suspicious_request',
           description: null,
         },
@@ -201,12 +301,15 @@ describe('ConfirmationAlerts', () => {
         severity: 'warning',
         title: 'This request may be risky',
       });
+      expect(JSON.stringify(component)).toContain(
+        'Only continue if you trust this site and every address involved.',
+      );
     });
 
     it('renders nothing for benign validation', () => {
       const component = renderScanAlert({
         validation: {
-          type: SecurityAlertResponse.Benign,
+          type: TransactionScanValidationType.Benign,
           reason: null,
           description: null,
         },
