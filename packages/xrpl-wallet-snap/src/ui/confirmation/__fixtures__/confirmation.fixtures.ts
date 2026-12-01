@@ -25,6 +25,7 @@ export const defaultPreferences: GetPreferencesResult = {
 export const maliciousScan: NonNullable<ConfirmationScanDisplay> & {
   status: 'SUCCESS';
   error: null;
+  validationError: null;
 } = {
   status: 'SUCCESS',
   estimatedChanges: { assets: [] },
@@ -34,6 +35,7 @@ export const maliciousScan: NonNullable<ConfirmationScanDisplay> & {
     description: null,
   },
   error: null,
+  validationError: null,
 };
 
 /**
