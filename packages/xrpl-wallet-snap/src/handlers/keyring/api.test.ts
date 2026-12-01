@@ -292,7 +292,23 @@ describe('ExportAccountRequestStruct', () => {
         },
       },
     },
-  ])('defaults a missing encoding to hex', ({ request, expected }) => {
+    {
+      request: {
+        accountId,
+        options: {
+          type: 'private-key' as const,
+          encoding: PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL,
+        },
+      },
+      expected: {
+        accountId,
+        options: {
+          type: 'private-key' as const,
+          encoding: PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL,
+        },
+      },
+    },
+  ])('accepts a valid exportAccount request', ({ request, expected }) => {
     expect(create(request, ExportAccountRequestStruct)).toStrictEqual(expected);
   });
 
@@ -305,8 +321,10 @@ describe('ExportAccountRequestStruct', () => {
         encoding: PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL,
       },
     },
+    { accountId, options: { type: 'private-key', encoding: 'utf-8' } },
     { accountId, options: { type: 'private-key', encoding: 'base32' } },
-  ])('rejects an invalid export request', (request) => {
+    { accountId, options: { type: 'private-key', encoding: 'base58' } },
+  ])('rejects an invalid exportAccount request', (request) => {
     expect(() => assert(request, ExportAccountRequestStruct)).toThrow(
       StructError,
     );
