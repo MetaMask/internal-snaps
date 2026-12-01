@@ -22,6 +22,7 @@ const signedResponse = {
 
 const operations = [
   { method: 'signPackPartnerBuy', result: signedResponse },
+  { method: 'signPackPartnerBuyback', result: signedResponse },
 ] as const;
 
 const origins = ['https://example.com', 'http://localhost:3000', 'metamask'];

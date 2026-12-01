@@ -9,6 +9,8 @@ import {
 } from '@solana-program/compute-budget';
 import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
 import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  CREATE_ASSOCIATED_TOKEN_IDEMPOTENT_DISCRIMINATOR,
   TOKEN_PROGRAM_ADDRESS,
   TRANSFER_CHECKED_DISCRIMINATOR,
   findAssociatedTokenPda,
@@ -51,13 +53,26 @@ import { isTransactionMessageWithFeePayer } from '../../sdk-extensions/transacti
 import { deriveSolanaKeypair } from '../../utils/deriveSolanaKeypair';
 import type { SolanaConnection } from '../connection';
 import { getPackPartnerNetworkConfig, PACK_PARTNER_MAX_FEE } from './constants';
+import { validateCnftCoreTransfer } from './nft-standards/cnft-core';
+import {
+  CORE_PROGRAM_ADDRESS,
+  BUBBLEGUM_PROGRAM_ADDRESS,
+  COMPRESSION_PROGRAM_ADDRESS,
+} from './nft-standards/programs';
 
 export type PackPartnerBuyContext = { amount: string };
+export type PackPartnerNftStandard = 'cnft-core' | 'unknown';
+export type PackPartnerBuybackContext = PackPartnerBuyContext & {
+  assetAddress: string;
+  expectedStandard: PackPartnerNftStandard;
+};
 export type PackPartnerSignedTransaction = {
   signedTransaction: string;
   signature: string;
 };
-type Intent = { kind: 'buy'; amount: string };
+type Intent =
+  | { kind: 'buy'; amount: string }
+  | ({ kind: 'buyback' } & PackPartnerBuybackContext);
 type PackPartnerInstruction = Instruction &
   InstructionWithAccounts<readonly AccountMeta[]> &
   InstructionWithData<ReadonlyUint8Array>;
@@ -73,6 +88,7 @@ type PreparedTransaction = Readonly<{
   config: ReturnType<typeof getPackPartnerNetworkConfig>;
   intent: Intent;
   amount: bigint;
+  expectedCollection: Address | undefined;
   user: Address;
   provider: Address;
   transaction: Transaction;
@@ -82,6 +98,13 @@ type PreparedTransaction = Readonly<{
   payer: Address;
   userUsdc: Address;
   providerUsdc: Address;
+  nft: Address | undefined;
+}>;
+
+type ValidatedNftTransfer = Readonly<{
+  cnftCoreAccounts:
+    | Awaited<ReturnType<typeof validateCnftCoreTransfer>>
+    | undefined;
 }>;
 
 type SimulatedEffects = Readonly<{
@@ -222,6 +245,8 @@ function validatePaymentInstruction(
     userUsdc,
     providerUsdc,
     user,
+    provider,
+    intent,
     config: { usdcMint },
     amount,
   }: PreparedTransaction,
@@ -232,22 +257,54 @@ function validatePaymentInstruction(
     'only checked USDC transfers are allowed',
   );
   const transfer = parseTransferCheckedInstruction(instruction);
+  const buying = intent.kind === 'buy';
+  const authority = buying ? user : provider;
   requireValid(
     instruction.accounts.length === 4 ||
       (instruction.accounts.length === 5 &&
-        instruction.accounts[4]?.address === user &&
+        instruction.accounts[4]?.address === authority &&
         isSignerRole(instruction.accounts[4].role)),
     'unexpected transfer accounts',
   );
   requireValid(
-    transfer.accounts.source?.address === userUsdc &&
-      transfer.accounts.destination?.address === providerUsdc &&
+    transfer.accounts.source?.address === (buying ? userUsdc : providerUsdc) &&
+      transfer.accounts.destination?.address ===
+        (buying ? providerUsdc : userUsdc) &&
       transfer.accounts.mint?.address === usdcMint &&
-      transfer.accounts.authority?.address === user &&
+      transfer.accounts.authority?.address === authority &&
       isSignerRole(transfer.accounts.authority.role) &&
       transfer.data.amount === amount &&
       transfer.data.decimals === 6,
     'USDC transfer does not match confirmed intent',
+  );
+}
+
+function validateBuybackAtaInstruction(
+  instruction: PackPartnerInstruction,
+  {
+    intent,
+    provider,
+    userUsdc,
+    user,
+    config: { usdcMint },
+  }: PreparedTransaction,
+): void {
+  const expected = [
+    provider,
+    userUsdc,
+    user,
+    usdcMint,
+    SYSTEM_PROGRAM_ADDRESS,
+    TOKEN_PROGRAM_ADDRESS,
+  ];
+  requireValid(
+    intent.kind === 'buyback' &&
+      instruction.data.length === 1 &&
+      instruction.data[0] ===
+        CREATE_ASSOCIATED_TOKEN_IDEMPOTENT_DISCRIMINATOR &&
+      instruction.accounts.length === expected.length &&
+      instruction.accounts.every((a, index) => a.address === expected[index]),
+    'only sponsored creation of the user USDC ATA is allowed',
   );
 }
 
@@ -331,6 +388,34 @@ export class PackPartnerSigner {
     );
   }
 
+  /**
+   * Sign the exchange of a reviewed NFT standard for exact net USDC proceeds.
+   *
+   * @param account - The selected Solana keyring account.
+   * @param transaction - The presigned base64 wire transaction.
+   * @param context - Confirmed asset, NFT standard and refund in USDC base units.
+   * @param scope - Requested Solana cluster.
+   * @returns The signed wire transaction and first signature.
+   */
+  async signBuyback(
+    account: ExtendedKeyringAccount,
+    transaction: string,
+    context: PackPartnerBuybackContext,
+    scope: Network,
+  ): Promise<PackPartnerSignedTransaction> {
+    return this.#validateAndSign(
+      account,
+      transaction,
+      {
+        kind: 'buyback',
+        amount: context.amount,
+        assetAddress: context.assetAddress,
+        expectedStandard: context.expectedStandard,
+      },
+      scope,
+    );
+  }
+
   async #validateAndSign(
     account: ExtendedKeyringAccount,
     wire: string,
@@ -343,9 +428,13 @@ export class PackPartnerSigner {
       intent,
       scope,
     );
-    this.#validateInstructions(prepared);
-    const effects = await this.#simulateTransaction(wire, prepared);
-    this.#validateEffects(prepared, effects);
+    const nftTransfer = await this.#validateInstructions(prepared);
+    const effects = await this.#simulateTransaction(
+      wire,
+      prepared,
+      nftTransfer,
+    );
+    this.#validateEffects(prepared, nftTransfer, effects);
     return this.#signTransaction(account, prepared.transaction, prepared.user);
   }
 
@@ -354,7 +443,7 @@ export class PackPartnerSigner {
    *
    * @param account - Selected keyring account.
    * @param wire - Original presigned transaction bytes in base64.
-   * @param intent - Purchase confirmed by the client.
+   * @param intent - Purchase or buyback confirmed by the client.
    * @param scope - Explicit Solana network.
    * @returns Authenticated transaction and resolved inputs for instruction validation.
    */
@@ -365,7 +454,7 @@ export class PackPartnerSigner {
     scope: Network,
   ): Promise<PreparedTransaction> {
     const config = getPackPartnerNetworkConfig(scope);
-    const { signers: trustedProviders, usdcMint } = config;
+    const { signers: trustedProviders, usdcMint, buyback } = config;
     requireValid(
       account.scopes.includes(scope),
       'account does not support requested network',
@@ -377,6 +466,19 @@ export class PackPartnerSigner {
     );
     const amount = BigInt(intent.amount);
     requireValid(amount <= 18446744073709551615n, 'amount exceeds u64');
+    let expectedCollection: Address | undefined;
+    if (intent.kind === 'buyback') {
+      requireValid(
+        intent.expectedStandard === 'cnft-core',
+        'NFT standard is not supported for silent buyback signing',
+      );
+      const policy = buyback[intent.expectedStandard];
+      requireValid(
+        policy,
+        `No reviewed Pack Partner buyback configuration for network: ${scope}`,
+      );
+      expectedCollection = policy.collection;
+    }
     const user = address(account.address);
     requireValid(!trustedProviders.includes(user), 'invalid user account');
     const transaction = await fromBase64StringToTransaction(wire);
@@ -425,10 +527,14 @@ export class PackPartnerSigner {
       mint: usdcMint,
       tokenProgram: TOKEN_PROGRAM_ADDRESS,
     });
+    const nft =
+      intent.kind === 'buyback' ? address(intent.assetAddress) : undefined;
+    requireValid(nft !== usdcMint, 'USDC is not an NFT');
     return {
       config,
       intent,
       amount,
+      expectedCollection,
       user,
       provider,
       transaction,
@@ -438,21 +544,35 @@ export class PackPartnerSigner {
       payer,
       userUsdc,
       providerUsdc,
+      nft,
     };
   }
 
   /**
-   * Accept only the reviewed purchase instruction shapes.
+   * Accept only the reviewed instruction shapes and identify the NFT accounts to check.
    *
    * @param prepared - Authenticated transaction and resolved intent.
+   * @returns NFT accounts whose simulated effects must be validated; empty for purchases.
    */
-  #validateInstructions(prepared: PreparedTransaction): void {
+  async #validateInstructions(
+    prepared: PreparedTransaction,
+  ): Promise<ValidatedNftTransfer> {
     const {
-      instructions,
       config: { memoPrograms },
+      intent,
+      expectedCollection,
+      user,
+      provider,
+      instructions,
+      payer,
+      nft,
     } = prepared;
     let transferCount = 0;
     let memoCount = 0;
+    let ataCount = 0;
+    let cnftCoreAccounts:
+      | Awaited<ReturnType<typeof validateCnftCoreTransfer>>
+      | undefined;
     const computeKinds = new Set<number>();
     for (const raw of instructions) {
       requireValid(raw.data, 'incomplete instruction');
@@ -471,14 +591,42 @@ export class PackPartnerSigner {
       } else if (memoPrograms.includes(instruction.programAddress)) {
         validateMemoInstruction(instruction, prepared);
         memoCount += 1;
+      } else if (
+        instruction.programAddress === ASSOCIATED_TOKEN_PROGRAM_ADDRESS
+      ) {
+        validateBuybackAtaInstruction(instruction, prepared);
+        ataCount += 1;
+      } else if (instruction.programAddress === BUBBLEGUM_PROGRAM_ADDRESS) {
+        requireValid(
+          nft &&
+            intent.kind === 'buyback' &&
+            intent.expectedStandard === 'cnft-core' &&
+            expectedCollection &&
+            !cnftCoreAccounts,
+          'unexpected compressed NFT transfer',
+        );
+        cnftCoreAccounts = await validateCnftCoreTransfer(
+          instruction,
+          user,
+          nft,
+          provider,
+          payer,
+          expectedCollection,
+        );
       } else {
         requireValid(false, 'unsupported instruction');
       }
     }
     requireValid(
-      transferCount === 1 && memoCount === 1,
+      transferCount === 1 && memoCount === 1 && ataCount <= 1,
       'invalid transaction shape',
     );
+    requireValid(
+      intent.kind === 'buy' || cnftCoreAccounts,
+      'missing NFT transfer',
+    );
+
+    return { cnftCoreAccounts };
   }
 
   /**
@@ -486,14 +634,22 @@ export class PackPartnerSigner {
    *
    * @param wire - Original transaction bytes, never recompiled or given a new blockhash.
    * @param prepared - Authenticated transaction and network-bound RPC.
+   * @param nftTransfer - Validated transfer accounts, including any compressed NFT tree.
    * @returns Complete before/after account snapshots and the fee charged to the user.
    */
   async #simulateTransaction(
     wire: string,
     prepared: PreparedTransaction,
+    nftTransfer: ValidatedNftTransfer,
   ): Promise<SimulatedEffects> {
     const { transaction, rpc, staticAccounts } = prepared;
-    const addresses = staticAccounts;
+    const { cnftCoreAccounts } = nftTransfer;
+    // A compression tree can be megabytes. Only its canonical transfer is allowed;
+    // successful simulation verifies the leaf/proof. Do not download the full tree
+    // in either snapshot. Its ownership is checked separately without account data.
+    const addresses = staticAccounts.filter(
+      (key) => key !== cnftCoreAccounts?.tree,
+    );
     const before = await rpc
       .getMultipleAccounts(addresses, {
         encoding: 'base64',
@@ -504,6 +660,21 @@ export class PackPartnerSigner {
       before.value.length === addresses.length,
       'incomplete account snapshot',
     );
+    if (cnftCoreAccounts) {
+      const tree = await rpc
+        .getAccountInfo(cnftCoreAccounts.tree, {
+          encoding: 'base64',
+          dataSlice: { offset: 0, length: 0 },
+          commitment: 'confirmed',
+          minContextSlot: before.context.slot,
+        })
+        .send();
+      requireValid(
+        tree.value?.owner === COMPRESSION_PROGRAM_ADDRESS &&
+          !tree.value.executable,
+        'invalid compressed NFT tree',
+      );
+    }
     let userFee = 0n;
     if (prepared.payer === prepared.user) {
       const fee = await rpc
@@ -546,24 +717,29 @@ export class PackPartnerSigner {
   }
 
   /**
-   * Check USDC and SOL effects; all other accounts must remain unchanged.
+   * Check USDC, SOL and NFT effects; all other accounts must remain unchanged.
    *
    * @param prepared - Exact intent, payment accounts and network policy.
+   * @param nftTransfer - Accounts identified by instruction validation.
    * @param effects - Account snapshots and fee from successful simulation.
    */
   #validateEffects(
     prepared: PreparedTransaction,
+    nftTransfer: ValidatedNftTransfer,
     effects: SimulatedEffects,
   ): void {
     const { addresses, before, after, userFee } = effects;
     const {
       config: { usdcMint },
+      intent,
       amount,
       user,
       provider,
       userUsdc,
       providerUsdc,
     } = prepared;
+    const { cnftCoreAccounts } = nftTransfer;
+    const userDelta = intent.kind === 'buy' ? -amount : amount;
     for (const [index, accountAddress] of addresses.entries()) {
       const pre = before[index];
       const post = after[index];
@@ -572,13 +748,33 @@ export class PackPartnerSigner {
         'missing simulated account',
       );
       if (accountAddress === userUsdc) {
-        validateTokenChange(pre, post, user, -amount, usdcMint);
+        validateTokenChange(pre, post, user, userDelta, usdcMint);
       } else if (accountAddress === providerUsdc) {
         // The shared treasury can move between RPC snapshots. The decoded
-        // payment and the user's exact debit already bind the transfer amount.
-        validateTokenChange(pre, post, provider, amount, usdcMint, false);
+        // payment and the user's exact balance change already bind the transfer amount.
+        validateTokenChange(pre, post, provider, -userDelta, usdcMint, false);
       } else if (accountAddress === user || accountAddress === provider) {
         validateSignerEffects(accountAddress, pre, post, prepared, userFee);
+      } else if (accountAddress === cnftCoreAccounts?.treeConfig) {
+        requireValid(
+          pre &&
+            post &&
+            pre.owner === BUBBLEGUM_PROGRAM_ADDRESS &&
+            post.owner === pre.owner &&
+            !pre.executable &&
+            !post.executable &&
+            pre.data[0] === post.data[0],
+          'unexpected compressed NFT tree configuration change',
+        );
+        // The provider funds the protocol fee. This shared account can also
+        // receive fees from unrelated transfers between the two RPC reads.
+      } else if (accountAddress === cnftCoreAccounts?.collection) {
+        requireValid(
+          pre?.owner === CORE_PROGRAM_ADDRESS &&
+            !pre.executable &&
+            sameAccount(pre, post),
+          'unexpected compressed NFT collection change',
+        );
       } else {
         requireValid(sameAccount(pre, post), 'unexpected account change');
       }

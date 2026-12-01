@@ -14,11 +14,21 @@ describe('Pack Partner network configuration', () => {
       signers: ['GachaNgyXTU3zFogQ8Z5jR2BLXs8215X2AtEH18VxJq3'],
       memoPrograms: ['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'],
       usdcMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      buyback: {
+        'cnft-core': {
+          collection: 'CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac',
+        },
+      },
     });
     expect(getPackPartnerNetworkConfig(Network.Devnet)).toStrictEqual({
       signers: ['A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv'],
       memoPrograms: ['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'],
       usdcMint: 'Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr',
+      buyback: {
+        'cnft-core': {
+          collection: 'CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac',
+        },
+      },
     });
   });
 

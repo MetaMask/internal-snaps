@@ -105,6 +105,25 @@ describe('WalletService', () => {
     getSolanaCoinTypeNodeMock.mockClear();
   });
 
+  it('rejects a buyback with an unknown NFT standard before calling the generic signer', async () => {
+    const account = MOCK_SOLANA_KEYRING_ACCOUNT_0;
+
+    await expect(
+      service.signPackPartnerBuyback(
+        account,
+        'dHJhbnNhY3Rpb24=',
+        {
+          amount: '20000000',
+          assetAddress: account.address,
+          expectedStandard: 'unknown',
+        },
+        Network.Devnet,
+      ),
+    ).rejects.toThrow('NFT standard is not supported');
+    expect(mockSigner.partiallySignBase64String).not.toHaveBeenCalled();
+    expect(mockConnection.getRpc).not.toHaveBeenCalled();
+  });
+
   describe('resolveAccountAddress', () => {
     const scope = Network.Testnet;
 

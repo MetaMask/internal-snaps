@@ -120,6 +120,27 @@ export const SignPackPartnerBuyRequestStruct = object({
   }),
 });
 
+export const SignPackPartnerBuybackRequestStruct = object({
+  jsonrpc: JsonRpcVersionStruct,
+  id: JsonRpcIdStruct,
+  method: literal(ClientRequestMethod.SignPackPartnerBuyback),
+  params: object({
+    accountId: UuidStruct,
+    transaction: Base64Struct,
+    scope: enums([Network.Mainnet, Network.Devnet]),
+    context: object({
+      amount: PackPartnerAmountStruct,
+      assetAddress: SolanaAddressStruct,
+      expectedStandard: enums(['cnft-core', 'unknown']),
+    }),
+  }),
+});
+
+export const PackPartnerRequestStruct = union([
+  SignPackPartnerBuyRequestStruct,
+  SignPackPartnerBuybackRequestStruct,
+]);
+
 /**
  * onConfirmSend request/response validation.
  */
