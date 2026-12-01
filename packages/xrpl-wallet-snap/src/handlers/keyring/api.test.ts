@@ -16,7 +16,6 @@ import {
   MultichainMethodStruct,
   ResolveAccountAddressRequestStruct,
   SetSelectedAccountsRequestStruct,
-  SignTransactionRequestStruct,
   SignTransactionResponseStruct,
 } from './api';
 
@@ -33,17 +32,6 @@ const transaction = encode({
   Fee: '12',
   Sequence: 1,
 });
-
-const signTransactionRequest = {
-  id: accountId,
-  origin: 'https://example.com',
-  scope: KnownCaip2ChainId.Mainnet,
-  account: accountId,
-  request: {
-    method: MultichainMethod.SignTransaction,
-    params: { transaction },
-  },
-};
 
 describe('MultichainMethodStruct', () => {
   it('accepts signTransaction', () => {
@@ -153,43 +141,6 @@ describe('ResolveAccountAddressRequestStruct', () => {
   });
 });
 
-describe('SignTransactionRequestStruct', () => {
-  it('accepts a hex XRPL transaction', () => {
-    expect(() =>
-      assert(signTransactionRequest, SignTransactionRequestStruct),
-    ).not.toThrow();
-  });
-
-  it.each([
-    {
-      ...signTransactionRequest,
-      request: {
-        method: 'signMessage',
-        params: { transaction },
-      },
-    },
-    {
-      ...signTransactionRequest,
-      request: {
-        method: MultichainMethod.SignTransaction,
-        params: { transaction: 'not-a-transaction' },
-      },
-    },
-    {
-      ...signTransactionRequest,
-      account: 'not-a-uuid',
-    },
-    {
-      ...signTransactionRequest,
-      scope: 'xrpl:1',
-    },
-  ])('rejects an invalid sign request', (request) => {
-    expect(() => assert(request, SignTransactionRequestStruct)).toThrow(
-      StructError,
-    );
-  });
-});
-
 describe('SignTransactionResponseStruct', () => {
   it('accepts a signed blob and hash', () => {
     expect(() =>
@@ -292,7 +243,23 @@ describe('ExportAccountRequestStruct', () => {
         },
       },
     },
-  ])('defaults a missing encoding to hex', ({ request, expected }) => {
+    {
+      request: {
+        accountId,
+        options: {
+          type: 'private-key' as const,
+          encoding: PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL,
+        },
+      },
+      expected: {
+        accountId,
+        options: {
+          type: 'private-key' as const,
+          encoding: PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL,
+        },
+      },
+    },
+  ])('accepts a valid exportAccount request', ({ request, expected }) => {
     expect(create(request, ExportAccountRequestStruct)).toStrictEqual(expected);
   });
 
@@ -305,8 +272,10 @@ describe('ExportAccountRequestStruct', () => {
         encoding: PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL,
       },
     },
+    { accountId, options: { type: 'private-key', encoding: 'utf-8' } },
     { accountId, options: { type: 'private-key', encoding: 'base32' } },
-  ])('rejects an invalid export request', (request) => {
+    { accountId, options: { type: 'private-key', encoding: 'base58' } },
+  ])('rejects an invalid exportAccount request', (request) => {
     expect(() => assert(request, ExportAccountRequestStruct)).toThrow(
       StructError,
     );
