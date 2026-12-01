@@ -134,7 +134,7 @@ describe('TransactionService', () => {
   });
 
   it('builds a native payment without NetworkID', async () => {
-    const transaction = await service.createValidatedSendTransaction({
+    const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
@@ -154,7 +154,7 @@ describe('TransactionService', () => {
   });
 
   it('builds an IOU payment with a 15-digit value', async () => {
-    const transaction = await service.createValidatedSendTransaction({
+    const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({
         accountId: accountAddress,
         iouBalance: '20',
@@ -198,7 +198,7 @@ describe('TransactionService', () => {
       }),
     );
 
-    const transaction = await service.createValidatedSendTransaction({
+    const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({
         accountId: accountAddress,
         iouBalance: '200',
@@ -231,7 +231,7 @@ describe('TransactionService', () => {
   });
 
   it('attaches a numeric destination tag', async () => {
-    const transaction = await service.createValidatedSendTransaction({
+    const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
@@ -244,7 +244,7 @@ describe('TransactionService', () => {
   });
 
   it('passes preflight with fee-only autofill (amount-input path)', async () => {
-    const transaction = await service.createValidatedSendTransaction({
+    const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
@@ -333,7 +333,7 @@ describe('TransactionService', () => {
   });
 
   it('submits a pre-signed transaction without filling again', async () => {
-    const transaction = await service.createValidatedSendTransaction({
+    const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),

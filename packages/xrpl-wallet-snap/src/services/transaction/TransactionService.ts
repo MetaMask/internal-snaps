@@ -202,7 +202,10 @@ export class TransactionService {
     skipExceptions?: readonly AnyErrorConstructor[];
     useCache?: boolean;
     autoFill?: TransactionAutofillerOptions;
-  }): Promise<Transaction> {
+  }): Promise<{
+    transaction: Transaction;
+    invokedAccounts: OnChainAccount[];
+  }> {
     const {
       onChainAccount,
       scope,
@@ -245,7 +248,7 @@ export class TransactionService {
       destinationTag,
       transferRate,
     });
-    return this.#autoFillAndValidate(
+    const transaction = await this.#autoFillAndValidate(
       draft,
       scope,
       onChainAccount,
@@ -256,6 +259,10 @@ export class TransactionService {
         autoFill,
       },
     );
+    return {
+      transaction,
+      invokedAccounts: accountsToBeLoaded,
+    };
   }
 
   /**
@@ -623,5 +630,12 @@ export class TransactionService {
     return new Transaction(txJson, scope, {
       status: statusFromTxResponse(response),
     });
+  }
+
+  async synchronize(
+    _activatedAccountPairs: unknown,
+    _scope: unknown,
+  ): Promise<void> {
+    // TODO: Implement this.
   }
 }
