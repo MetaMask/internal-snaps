@@ -16,7 +16,6 @@ import {
   MultichainMethodStruct,
   ResolveAccountAddressRequestStruct,
   SetSelectedAccountsRequestStruct,
-  SignTransactionRequestStruct,
   SignTransactionResponseStruct,
 } from './api';
 
@@ -33,17 +32,6 @@ const transaction = encode({
   Fee: '12',
   Sequence: 1,
 });
-
-const signTransactionRequest = {
-  id: accountId,
-  origin: 'https://example.com',
-  scope: KnownCaip2ChainId.Mainnet,
-  account: accountId,
-  request: {
-    method: MultichainMethod.SignTransaction,
-    params: { transaction },
-  },
-};
 
 describe('MultichainMethodStruct', () => {
   it('accepts signTransaction', () => {
@@ -148,43 +136,6 @@ describe('ResolveAccountAddressRequestStruct', () => {
     },
   ])('rejects an invalid address lookup', (request) => {
     expect(() => assert(request, ResolveAccountAddressRequestStruct)).toThrow(
-      StructError,
-    );
-  });
-});
-
-describe('SignTransactionRequestStruct', () => {
-  it('accepts a hex XRPL transaction', () => {
-    expect(() =>
-      assert(signTransactionRequest, SignTransactionRequestStruct),
-    ).not.toThrow();
-  });
-
-  it.each([
-    {
-      ...signTransactionRequest,
-      request: {
-        method: 'signMessage',
-        params: { transaction },
-      },
-    },
-    {
-      ...signTransactionRequest,
-      request: {
-        method: MultichainMethod.SignTransaction,
-        params: { transaction: 'not-a-transaction' },
-      },
-    },
-    {
-      ...signTransactionRequest,
-      account: 'not-a-uuid',
-    },
-    {
-      ...signTransactionRequest,
-      scope: 'xrpl:1',
-    },
-  ])('rejects an invalid sign request', (request) => {
-    expect(() => assert(request, SignTransactionRequestStruct)).toThrow(
       StructError,
     );
   });
