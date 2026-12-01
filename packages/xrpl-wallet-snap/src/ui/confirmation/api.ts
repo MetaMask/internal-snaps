@@ -63,6 +63,7 @@ export type ConfirmationScanDisplay = {
   } | null;
   validation?: ConfirmationScanValidation | null;
   error?: ConfirmationScanError | null;
+  validationError?: ConfirmationScanError | null;
 } | null;
 
 export const ConfirmationInterfaceKey = {

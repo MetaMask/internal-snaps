@@ -129,7 +129,10 @@ export const ConfirmationAlerts = ({
             ),
           }}
           isFetching={scanFetchStatus === FetchStatus.Fetching}
-          isFetchError={scanFetchStatus === FetchStatus.Error}
+          isFetchError={
+            scanFetchStatus === FetchStatus.Error ||
+            Boolean(scan?.validationError)
+          }
           error={
             scanError && errorCopy
               ? {
