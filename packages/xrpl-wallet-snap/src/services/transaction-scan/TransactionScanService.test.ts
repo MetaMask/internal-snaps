@@ -965,7 +965,7 @@ describe('TransactionScanService', () => {
           result_type: TransactionScanValidationType.Warning,
           reason: 'unfair_trade',
         },
-      } as unknown);
+      });
 
       const result = await service.scanTransaction({
         ...scanParams,
