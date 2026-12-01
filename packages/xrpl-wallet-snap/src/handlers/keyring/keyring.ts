@@ -1,0 +1,522 @@
+import type {
+  CreateAccountOptions as KeyringApiCreateAccountOptions,
+  KeyringAccount,
+  KeyringRequest,
+  Pagination,
+  ResolvedAccountAddress,
+  Transaction,
+  Balance,
+} from '@metamask/keyring-api';
+import {
+  AccountCreationType,
+  assertCreateAccountOptionIsSupported,
+} from '@metamask/keyring-api';
+import type {
+  ExportAccountOptions,
+  ExportedAccount,
+  KeyringSnapRpc,
+} from '@metamask/keyring-api/v2';
+import { handleKeyringRequest } from '@metamask/keyring-snap-sdk/v2';
+import {
+  asStrictKeyringAccount,
+  InMemoryCache,
+  useCache,
+  validateOrigin,
+} from '@metamask/snap-networks-utils';
+import type { Logger } from '@metamask/snap-networks-utils';
+import { InvalidParamsError } from '@metamask/snaps-sdk';
+import type { Json, JsonRpcRequest } from '@metamask/snaps-sdk';
+import { is } from '@metamask/superstruct';
+import type {
+  CaipAssetType,
+  CaipAssetTypeOrId,
+  CaipChainId,
+} from '@metamask/utils';
+
+import type {
+  KnownCaip19AssetIdOrSlip44Id,
+  KnownCaip2ChainId,
+} from '../../api';
+import { XrplSecretKeyStruct } from '../../api';
+import { AppConfig } from '../../config';
+import { originPermissions } from '../../permissions';
+import type { AccountService } from '../../services/account';
+import { assertSameAddress } from '../../services/account';
+import { AccountNotFoundException } from '../../services/account/exceptions';
+import { AccountNotActivatedException } from '../../services/network/exceptions';
+import {
+  OnChainAccount,
+  OnChainAssetType,
+  toIouBalanceEntry,
+  getDefaultBalanceEntry,
+  toMptBalanceEntry,
+  toNativeBalanceEntry,
+} from '../../services/on-chain-account';
+import type {
+  OnChainAccountSerializableFull,
+  OnChainAccountService,
+} from '../../services/on-chain-account';
+import type { TransactionService } from '../../services/transaction/TransactionService';
+import type { WalletService } from '../../services/wallet';
+import {
+  getSlip44AssetId,
+  isSlip44Id,
+  rethrowIfInstanceElseThrow,
+  validateRequest,
+} from '../../utils';
+import { getSupportedScopes } from '../../utils/scopes';
+import type { GetAccountRequest, MultichainMethod } from './api';
+import {
+  DeleteAccountRequestStruct,
+  ExportAccountRequestStruct,
+  GetAccountRequestStruct,
+  ListAccountTransactionsRequestStruct,
+  MultichainMethodStruct,
+  ResolveAccountAddressRequestStruct,
+  SetSelectedAccountsRequestStruct,
+  ListAccountAssetsRequestStruct,
+  GetAccountBalancesRequestStruct,
+} from './api';
+import type { IKeyringRequestHandler } from './base';
+import { ExportAccountException } from './exceptions';
+
+export const KEYRING_HANDLER_LOGGER_PREFIX = '[🔑 KeyringHandler]';
+
+export class KeyringHandler implements KeyringSnapRpc {
+  readonly #logger: Logger;
+
+  readonly #accountService: AccountService;
+
+  readonly #onChainAccountService: OnChainAccountService;
+
+  readonly #transactionService: TransactionService;
+
+  readonly #walletService: WalletService;
+
+  readonly #handlers: Record<MultichainMethod, IKeyringRequestHandler>;
+
+  readonly #fetchOnChainAccountCache: InMemoryCache;
+
+  constructor({
+    logger,
+    accountService,
+    onChainAccountService,
+    transactionService,
+    walletService,
+    handlers,
+  }: {
+    logger: Logger;
+    accountService: AccountService;
+    onChainAccountService: OnChainAccountService;
+    transactionService: TransactionService;
+    walletService: WalletService;
+    handlers: Record<MultichainMethod, IKeyringRequestHandler>;
+  }) {
+    this.#logger = logger.withPrefix(KEYRING_HANDLER_LOGGER_PREFIX);
+    this.#fetchOnChainAccountCache = new InMemoryCache(this.#logger);
+    this.#accountService = accountService;
+    this.#onChainAccountService = onChainAccountService;
+    this.#transactionService = transactionService;
+    this.#walletService = walletService;
+    this.#handlers = handlers;
+  }
+
+  async handle(origin: string, request: JsonRpcRequest): Promise<Json> {
+    this.#logger.debug('Handle keyring request', {
+      origin,
+      method: request.method,
+    });
+    validateOrigin(origin, request.method, originPermissions);
+    const result = await handleKeyringRequest(this, request);
+    this.#logger.debug('Keyring request handled', {
+      origin,
+      method: request.method,
+    });
+    return result ?? null;
+  }
+
+  async getAccount(accountId: GetAccountRequest): Promise<KeyringAccount> {
+    validateRequest(accountId, GetAccountRequestStruct);
+    const account = await this.#accountService.findById(accountId);
+    if (!account) {
+      throw new AccountNotFoundException(accountId);
+    }
+    return asStrictKeyringAccount(account);
+  }
+
+  async getAccounts(): Promise<KeyringAccount[]> {
+    const accounts = await this.#accountService.listAccounts();
+    return accounts.map(asStrictKeyringAccount);
+  }
+
+  async createAccounts(
+    options: KeyringApiCreateAccountOptions,
+  ): Promise<KeyringAccount[]> {
+    assertCreateAccountOptionIsSupported(options, [
+      `${AccountCreationType.Bip44DeriveIndex}`,
+      `${AccountCreationType.Bip44DeriveIndexRange}`,
+      `${AccountCreationType.Bip44Discover}`,
+    ] as const);
+
+    const walletResolverPromise = this.#walletService.getWalletResolver(
+      options.entropySource,
+    );
+
+    // For discovery, only create the account if it has on-chain activity. No
+    // activity means we've reached the end of the discoverable accounts, so we
+    // return nothing and the client stops discovering.
+    if (options.type === AccountCreationType.Bip44Discover) {
+      // One entropy call at the coin-type path (m/44'/144'); the resolver is
+      // passed into batchCreate so it doesn't re-fetch.
+      const walletResolver = await walletResolverPromise;
+      const wallet = await walletResolver(options.groupIndex);
+
+      if (
+        !(await this.#hasOnChainActivity(wallet.address, getSupportedScopes()))
+      ) {
+        return [];
+      }
+
+      const createdAccounts = await this.#accountService.batchCreate({
+        entropySource: options.entropySource,
+        fromIndex: options.groupIndex,
+        toIndex: options.groupIndex,
+        walletResolver,
+      });
+
+      return createdAccounts.map(asStrictKeyringAccount);
+    }
+
+    let range;
+    if (options.type === AccountCreationType.Bip44DeriveIndexRange) {
+      range = options.range;
+    } else {
+      // Bip44DeriveIndex — a single group index. Ranges are inclusive, so
+      // `from` and `to` are the same.
+      range = { from: options.groupIndex, to: options.groupIndex };
+    }
+
+    const createdAccounts = await this.#accountService.batchCreate({
+      entropySource: options.entropySource,
+      fromIndex: range.from,
+      toIndex: range.to,
+      walletResolver: walletResolverPromise,
+    });
+
+    return createdAccounts.map(asStrictKeyringAccount);
+  }
+
+  async getAccountAssets(accountId: string): Promise<CaipAssetTypeOrId[]> {
+    validateRequest(accountId, ListAccountAssetsRequestStruct);
+
+    const { selectedNetwork: scope } = AppConfig;
+
+    const onChainAccount = await this.#fetchOnChainAccountWithCache({
+      accountId,
+      scope,
+      // Always refresh the cache to get the latest on-chain account.
+      refresh: true,
+    });
+
+    // Unfunded accounts have no trustlines. Return native so the client can ask for a zero balance.
+    if (onChainAccount === null) {
+      return [getSlip44AssetId(scope)];
+    }
+
+    // Visible assets only (see {@link OnChainAccount.assetIds}).
+    return onChainAccount.assetIds;
+  }
+
+  async getAccountTransactions(
+    accountId: string,
+    pagination: Pagination,
+  ): Promise<{
+    data: Transaction[];
+    next: string | null;
+  }> {
+    validateRequest(
+      { accountId, pagination },
+      ListAccountTransactionsRequestStruct,
+    );
+
+    const { limit, next } = pagination;
+
+    // It is not necessary to check if the account is activated
+    // because we are not fetching the transactions from the network.
+    const { account: keyringAccount } =
+      await this.#accountService.resolveAccount({
+        accountId,
+      });
+
+    const transactions = await this.#transactionService.findByAccountId(
+      keyringAccount.id,
+    );
+
+    // Find the starting index based on the 'next' signature
+    const startIndex = next
+      ? transactions.findIndex((tx) => tx.id === next)
+      : 0;
+
+    // Safeguard: If the next cursor is invalid, throw the account-based exception
+    // with the correct account identifier.
+    if (next !== undefined && next !== null && startIndex === -1) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- InvalidParamsError is the JSON-RPC snap error surface
+      throw new InvalidParamsError(
+        `Invalid transaction pagination cursor ${next}`,
+      );
+    }
+
+    // Get transactions from startIndex to startIndex + limit
+    const accountTransactions = transactions.slice(
+      startIndex,
+      startIndex + limit,
+    );
+
+    // Determine the next signature for pagination
+    const hasMore = startIndex + pagination.limit < transactions.length;
+    const nextSignature = hasMore
+      ? (transactions[startIndex + pagination.limit]?.id ?? null)
+      : null;
+
+    return {
+      data: accountTransactions,
+      next: nextSignature,
+    };
+  }
+
+  async #hasOnChainActivity(
+    address: string,
+    scopes: KnownCaip2ChainId[],
+  ): Promise<boolean> {
+    const activityOnScopes = await Promise.all(
+      scopes.map(async (scope) =>
+        this.#onChainAccountService.isAccountActivated({
+          address,
+          scope,
+        }),
+      ),
+    );
+
+    return activityOnScopes.some((active) => active);
+  }
+
+  async getAccountBalances(
+    accountId: string,
+    assets: CaipAssetType[],
+  ): Promise<Record<CaipAssetType, Balance>> {
+    const { assets: knownAssets } = validateRequest(
+      { accountId, assets },
+      GetAccountBalancesRequestStruct,
+    );
+
+    const { selectedNetwork: scope } = AppConfig;
+
+    const assetBalances = {} as Record<KnownCaip19AssetIdOrSlip44Id, Balance>;
+
+    const onChainAccount = await this.#fetchOnChainAccountWithCache({
+      accountId,
+      scope,
+      // Use the cached on-chain account.
+      refresh: false,
+    });
+
+    // Unfunded accounts have no trustlines. Return native zero when it was requested.
+    if (onChainAccount === null) {
+      const nativeAssetId = knownAssets.find(isSlip44Id);
+      if (nativeAssetId !== undefined) {
+        assetBalances[nativeAssetId] = getDefaultBalanceEntry();
+      }
+      return assetBalances;
+    }
+
+    for (const assetId of knownAssets) {
+      const asset = onChainAccount.getAsset(assetId);
+      // Skip when the asset is not visible or missing.
+      if (asset === undefined) {
+        continue;
+      }
+
+      if (asset.type === OnChainAssetType.Native) {
+        assetBalances[assetId] = toNativeBalanceEntry({
+          nativeBalance: onChainAccount.nativeRawBalance,
+          spendableBalance: onChainAccount.nativeSpendableBalance,
+          minimumReserveBalance: onChainAccount.minimumReserveBalance,
+        });
+      } else if (asset.type === OnChainAssetType.Iou) {
+        assetBalances[assetId] = toIouBalanceEntry(asset);
+      } else {
+        assetBalances[assetId] = toMptBalanceEntry(asset);
+      }
+    }
+    return assetBalances;
+  }
+
+  async resolveAccountAddress(
+    scope: CaipChainId,
+    request: JsonRpcRequest,
+  ): Promise<ResolvedAccountAddress | null> {
+    const { scope: knownScope, request: resolveAddressRequest } =
+      validateRequest(
+        {
+          request,
+          scope,
+        },
+        ResolveAccountAddressRequestStruct,
+      );
+
+    try {
+      const { account } = await this.#accountService.resolveAccount({
+        scope: knownScope,
+        accountAddress: resolveAddressRequest.params.opts.address,
+      });
+      return { address: `${knownScope}:${account.address}` };
+    } catch (error: unknown) {
+      // Return `null` signals "this snap does not
+      // own the requested address" so MetaMask's routing layer will fallback to
+      // the current connected account.
+      if (error instanceof AccountNotFoundException) {
+        return null;
+      }
+
+      throw error;
+    }
+  }
+
+  async exportAccount(
+    accountId: string,
+    options?: ExportAccountOptions,
+  ): Promise<ExportedAccount> {
+    const { options: exportOptions } = validateRequest(
+      { accountId, options },
+      ExportAccountRequestStruct,
+    );
+
+    const { account } = await this.#accountService.resolveAccount({
+      accountId,
+    });
+    const wallet = await this.#walletService.resolveWallet({
+      index: account.index,
+      entropySource: account.entropySource,
+    });
+    assertSameAddress(account.address, wallet.address);
+
+    // For security reasons, we wrap the export in a try-catch block to avoid leaking the private key in case of an error.
+    try {
+      const privateKey = wallet.secret;
+      // SECURITY: Use `is` rather than `assert`. A StructError would embed the
+      // private key in its message.
+      if (!is(privateKey, XrplSecretKeyStruct)) {
+        throw new ExportAccountException(
+          'Derived private key failed encoding validation',
+        );
+      }
+
+      return {
+        type: exportOptions.type,
+        encoding: exportOptions.encoding,
+        privateKey,
+      };
+    } catch (error: unknown) {
+      return rethrowIfInstanceElseThrow(
+        error,
+        [ExportAccountException],
+        new ExportAccountException('Error exporting account'),
+      );
+    }
+  }
+
+  async deleteAccount(accountId: string): Promise<void> {
+    validateRequest(accountId, DeleteAccountRequestStruct);
+
+    await this.#accountService.delete(accountId);
+  }
+
+  async setSelectedAccounts(accountIds: string[]): Promise<void> {
+    validateRequest(accountIds, SetSelectedAccountsRequestStruct);
+    const uniqueAccountIdsSet = new Set(accountIds);
+    const deduplicatedAccountIds = Array.from(uniqueAccountIdsSet);
+
+    const accounts = await this.#accountService.findByIds(
+      deduplicatedAccountIds,
+    );
+
+    if (accounts.length !== deduplicatedAccountIds.length) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- InvalidParamsError is the JSON-RPC snap error surface
+      throw new InvalidParamsError(
+        'Account IDs were not part of existing accounts.',
+      );
+    }
+
+    // TODO: Uncomment this when we have a way to sync accounts.
+    // if (deduplicatedAccountIds.length > 0) {
+    //   await SyncAccountsHandler.scheduleBackgroundEvent(
+    //     {
+    //       accountIds: deduplicatedAccountIds,
+    //     },
+    //     // Start immediately
+    //     Duration.OneSecond,
+    //   );
+    // }
+  }
+
+  async submitRequest(request: KeyringRequest): Promise<Json> {
+    const { method } = request.request;
+
+    this.#assertMethodIsValid(method);
+
+    return this.#handlers[method].handle(request);
+  }
+
+  #assertMethodIsValid(method: string): asserts method is MultichainMethod {
+    validateRequest(method, MultichainMethodStruct);
+  }
+
+  async #fetchOnChainAccountWithCache({
+    accountId,
+    scope,
+    refresh,
+  }: {
+    accountId: string;
+    scope: KnownCaip2ChainId;
+    refresh: boolean;
+  }): Promise<OnChainAccount | null> {
+    const { account } = await this.#accountService.resolveAccount({
+      accountId,
+    });
+    const serialized = await useCache(
+      this.#fetchOnChainAccount.bind(this),
+      this.#fetchOnChainAccountCache,
+      {
+        logger: this.#logger,
+        functionName: 'KeyringHandler:fetchOnChainAccount',
+        ttlMilliseconds: AppConfig.cache.ttlMilliseconds.fetchOnChainAccount,
+        refreshCache: refresh,
+      },
+    )(account.address, scope);
+
+    if (serialized === null) {
+      return null;
+    }
+
+    return OnChainAccount.fromSerializable(serialized);
+  }
+
+  async #fetchOnChainAccount(
+    accountAddress: string,
+    scope: KnownCaip2ChainId,
+  ): Promise<OnChainAccountSerializableFull | null> {
+    try {
+      const onChainAccount =
+        await this.#onChainAccountService.fetchAccountWithAllAssetsBalances(
+          accountAddress,
+          scope,
+        );
+      return onChainAccount.toSerializableFull();
+    } catch (error: unknown) {
+      if (error instanceof AccountNotActivatedException) {
+        return null;
+      }
+      throw error;
+    }
+  }
+}

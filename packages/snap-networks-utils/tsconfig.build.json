@@ -24,6 +24,10 @@
       "@metamask/messenger": [
         "../../node_modules/@metamask/messenger/dist/index.d.ts"
       ],
+      "@metamask/utils": ["../../node_modules/@metamask/utils/dist/index.d.ts"],
+      "@metamask/type-utils": [
+        "../../node_modules/@metamask/type-utils/dist/index.d.ts"
+      ],
       "@metamask/remote-feature-flag-controller": [
         "../../node_modules/@metamask/remote-feature-flag-controller/dist/index.d.ts"
       ]
