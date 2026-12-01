@@ -1,5 +1,5 @@
 {
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Runs the Braze Web SDK for MetaMask in an isolated snap",
   "proposedName": "Braze",
   "repository": {
@@ -7,7 +7,7 @@
     "url": "https://github.com/MetaMask/internal-snaps.git"
   },
   "source": {
-    "shasum": "n4Z//5uZeE2um+i+0H8EKHHVOPBLE14DPa+xOK0q/mg=",
+    "shasum": "a1qUj7W9kqmGNy572gaXUBrhiZLVJYc3OA5WtHQ/lH8=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
