@@ -4,6 +4,7 @@ export const ClientRequestMethod = {
   ConfirmSend: 'confirmSend',
   SignAndSendTransaction: 'signAndSendTransaction',
   SignPackPartnerBuy: 'signPackPartnerBuy',
+  SignPackPartnerBuyback: 'signPackPartnerBuyback',
   ComputeFee: 'computeFee',
   GetMaxSendableAmount: 'getMaxSendableAmount',
   OnAddressInput: 'onAddressInput',

@@ -4,19 +4,25 @@ import type { Address } from '@solana/kit';
 
 import { Network } from '../../constants/solana';
 
-/** Maximum network/priority fees for either payer: 0.0001 SOL. */
+/** Maximum user-paid network fee, including priority fees: 0.0001 SOL. */
 export const PACK_PARTNER_MAX_FEE = 100_000n;
 
 type PackPartnerNetworkConfig = Readonly<{
   signers: readonly Address[];
   memoPrograms: readonly Address[];
   usdcMint: Address;
+  buyback: Readonly<{
+    'cnft-core'?: Readonly<{ collection: Address }>;
+  }>;
 }>;
 
 /**
  * Reviewed network policies only. Never inherit another cluster's trust anchors.
  * Signers and memo programs rotate independently: retain both reviewed addresses
  * during a migration. Each transaction must use exactly one trusted signer.
+ * Pack Partner's standard names are used unchanged in config, request types
+ * and nft-standards/ filenames. Each profile supplies its collection/inventory.
+ * An absent profile is disabled; validators never inherit another network's policy.
  */
 export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
   Partial<Record<Network, PackPartnerNetworkConfig>>
@@ -29,6 +35,11 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
       address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'),
     ]),
     usdcMint: address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'),
+    buyback: Object.freeze({
+      'cnft-core': Object.freeze({
+        collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
+      }),
+    }),
   }),
   [Network.Devnet]: Object.freeze({
     signers: Object.freeze([
@@ -38,6 +49,11 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
       address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'),
     ]),
     usdcMint: address('Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr'),
+    buyback: Object.freeze({
+      'cnft-core': Object.freeze({
+        collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
+      }),
+    }),
   }),
 });
 
@@ -45,7 +61,7 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
  * Trusted authorities selected inside the Snap, never supplied by Mobile.
  *
  * @param scope - Explicitly requested Solana network.
- * @returns The pinned payment authorities, memo programs, mint and settlement token.
+ * @returns The pinned payment authorities, memo programs, mint and buyback policy.
  */
 export function getPackPartnerNetworkConfig(
   scope: Network,
