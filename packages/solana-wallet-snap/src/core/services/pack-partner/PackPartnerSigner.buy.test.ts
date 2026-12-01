@@ -313,8 +313,6 @@ describe('PackPartnerSigner purchases and shared guards', () => {
     { version: 'legacy', userPays: true },
     { version: 0, userPays: false },
     { version: 0, userPays: true },
-    { version: 1, userPays: false },
-    { version: 1, userPays: true },
   ] as const)(
     'validates and signs a version $version buy (user pays fees: $userPays)',
     async ({ version, userPays }) => {
@@ -344,6 +342,37 @@ describe('PackPartnerSigner purchases and shared guards', () => {
           signed.messageBytes,
         ),
       ).toBe(true);
+      expect(rpc.sendTransaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { network: Network.Mainnet, userPays: false },
+    { network: Network.Mainnet, userPays: true },
+    { network: Network.Devnet, userPays: false },
+    { network: Network.Devnet, userPays: true },
+  ])(
+    'rejects a v1 buy on $network before RPC requests or signing (user pays fees: $userPays)',
+    async ({ network, userPays }) => {
+      const { account, wire } = await fixture({
+        version: 1,
+        network,
+        userPays,
+      });
+
+      await expect(
+        new PackPartnerSigner(connection).signBuy(
+          account,
+          wire,
+          { amount: '25000000' },
+          network,
+        ),
+      ).rejects.toThrow('unsupported transaction version');
+
+      expect(rpc.getMultipleAccounts).not.toHaveBeenCalled();
+      expect(rpc.getFeeForMessage).not.toHaveBeenCalled();
+      expect(rpc.simulateTransaction).not.toHaveBeenCalled();
+      expect(deriveSolanaKeypair).not.toHaveBeenCalled();
       expect(rpc.sendTransaction).not.toHaveBeenCalled();
     },
   );

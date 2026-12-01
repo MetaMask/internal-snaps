@@ -394,6 +394,11 @@ export class PackPartnerSigner {
     const compiled = getCompiledTransactionMessageDecoder().decode(
       transaction.messageBytes,
     );
+    // v1 embeds its compute budget in message config, which this guard does not validate.
+    requireValid(
+      compiled.version === 'legacy' || compiled.version === 0,
+      'unsupported transaction version',
+    );
     // No unreviewed lookup-table resolution or extra signer can widen the template.
     requireValid(
       compiled.version !== 0 || !compiled.addressTableLookups?.length,
