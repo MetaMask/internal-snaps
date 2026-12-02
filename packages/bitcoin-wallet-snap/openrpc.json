@@ -510,6 +510,245 @@
           }
         }
       }
+    },
+    {
+      "name": "getMaxSendableAmount",
+      "description": "Returns the maximum amount of BTC that can be sent from the given account, optionally to a destination address, after accounting for the network fee.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "accountId",
+          "description": "The account ID to compute the maximum sendable amount for.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assetId",
+          "description": "The CAIP-19 asset identifier.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "toAddress",
+          "description": "The optional recipient Bitcoin address used to estimate the transaction fee.",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "getMaxSendableAmountResponse",
+        "description": "The maximum sendable amount in BTC, or \"0\" when no amount can pass.",
+        "schema": {
+          "type": "object",
+          "required": ["amount"],
+          "properties": {
+            "amount": {
+              "type": "string",
+              "description": "The maximum sendable amount in BTC, or \"0\" when no amount can pass."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "verifyMessage",
+      "description": "Verifies a Bitcoin message signature against the given address.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "address",
+          "description": "The Bitcoin address that signed the message.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "message",
+          "description": "The signed message.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "signature",
+          "description": "The signature to verify.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "verifyMessageResponse",
+        "description": "Whether the signature is valid for the address and message.",
+        "schema": {
+          "type": "object",
+          "required": ["valid"],
+          "properties": {
+            "valid": {
+              "type": "boolean",
+              "description": "Whether the signature is valid."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "signRewardsMessage",
+      "description": "Signs a base64-encoded rewards message of the form 'rewards,{address},{timestamp}' with the given account.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "accountId",
+          "description": "The account ID to sign with.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "message",
+          "description": "The base64-encoded rewards message to sign.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "signRewardsMessageResponse",
+        "description": "The signature for the decoded rewards message.",
+        "schema": {
+          "type": "object",
+          "required": ["signature"],
+          "properties": {
+            "signature": {
+              "type": "string",
+              "description": "The signature."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "signProofOfOwnership",
+      "description": "Signs a plaintext proof-of-ownership message of the form 'metamask:proof-of-ownership:{nonce}:{address}' with the given account.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "accountId",
+          "description": "The account ID to sign with.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "message",
+          "description": "The plaintext proof-of-ownership message to sign.",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "signProofOfOwnershipResponse",
+        "description": "The signature for the proof-of-ownership message.",
+        "schema": {
+          "type": "object",
+          "required": ["signature"],
+          "properties": {
+            "signature": {
+              "type": "string",
+              "description": "The signature."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "signProofOfOwnershipBatch",
+      "description": "Signs multiple proof-of-ownership messages for MetaMask identity authentication. Valid items are signed together; invalid items return a per-item error instead of failing the whole batch.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "items",
+          "description": "The proof-of-ownership messages to sign.",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["accountId", "message"],
+              "properties": {
+                "accountId": {
+                  "type": "string",
+                  "description": "The account ID to sign with."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The plaintext proof-of-ownership message to sign."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "signProofOfOwnershipBatchResponse",
+        "description": "One result per input item, in input order.",
+        "schema": {
+          "type": "object",
+          "required": ["results"],
+          "properties": {
+            "results": {
+              "type": "array",
+              "description": "One result per input item, in input order.",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["accountId", "signature"],
+                    "properties": {
+                      "accountId": {
+                        "type": "string",
+                        "description": "The account ID the message was signed with."
+                      },
+                      "signature": {
+                        "type": "string",
+                        "description": "The signature."
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": ["accountId", "error"],
+                    "properties": {
+                      "accountId": {
+                        "type": "string",
+                        "description": "The account ID the item referred to."
+                      },
+                      "error": {
+                        "type": "string",
+                        "description": "Why the item could not be signed."
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
