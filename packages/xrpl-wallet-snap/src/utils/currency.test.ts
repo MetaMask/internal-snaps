@@ -14,6 +14,12 @@ describe('toLedgerSendAmount', () => {
     ).toBe('1500000');
   });
 
+  it('throws when XRP has more fractional digits than decimals allow', () => {
+    expect(() =>
+      toLedgerSendAmount(nativeId, new BigNumber('1.1234567'), 6),
+    ).toThrow(/integer number of smallest units/u);
+  });
+
   it('keeps an IOU amount in currency units', () => {
     const amount = toLedgerSendAmount(iouId, new BigNumber('1.5'), 6);
 

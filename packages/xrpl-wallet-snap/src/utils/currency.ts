@@ -30,6 +30,8 @@ export function toSmallestUnit(
  * @param amount - Amount in display units.
  * @param decimals - Native or MPT decimal places. Ignored for IOU.
  * @returns Ledger amount.
+ * @throws {Error} If a non-IOU amount is not an integer number of smallest units
+ * after scaling (too many display decimal places for `decimals`).
  */
 export function toLedgerSendAmount(
   assetId: KnownCaip19AssetIdOrSlip44Id,
@@ -39,7 +41,14 @@ export function toLedgerSendAmount(
   if (isIouAssetId(assetId)) {
     return amount;
   }
-  return toSmallestUnit(amount, decimals);
+
+  const ledgerAmount = toSmallestUnit(amount, decimals);
+  if (hasDecimals(ledgerAmount)) {
+    throw new Error(
+      `Amount ${amount.toFixed()} is not an integer number of smallest units at ${decimals} decimals`,
+    );
+  }
+  return ledgerAmount;
 }
 
 /**

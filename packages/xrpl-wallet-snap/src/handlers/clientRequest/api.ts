@@ -44,7 +44,6 @@ import {
 import { XRPL_DECIMAL_PLACES } from '../../constants';
 import {
   getXrplAssetChainId,
-  hasDecimals,
   isIouAssetId,
   isSlip44Id,
   toLedgerSendAmount,
@@ -320,12 +319,12 @@ function isValidSendAmount(
     if (!displayAmount.isGreaterThan(0)) {
       return 'Invalid amount';
     }
-    const ledgerAmount = toLedgerSendAmount(
-      assetId,
-      displayAmount,
-      XRPL_DECIMAL_PLACES,
-    );
-    return hasDecimals(ledgerAmount) ? 'Invalid amount' : true;
+    try {
+      toLedgerSendAmount(assetId, displayAmount, XRPL_DECIMAL_PLACES);
+    } catch {
+      return 'Invalid amount';
+    }
+    return true;
   }
 
   return 'Invalid amount';

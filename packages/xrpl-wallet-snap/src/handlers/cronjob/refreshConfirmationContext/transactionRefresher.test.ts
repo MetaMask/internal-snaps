@@ -2,6 +2,7 @@ import { BigNumber } from 'bignumber.js';
 import type { Mock } from 'vitest';
 
 import { KnownCaip2ChainId } from '../../../api';
+import { MAX_IOU } from '../../../constants';
 import type { AssetMetadataService } from '../../../services/asset-metadata';
 import {
   NATIVE,
@@ -235,7 +236,7 @@ describe('ConfirmationTransactionRefresher', () => {
     };
   }
 
-  function createTransactionContext(
+  function CreateTxContext(
     overrides: Partial<ConfirmationDataContext> = {},
   ): ConfirmationDataContext {
     return createConfirmationDataContext({
@@ -297,7 +298,7 @@ describe('ConfirmationTransactionRefresher', () => {
       resolveAsset,
       bindAssetsBalancesFromOnChain,
     } = setup();
-    const context = createTransactionContext();
+    const context = CreateTxContext();
 
     const result = await refresher.refresh(context);
 
@@ -336,7 +337,7 @@ describe('ConfirmationTransactionRefresher', () => {
     const { refresher, onChainAccount, createValidatedSendTransaction } =
       setup();
 
-    await refresher.refresh(createTransactionContext({ destinationTag: '42' }));
+    await refresher.refresh(CreateTxContext({ destinationTag: '42' }));
 
     expect(createValidatedSendTransaction).toHaveBeenCalledWith(
       expectedSendArgs(onChainAccount, 42),
@@ -349,7 +350,7 @@ describe('ConfirmationTransactionRefresher', () => {
       const { refresher, onChainAccount, createValidatedSendTransaction } =
         setup();
 
-      await refresher.refresh(createTransactionContext({ destinationTag }));
+      await refresher.refresh(CreateTxContext({ destinationTag }));
 
       expect(createValidatedSendTransaction).toHaveBeenCalledWith(
         expectedSendArgs(onChainAccount, undefined),
@@ -437,7 +438,7 @@ describe('ConfirmationTransactionRefresher', () => {
       const { refresher, createValidatedSendTransaction } = setup();
       createValidatedSendTransaction.mockRejectedValueOnce(error);
 
-      const result = await refresher.refresh(createTransactionContext());
+      const result = await refresher.refresh(CreateTxContext());
 
       expect(result).toStrictEqual({
         result: {
@@ -457,7 +458,7 @@ describe('ConfirmationTransactionRefresher', () => {
       new RequiresDestinationTagException(toAddress),
     );
 
-    const result = await refresher.refresh(createTransactionContext());
+    const result = await refresher.refresh(CreateTxContext());
 
     expect(result).toStrictEqual({
       result: {
@@ -479,7 +480,7 @@ describe('ConfirmationTransactionRefresher', () => {
       createValidatedSendTransaction,
       bindAssetsBalancesFromOnChain,
     } = setup();
-    const context = createTransactionContext({
+    const context = CreateTxContext({
       request: changeTrustAddRequest,
     });
 
@@ -513,7 +514,7 @@ describe('ConfirmationTransactionRefresher', () => {
       setup();
 
     await refresher.refresh(
-      createTransactionContext({ request: changeTrustDeleteRequest }),
+      CreateTxContext({ request: changeTrustDeleteRequest }),
     );
 
     expect(createValidatedChangeTrustTransaction).toHaveBeenCalledWith({
@@ -521,6 +522,29 @@ describe('ConfirmationTransactionRefresher', () => {
       scope,
       assetId: USDC_IOU,
       limit: '0',
+    });
+  });
+
+  it('defaults omitted change-trust Add limit to MAX_IOU on refresh', async () => {
+    const { refresher, onChainAccount, createValidatedChangeTrustTransaction } =
+      setup();
+    const requestWithoutLimit: ChangeTrustOptJsonRpcRequest = {
+      ...changeTrustAddRequest,
+      params: {
+        scope,
+        accountId,
+        assetId: USDC_IOU,
+        action: ChangeTrustOptAction.Add,
+      },
+    };
+
+    await refresher.refresh(CreateTxContext({ request: requestWithoutLimit }));
+
+    expect(createValidatedChangeTrustTransaction).toHaveBeenCalledWith({
+      onChainAccount,
+      scope,
+      assetId: USDC_IOU,
+      limit: MAX_IOU,
     });
   });
 
@@ -532,7 +556,7 @@ describe('ConfirmationTransactionRefresher', () => {
       createValidatedSendTransaction,
       bindAssetsBalancesFromOnChain,
     } = setup();
-    const context = createTransactionContext({
+    const context = CreateTxContext({
       request: changeMptOptInRequest,
     });
 
@@ -569,7 +593,7 @@ describe('ConfirmationTransactionRefresher', () => {
     } = setup();
 
     await refresher.refresh(
-      createTransactionContext({ request: changeMptOptOutRequest }),
+      CreateTxContext({ request: changeMptOptOutRequest }),
     );
 
     expect(createValidatedMptAuthorizeTransaction).toHaveBeenCalledWith({
@@ -590,7 +614,7 @@ describe('ConfirmationTransactionRefresher', () => {
     };
 
     const result = await refresher.refresh(
-      createTransactionContext({ securityScanRequest }),
+      CreateTxContext({ securityScanRequest }),
     );
 
     expect(result).toStrictEqual(
@@ -611,7 +635,7 @@ describe('ConfirmationTransactionRefresher', () => {
     };
 
     const result = await refresher.refresh(
-      createTransactionContext({
+      CreateTxContext({
         request: changeTrustAddRequest,
         securityScanRequest,
       }),
@@ -635,7 +659,7 @@ describe('ConfirmationTransactionRefresher', () => {
     };
 
     const result = await refresher.refresh(
-      createTransactionContext({
+      CreateTxContext({
         request: changeMptOptInRequest,
         securityScanRequest,
       }),
@@ -653,7 +677,7 @@ describe('ConfirmationTransactionRefresher', () => {
     const { refresher, createValidatedSendTransaction } = setup();
 
     const result = await refresher.refresh(
-      createTransactionContext({
+      CreateTxContext({
         transaction: buildPaymentTransaction('99').toString(),
       }),
     );
@@ -671,7 +695,7 @@ describe('ConfirmationTransactionRefresher', () => {
 
   it('fetches while the stored transaction is still valid', () => {
     const { refresher } = setup();
-    const context = createTransactionContext();
+    const context = CreateTxContext();
 
     expect(refresher.isValidContext(context)).toBe(true);
     expect(refresher.shouldFetch(context)).toBe(true);
@@ -682,7 +706,7 @@ describe('ConfirmationTransactionRefresher', () => {
 
     expect(
       refresher.shouldFetch(
-        createTransactionContext({
+        CreateTxContext({
           transactionsFetchStatus: FetchStatus.Error,
         }),
       ),
@@ -700,7 +724,7 @@ describe('ConfirmationTransactionRefresher', () => {
 
     expect(
       refresher.recoveryResult(
-        createTransactionContext({
+        CreateTxContext({
           transactionsFetchStatus: FetchStatus.Fetching,
         }),
       ),
