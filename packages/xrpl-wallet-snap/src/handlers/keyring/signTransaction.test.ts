@@ -190,6 +190,10 @@ describe('SignTransactionHandler', () => {
         fee: expect.any(String),
         renderContext: {
           account: { id: account.id, address, type: account.type },
+          readableTransaction: expect.objectContaining({
+            account: address,
+            destinationTag: null,
+          }),
         },
         renderOptions: {
           loadPrice: true,

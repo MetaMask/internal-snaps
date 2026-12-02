@@ -7,7 +7,10 @@ import type {
 import { UserRejectedRequestError } from '@metamask/snaps-sdk';
 
 import type { XrplKeyringAccount } from '../../services/account';
-import { Transaction } from '../../services/transaction';
+import {
+  ReadableTransactionMapper,
+  Transaction,
+} from '../../services/transaction';
 import {
   assertMainnetTransaction,
   assertTransactionScope,
@@ -131,6 +134,9 @@ export class SignTransactionHandler extends BaseKeyringHandler<
         fee: transaction.fee.toString(),
         renderContext: {
           account,
+          readableTransaction: new ReadableTransactionMapper().map(
+            transaction,
+          ),
         },
         renderOptions: {
           loadPrice: true,
