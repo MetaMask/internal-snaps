@@ -2,21 +2,35 @@ import {
   noopAssetHandlers,
   wrapSnapHandlers,
 } from '@metamask/snap-networks-utils';
-import { Json } from '@metamask/utils';
 
-import { withCatchAndThrowSnapError } from './utils/errors';
+import {
+  clientRequestHandler,
+  cronjobHandler,
+  keyringHandler,
+  userInputHandler,
+} from './context';
+import { KEYRING_HANDLER_LOGGER_PREFIX } from './handlers';
+import { logger, withCatchAndThrowSnapError } from './utils';
 
-async function noopHandler(): Promise<Json> {
-  return Promise.resolve({} as Json);
-}
+const keyringLogger = logger.withPrefix(KEYRING_HANDLER_LOGGER_PREFIX);
+const clientRequestLogger = logger.withPrefix('[👋 ClientRequestHandler]');
 
 export const { onKeyringRequest, onUserInput, onClientRequest, onCronjob } =
-  wrapSnapHandlers(withCatchAndThrowSnapError, {
-    onKeyringRequest: noopHandler,
-    onUserInput: () => Promise.resolve(),
-    onClientRequest: noopHandler,
-    onCronjob: noopHandler,
-  });
+  wrapSnapHandlers(
+    withCatchAndThrowSnapError,
+    {
+      onKeyringRequest: async ({ origin, request }) =>
+        keyringHandler.handle(origin, request),
+      onUserInput: async (params) => userInputHandler.handle(params),
+      onClientRequest: async ({ request }) =>
+        clientRequestHandler.handle(request),
+      onCronjob: async ({ request }) => cronjobHandler.handle(request),
+    },
+    {
+      onKeyringRequest: keyringLogger.error.bind(keyringLogger),
+      onClientRequest: clientRequestLogger.error.bind(clientRequestLogger),
+    },
+  );
 
 export const {
   onAssetsLookup,
