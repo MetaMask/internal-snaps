@@ -15,10 +15,6 @@ import { SynchronizeService } from './SynchronizeService';
 
 const scope = KnownCaip2ChainId.Mainnet;
 
-// Do not `vi.mock('../../config')` here: package Vitest runs with `isolate:
-// false`, so a partial AppConfig mock would leak into later files in the same
-// worker (e.g. AssetMetadataService reading `AppConfig.api.staticApi`).
-
 const mockAccount = (
   id: string,
   address = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
