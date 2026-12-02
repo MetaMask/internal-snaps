@@ -13,11 +13,8 @@ import { OnChainAccount } from '../../services/on-chain-account/OnChainAccount';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverFeeException,
-  RequiresDestinationTagException,
   TransactionValidationException,
-  TrustlineExceedLimitException,
 } from '../../services/transaction/exceptions';
-import { TransactionAutofillerFillItems } from '../../services/transaction/TransactionAutofiller';
 import { ClientRequestMethod, MultiChainSendErrorCodes } from './api';
 import type { OnAmountInputJsonRpcRequest } from './api';
 import { OnAmountInputHandler } from './onAmountInput';
@@ -64,7 +61,7 @@ describe('OnAmountInputHandler', () => {
   type BuildHandlerResult = {
     handler: OnAmountInputHandler;
     onChainAccount: OnChainAccount | null;
-    createValidatedSendTransaction: ReturnType<typeof vi.fn>;
+    assertSenderCanCoverSendAmount: ReturnType<typeof vi.fn>;
     accountResolver: {
       resolveAccount: ReturnType<typeof vi.fn>;
     };
@@ -75,7 +72,7 @@ describe('OnAmountInputHandler', () => {
 
   function buildHandler(overrides?: {
     onChainAccount?: OnChainAccount | null;
-    createValidatedSendTransaction?: ReturnType<typeof vi.fn>;
+    assertSenderCanCoverSendAmount?: ReturnType<typeof vi.fn>;
     decimals?: number;
   }): BuildHandlerResult {
     const onChainAccount =
@@ -119,12 +116,12 @@ describe('OnAmountInputHandler', () => {
       }),
     };
 
-    const createValidatedSendTransaction =
-      overrides?.createValidatedSendTransaction ??
-      vi.fn().mockResolvedValue({});
+    const assertSenderCanCoverSendAmount =
+      overrides?.assertSenderCanCoverSendAmount ??
+      vi.fn().mockResolvedValue(undefined);
 
     const transactionService = {
-      createValidatedSendTransaction,
+      assertSenderCanCoverSendAmount,
     };
 
     const handler = new OnAmountInputHandler({
@@ -137,7 +134,7 @@ describe('OnAmountInputHandler', () => {
     return {
       handler,
       onChainAccount,
-      createValidatedSendTransaction,
+      assertSenderCanCoverSendAmount,
       accountResolver,
       assetMetadataService,
     };
@@ -166,36 +163,28 @@ describe('OnAmountInputHandler', () => {
   }
 
   it('throws InvalidParamsError when value has more decimal places than XRP allows', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
 
     await expect(
       handler.handle(baseRequest({ assetId: NATIVE, value: '1.1234567' })),
     ).rejects.toThrow(InvalidParamsError);
-    expect(createValidatedSendTransaction).not.toHaveBeenCalled();
+    expect(assertSenderCanCoverSendAmount).not.toHaveBeenCalled();
   });
 
-  it('returns valid when send validation succeeds', async () => {
-    const { handler, onChainAccount, createValidatedSendTransaction } =
+  it('returns valid when the sender balance check succeeds', async () => {
+    const { handler, onChainAccount, assertSenderCanCoverSendAmount } =
       buildHandler();
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
       valid: true,
       errors: [],
     });
-    expect(createValidatedSendTransaction).toHaveBeenCalledWith({
+    expect(assertSenderCanCoverSendAmount).toHaveBeenCalledWith({
       onChainAccount,
       scope,
       assetId,
       amount: new BigNumber('1'),
-      destination: address,
-      skipExceptions: [
-        TrustlineExceedLimitException,
-        RequiresDestinationTagException,
-      ],
       useCache: true,
-      autoFill: {
-        fillItems: new Set([TransactionAutofillerFillItems.fee]),
-      },
     });
   });
 
@@ -211,21 +200,21 @@ describe('OnAmountInputHandler', () => {
     );
   });
 
-  it('uses the sender as destination even when params.toAddress is set', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
+  it('ignores params.toAddress (destination is not part of the balance check)', async () => {
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
 
     await handler.handle(baseRequest({ toAddress: destinationAddress }));
 
-    expect(createValidatedSendTransaction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        destination: address,
+    expect(assertSenderCanCoverSendAmount).toHaveBeenCalledWith(
+      expect.not.objectContaining({
+        destination: expect.anything(),
       }),
     );
   });
 
   it('maps InsufficientBalanceException to InsufficientBalance', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceException('0', '1', assetId),
     );
 
@@ -236,8 +225,8 @@ describe('OnAmountInputHandler', () => {
   });
 
   it('maps InsufficientBalanceToCoverFeeException to InsufficientBalanceToCoverFee', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceToCoverFeeException('0', '12'),
     );
 
@@ -250,8 +239,8 @@ describe('OnAmountInputHandler', () => {
   });
 
   it('maps TransactionValidationException to Invalid', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new TransactionValidationException('nope'),
     );
 
@@ -271,8 +260,8 @@ describe('OnAmountInputHandler', () => {
   });
 
   it('maps unexpected Error to Invalid', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
-    createValidatedSendTransaction.mockRejectedValueOnce(new Error('boom'));
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(new Error('boom'));
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
       valid: false,

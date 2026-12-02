@@ -7,10 +7,7 @@ import type { TransactionService } from '../../services/transaction';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverFeeException,
-  RequiresDestinationTagException,
-  TrustlineExceedLimitException,
 } from '../../services/transaction/exceptions';
-import { TransactionAutofillerFillItems } from '../../services/transaction/TransactionAutofiller';
 import { toLedgerSendAmount } from '../../utils';
 import type {
   AccountResolver,
@@ -60,13 +57,12 @@ export class OnAmountInputHandler extends BaseClientRequestHandler<
   }
 
   /**
-   * Preflight-validates a send amount for an asset transfer by building a
-   * validated send transaction (balance and fee checks only; nothing is signed
-   * or submitted). Uses cached network reads and fee-only autofill so repeated
-   * amount checks stay responsive.
+   * Baseline amount check while the user types: keyring balance + fee only.
+   * Does not preload issuers or destinations — Max / confirmSend own those.
    *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
-   * @param request - JSON-RPC request with `assetId` and `value` (positive amount string). Optional `toAddress` is ignored; destination validation happens in `confirmSend` (`scope` is derived from `assetId`).
+   * @param request - JSON-RPC request with `assetId` and `value`. Optional
+   * `toAddress` is ignored (`scope` is derived from `assetId`).
    * @returns Validation result with `valid` and optional error codes.
    */
   protected async execute(
@@ -85,27 +81,12 @@ export class OnAmountInputHandler extends BaseClientRequestHandler<
         decimals,
       );
 
-      await this.#transactionService.createValidatedSendTransaction({
+      await this.#transactionService.assertSenderCanCoverSendAmount({
         onChainAccount,
         scope,
         assetId,
         amount: ledgerAmount,
-        // Always use self account as destination to bypass the error from the destination validation.
-        // We validate the destination in the send transaction handler.
-        destination: onChainAccount.accountId,
-        // Skip dest-tag / trust-line limit checks for self-sends (amount-only preflight).
-        skipExceptions: [
-          TrustlineExceedLimitException,
-          RequiresDestinationTagException,
-        ],
-        // Use cached network reads so repeated amount checks stay fast.
         useCache: true,
-        autoFill: {
-          fillItems: new Set([
-            // Only fill fee to avoid unnecessary network reads.
-            TransactionAutofillerFillItems.fee,
-          ]),
-        },
       });
 
       return {
