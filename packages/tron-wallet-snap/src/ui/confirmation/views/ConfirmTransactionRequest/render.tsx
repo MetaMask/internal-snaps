@@ -17,7 +17,7 @@ import { Network } from '../../../../constants';
 import snapContext from '../../../../context';
 import type { AssetEntity } from '../../../../entities/assets';
 import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
-import type { ComputeFeeResult } from '../../../../services/send/types';
+import type { Fee, ResourceUsage } from '../../../../services/send/types';
 import type { UnencryptedStateValue } from '../../../../services/state/stateTypes';
 import type { TransactionScanService } from '../../../../services/transaction-scan/TransactionScanService';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
@@ -37,6 +37,7 @@ export const DEFAULT_CONFIRMATION_CONTEXT: ConfirmTransactionRequestContext = {
   toAddress: null,
   amount: null,
   fees: [],
+  resources: { energy: '0', bandwidth: '0' },
   asset: {
     assetType: `${Network.Mainnet}/slip44:195`,
     keyringAccountId: '',
@@ -172,7 +173,8 @@ type IncomingContext = {
   fromAddress: string;
   toAddress: string;
   amount: string;
-  fees: ComputeFeeResult;
+  fees: Fee[];
+  resources: ResourceUsage;
   asset: AssetEntity;
   origin: string;
   accountType: string;

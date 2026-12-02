@@ -67,6 +67,7 @@ describe('ConfirmTransactionRequest', () => {
     toAddress: 'TQkE4s6hQqxym4fYvtVLNEGPsaAChFqxPk',
     amount: '1',
     fees: [],
+    resources: { energy: '0', bandwidth: '0' },
     asset: {
       assetType: `${Network.Mainnet}/slip44:195`,
       keyringAccountId: 'account-1',

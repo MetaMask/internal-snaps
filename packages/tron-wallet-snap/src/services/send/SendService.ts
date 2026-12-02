@@ -115,12 +115,10 @@ export class SendService {
     /**
      * Get the user's current balances for the asset being sent and TRX (for fees).
      */
-    const [assetBalance, nativeTokenAsset, bandwidthAsset, energyAsset] =
+    const [assetBalance, nativeTokenAsset] =
       await this.#assetsService.getAccountAssetsByIDs(fromAccountId, [
         asset.assetType,
         nativeTokenId,
-        Networks[scope].bandwidth.id,
-        Networks[scope].energy.id,
       ]);
 
     const assetToSendBalance = assetBalance
@@ -128,12 +126,6 @@ export class SendService {
       : ZERO;
     const nativeTokenBalance = nativeTokenAsset
       ? new BigNumber(nativeTokenAsset.uiAmount)
-      : ZERO;
-    const availableBandwidth = bandwidthAsset
-      ? new BigNumber(bandwidthAsset.rawAmount)
-      : ZERO;
-    const availableEnergy = energyAsset
-      ? new BigNumber(energyAsset.rawAmount)
       : ZERO;
 
     /**
@@ -168,11 +160,9 @@ export class SendService {
      * - Energy costs (or TRX if insufficient energy)
      * - Account activation fee (1 TRX if recipient is not activated)
      */
-    const fees = await this.#feeCalculatorService.computeFee({
+    const { fees } = await this.#feeCalculatorService.computeFee({
       scope,
       transaction,
-      availableEnergy,
-      availableBandwidth,
       feeLimit,
     });
 

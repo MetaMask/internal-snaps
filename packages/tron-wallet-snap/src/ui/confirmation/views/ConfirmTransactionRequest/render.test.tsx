@@ -129,6 +129,7 @@ const defaultIncomingContext = {
   toAddress: 'TQkE4s6hQqxym4fYvtVLNEGPsaAChFqxPk',
   amount: '1',
   fees: [] as never[],
+  resources: { energy: '0', bandwidth: '0' },
   asset: mockAsset,
   origin: DEFAULT_METAMASK_ORIGIN,
   accountType: 'tron:eoa',
@@ -230,7 +231,12 @@ async function withRender(
     render(
       mockSnapClient as unknown as SnapClient,
       mockState as unknown as IStateManager<UnencryptedStateValue>,
-      { ...defaultIncomingContext, ...contextOverrides },
+      {
+        ...defaultIncomingContext,
+        ...contextOverrides,
+        resources:
+          contextOverrides?.resources ?? defaultIncomingContext.resources,
+      },
     );
 
   await testFunction({

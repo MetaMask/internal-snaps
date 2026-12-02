@@ -204,6 +204,7 @@ function buildMockInterfaceContext(
     },
     accountType: 'tron:eoa',
     ...overrides,
+    resources: overrides.resources ?? { energy: '0', bandwidth: '0' },
   };
 }
 
@@ -255,6 +256,7 @@ function buildMockSignTransactionInterfaceContext(
     feesFetchStatus: FetchStatus.Fetched,
     isInsufficientBalance: false,
     ...overrides,
+    resources: overrides.resources ?? { energy: '0', bandwidth: '0' },
   };
 }
 

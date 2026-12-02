@@ -4,8 +4,7 @@ import { Box, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 import type { IconProps } from '@metamask/snaps-sdk/jsx';
 
 import type { SpotPrices } from '../../../clients/price-api/types';
-import { KnownCaip19Id } from '../../../constants';
-import type { ComputeFeeResult } from '../../../services/send/types';
+import type { Fee, ResourceUsage } from '../../../services/send/types';
 import { FetchStatus } from '../../../types/snap';
 import type { Preferences } from '../../../types/snap';
 import { formatFiat } from '../../../utils/formatFiat';
@@ -13,17 +12,18 @@ import { i18n } from '../../../utils/i18n';
 import { isFetchStatusLoadingOrFetching } from '../../../utils/isFetchStatusLoadingOrFetching';
 import { tokenToFiat } from '../../../utils/tokenToFiat';
 
-const RESOURCE_ICONS: Partial<Record<string, IconProps['name']>> = {
-  [KnownCaip19Id.BandwidthMainnet]: 'connect',
-  [KnownCaip19Id.BandwidthNile]: 'connect',
-  [KnownCaip19Id.BandwidthShasta]: 'connect',
-  [KnownCaip19Id.EnergyMainnet]: 'flash',
-  [KnownCaip19Id.EnergyNile]: 'flash',
-  [KnownCaip19Id.EnergyShasta]: 'flash',
-};
+const RESOURCE_ROWS: {
+  type: keyof ResourceUsage;
+  unit: string;
+  iconName: IconProps['name'];
+}[] = [
+  { type: 'energy', unit: 'ENERGY', iconName: 'flash' },
+  { type: 'bandwidth', unit: 'BANDWIDTH', iconName: 'connect' },
+];
 
 type FeesProps = {
-  fees: ComputeFeeResult;
+  fees: Fee[];
+  resources: ResourceUsage;
   preferences: Preferences;
   tokenPrices?: SpotPrices;
   tokenPricesFetchStatus?: FetchStatus;
@@ -31,6 +31,7 @@ type FeesProps = {
 
 export const Fees = ({
   fees,
+  resources,
   preferences,
   tokenPrices = {},
   tokenPricesFetchStatus = FetchStatus.Initial,
@@ -38,32 +39,15 @@ export const Fees = ({
   const translate = i18n(preferences.locale);
   const priceLoading = isFetchStatusLoadingOrFetching(tokenPricesFetchStatus);
 
-  /**
-   * Make sure the TRX is shown first for cases where both
-   * TRX and a resource are used.
-   */
-  const sortedFees = [...fees].sort((feeA, feeB) => {
-    const isTrxA = feeA.asset.unit === 'TRX';
-    const isTrxB = feeB.asset.unit === 'TRX';
-
-    if (isTrxA && !isTrxB) {
-      return -1;
-    }
-    if (!isTrxA && isTrxB) {
-      return 1;
-    }
-    return 0;
-  });
-
   return (
     <Box>
-      {sortedFees.map((feeItem, index) => {
+      {fees.map((feeItem, index) => {
         // Get the price for this specific fee asset
         const feePrice = tokenPrices[feeItem.asset.type]?.price ?? null;
 
         return (
           <Box
-            key={`${feeItem.asset.type}-${feeItem.asset.unit}-${index}`}
+            key={`${feeItem.asset.type}-${feeItem.asset.unit}`}
             alignment="space-between"
             direction="horizontal"
           >
@@ -81,7 +65,6 @@ export const Fees = ({
               amount={feeItem.asset.amount}
               symbol={feeItem.asset.unit}
               iconUrl={feeItem.asset.iconUrl}
-              iconName={RESOURCE_ICONS[feeItem.asset.type]}
               fiat={
                 feePrice
                   ? formatFiat(
@@ -93,6 +76,19 @@ export const Fees = ({
               }
               isFiatLoading={priceLoading}
             />
+          </Box>
+        );
+      })}
+      {RESOURCE_ROWS.map(({ type, unit, iconName }) => {
+        const amount = resources[type];
+        if (Number(amount) === 0) {
+          return null;
+        }
+
+        return (
+          <Box key={type} alignment="space-between" direction="horizontal">
+            <Box>{null}</Box>
+            <Asset amount={amount} symbol={unit} iconName={iconName} />
           </Box>
         );
       })}

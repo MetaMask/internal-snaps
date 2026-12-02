@@ -106,7 +106,6 @@ describe('KeyringHandler', () => {
       fetchAccountAssetsFromTrongrid: vi
         .fn()
         .mockResolvedValue([mockLiveAsset, mockShastaAsset]),
-      saveMany: vi.fn().mockResolvedValue(undefined),
     } as unknown as Mocked<AssetsService>;
     mockTransactionsService = {
       checkAddressActivity: vi.fn(),
@@ -702,10 +701,6 @@ describe('KeyringHandler', () => {
       expect(
         mockAssetsService.fetchAccountAssetsFromTrongrid,
       ).toHaveBeenCalledWith(mockAccount);
-      expect(mockAssetsService.saveMany).toHaveBeenCalledWith([
-        mockLiveAsset,
-        mockShastaAsset,
-      ]);
     });
 
     it('propagates fetch failures', async () => {
@@ -742,10 +737,35 @@ describe('KeyringHandler', () => {
       expect(
         mockAssetsService.fetchAccountAssetsFromTrongrid,
       ).toHaveBeenCalledWith(mockAccount);
-      expect(mockAssetsService.saveMany).toHaveBeenCalledWith([
-        mockLiveAsset,
-        mockShastaAsset,
+    });
+
+    it('forwards the native balance metadata', async () => {
+      const metadata = {
+        energy: { available: '400', limit: '500' },
+        bandwidth: { available: '925', limit: '1000' },
+        staking: {
+          energy: '305',
+          bandwidth: '206',
+          rewards: '7',
+          inLockPeriod: '11',
+          readyForWithdrawal: '12',
+        },
+      };
+      mockAssetsService.fetchAccountAssetsFromTrongrid.mockResolvedValue([
+        { ...mockLiveAsset, metadata },
       ]);
+
+      const result = await keyringHandler.getAccountBalances(mockAccount.id, [
+        KnownCaip19Id.TrxMainnet,
+      ]);
+
+      expect(result).toStrictEqual({
+        [KnownCaip19Id.TrxMainnet]: {
+          amount: '1',
+          unit: 'TRX',
+          metadata,
+        },
+      });
     });
 
     it('excludes token assets with zero balance', async () => {

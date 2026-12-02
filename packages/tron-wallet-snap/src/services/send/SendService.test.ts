@@ -368,8 +368,6 @@ describe('SendService', () => {
 
     const scope = Network.Mainnet;
     const nativeTokenId = Networks[scope].nativeToken.id;
-    const bandwidthId = Networks[scope].bandwidth.id;
-    const energyId = Networks[scope].energy.id;
 
     const createNativeAsset = (): AssetEntity => ({
       assetType: nativeTokenId,
@@ -543,26 +541,20 @@ describe('SendService', () => {
         ]);
 
         // Fee is 0 TRX (user has enough bandwidth)
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'BANDWIDTH',
-              type: bandwidthId,
-              amount: '266',
-              fungible: true,
-            },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '266' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -575,7 +567,7 @@ describe('SendService', () => {
         expect(result).toStrictEqual({ valid: true });
         expect(mockAssetsService.getAccountAssetsByIDs).toHaveBeenCalledWith(
           TEST_ACCOUNT_ID,
-          [nativeTokenId, nativeTokenId, bandwidthId, energyId],
+          [nativeTokenId, nativeTokenId],
         );
       });
 
@@ -621,17 +613,20 @@ describe('SendService', () => {
 
         // Fee is 2 TRX (user has no bandwidth, must pay in TRX)
         // Total needed: 99 + 2 = 101 TRX, but user only has 100
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '2',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '2',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -661,17 +656,20 @@ describe('SendService', () => {
 
         // Fee is 2 TRX
         // Total needed: 98 + 2 = 100 TRX, user has exactly 100
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '2',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '2',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -699,35 +697,20 @@ describe('SendService', () => {
         ]);
 
         // Fee is 3 TRX (energy overage)
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '3',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '3',
+                fungible: true,
+              },
             },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'ENERGY',
-              type: energyId,
-              amount: '50000',
-              fungible: true,
-            },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'BANDWIDTH',
-              type: bandwidthId,
-              amount: '345',
-              fungible: true,
-            },
-          },
-        ]);
+          ],
+          resources: { energy: '50000', bandwidth: '345' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -780,17 +763,20 @@ describe('SendService', () => {
         ]);
 
         // Fee is 10 TRX (no energy/bandwidth, everything paid in TRX)
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '10',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '10',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -819,17 +805,20 @@ describe('SendService', () => {
         ]);
 
         // Fee is exactly 5 TRX
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '5',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '5',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -883,17 +872,20 @@ describe('SendService', () => {
         ]);
 
         // Fee is 0.5 TRX
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0.5',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0.5',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -919,35 +911,20 @@ describe('SendService', () => {
         ]);
 
         // Fee is 0 TRX (user has enough bandwidth and energy)
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'ENERGY',
-              type: energyId,
-              amount: '65000',
-              fungible: true,
-            },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'BANDWIDTH',
-              type: bandwidthId,
-              amount: '345',
-              fungible: true,
-            },
-          },
-        ]);
+          ],
+          resources: { energy: '65000', bandwidth: '345' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -973,26 +950,20 @@ describe('SendService', () => {
         ]);
 
         // Fee includes 1 TRX activation fee
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1', // 1 TRX activation fee
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1', // 1 TRX activation fee
+                fungible: true,
+              },
             },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'BANDWIDTH',
-              type: bandwidthId,
-              amount: '266',
-              fungible: true,
-            },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '266' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -1018,26 +989,20 @@ describe('SendService', () => {
         ]);
 
         // Fee includes 1 TRX activation fee
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1', // 1 TRX activation fee
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1', // 1 TRX activation fee
+                fungible: true,
+              },
             },
-          },
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'BANDWIDTH',
-              type: bandwidthId,
-              amount: '266',
-              fungible: true,
-            },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '266' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -1067,17 +1032,20 @@ describe('SendService', () => {
           createAssetBalance({ rawAmount: '0' }),
         ]);
 
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         await sendService.validateSend({
           scope,
@@ -1098,8 +1066,6 @@ describe('SendService', () => {
         expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
           scope,
           transaction: expect.objectContaining({ txID: 'mock-tx-id' }),
-          availableEnergy: expect.any(BigNumber),
-          availableBandwidth: expect.any(BigNumber),
         });
       });
 
@@ -1114,17 +1080,20 @@ describe('SendService', () => {
           createAssetBalance({ rawAmount: '0' }),
         ]);
 
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         await sendService.validateSend({
           scope,
@@ -1153,17 +1122,20 @@ describe('SendService', () => {
           createAssetBalance({ rawAmount: '100000' }),
         ]);
 
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         await sendService.validateSend({
           scope,
@@ -1198,17 +1170,20 @@ describe('SendService', () => {
           createAssetBalance({ rawAmount: '1000' }),
           createAssetBalance({ rawAmount: '0' }),
         ]);
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         await sendService.validateSend({
           scope,
@@ -1231,8 +1206,6 @@ describe('SendService', () => {
               fee_limit: FEE_LIMIT,
             }),
           }),
-          availableEnergy: expect.any(BigNumber),
-          availableBandwidth: expect.any(BigNumber),
           feeLimit: FEE_LIMIT,
         });
       });
@@ -1314,17 +1287,20 @@ describe('SendService', () => {
           createAssetBalance({ rawAmount: '1000' }),
           createAssetBalance({ rawAmount: '0' }),
         ]);
-        mockFeeCalculatorService.computeFee.mockResolvedValue([
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-        ]);
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const result = await sendService.validateSend({
           scope,
@@ -1343,8 +1319,6 @@ describe('SendService', () => {
         expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
           scope,
           transaction: expect.objectContaining({ txID: 'mock-tx-id' }),
-          availableEnergy: expect.any(BigNumber),
-          availableBandwidth: expect.any(BigNumber),
         });
       });
     });

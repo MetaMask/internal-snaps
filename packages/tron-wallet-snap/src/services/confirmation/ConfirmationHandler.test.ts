@@ -5,14 +5,13 @@ import type {
   ExtendedKeyringAccount,
   IStateManager,
 } from '@metamask/snap-networks-utils';
-import { BigNumber } from 'bignumber.js';
 import type { Types as TronwebTypes } from 'tronweb';
 import type { Mocked, Mock } from 'vitest';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
-import { KnownCaip19Id, Network, ZERO } from '../../constants';
-import type { AssetEntity, ResourceAsset } from '../../entities/assets';
+import { Network } from '../../constants';
+import type { AssetEntity } from '../../entities/assets';
 import { TronMultichainMethod } from '../../handlers/keyring/keyring-types';
 import * as KnownAssetIcon from '../../ui/confirmation/utils/getIconUrlForKnownAsset';
 import * as ConfirmSignMessageRender from '../../ui/confirmation/views/ConfirmSignMessage/render';
@@ -22,10 +21,8 @@ import type { ConfirmSignTransactionResult } from '../../ui/confirmation/views/C
 import * as ConfirmTransactionRequestRender from '../../ui/confirmation/views/ConfirmTransactionRequest/render';
 import type { ConfirmTransactionRequestResult } from '../../ui/confirmation/views/ConfirmTransactionRequest/types';
 import { mockLogger } from '../../utils/mockLogger';
-import type { AssetsService } from '../assets/AssetsService';
-import { AssetFetchError } from '../assets/errors';
 import type { FeeCalculatorService } from '../send/FeeCalculatorService';
-import type { ComputeFeeResult } from '../send/types';
+import type { ComputeFeeResult, Fee, ResourceUsage } from '../send/types';
 import type { UnencryptedStateValue } from '../state/stateTypes';
 import { ConfirmationHandler } from './ConfirmationHandler';
 
@@ -62,7 +59,7 @@ const mockAccount: ExtendedKeyringAccount = {
   index: 0,
 };
 
-const defaultFees: ComputeFeeResult = [
+const defaultFees: Fee[] = [
   {
     type: FeeType.Base,
     asset: {
@@ -73,6 +70,13 @@ const defaultFees: ComputeFeeResult = [
     },
   },
 ];
+
+const defaultResources: ResourceUsage = { energy: '0', bandwidth: '0' };
+
+const defaultFeeResult: ComputeFeeResult = {
+  fees: defaultFees,
+  resources: defaultResources,
+};
 
 type WithConfirmationHandlerCallback<ReturnValue> = (payload: {
   handler: InstanceType<typeof ConfirmationHandler>;
@@ -94,7 +98,6 @@ type WithConfirmationHandlerCallback<ReturnValue> = (payload: {
       };
     };
   };
-  mockAssetsService: Mocked<Pick<AssetsService, 'fetchAccountResources'>>;
   mockFeeCalculatorService: Mocked<Pick<FeeCalculatorService, 'computeFee'>>;
 }) => Promise<ReturnValue> | ReturnValue;
 
@@ -126,19 +129,10 @@ async function withConfirmationHandler<ReturnValue>(
     createClient: vi.fn().mockReturnValue(mockTronWeb),
   };
 
-  const mockAssetsService: Mocked<
-    Pick<AssetsService, 'fetchAccountResources'>
-  > = {
-    fetchAccountResources: vi.fn().mockResolvedValue({
-      bandwidth: null,
-      energy: null,
-    }),
-  };
-
   const mockFeeCalculatorService: Mocked<
     Pick<FeeCalculatorService, 'computeFee'>
   > = {
-    computeFee: vi.fn().mockResolvedValue(defaultFees),
+    computeFee: vi.fn().mockResolvedValue(defaultFeeResult),
   };
 
   const mockSnapClient: Mocked<
@@ -178,7 +172,6 @@ async function withConfirmationHandler<ReturnValue>(
     snapClient: mockSnapClient as unknown as SnapClient,
     state: mockState as unknown as IStateManager<UnencryptedStateValue>,
     tronWebFactory: mockTronWebFactory as unknown as TronWebFactory,
-    assetsService: mockAssetsService as unknown as AssetsService,
     feeCalculatorService:
       mockFeeCalculatorService as unknown as FeeCalculatorService,
     logger: mockLogger,
@@ -191,7 +184,6 @@ async function withConfirmationHandler<ReturnValue>(
     mockState,
     mockTronWebFactory,
     mockTronWeb,
-    mockAssetsService,
     mockFeeCalculatorService,
   });
 }
@@ -290,135 +282,6 @@ describe('ConfirmationHandler', () => {
       });
     });
 
-    it('fetches bandwidth and energy assets for fee computation', async () => {
-      await withConfirmationHandler(async ({ handler, mockAssetsService }) => {
-        await handler.confirmClaimUnstakedTrx({
-          account: mockAccount,
-          scope: Network.Mainnet,
-        });
-
-        expect(mockAssetsService.fetchAccountResources).toHaveBeenCalledWith(
-          mockAccount,
-          Network.Mainnet,
-        );
-      });
-    });
-
-    it('uses ZERO when bandwidth and energy assets are null', async () => {
-      await withConfirmationHandler(
-        async ({ handler, mockAssetsService, mockFeeCalculatorService }) => {
-          mockAssetsService.fetchAccountResources.mockResolvedValue({
-            bandwidth: null,
-            energy: null,
-          });
-
-          await handler.confirmClaimUnstakedTrx({
-            account: mockAccount,
-            scope: Network.Mainnet,
-          });
-
-          expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
-            scope: Network.Mainnet,
-
-            transaction: { raw_data: {} },
-            availableEnergy: ZERO,
-            availableBandwidth: ZERO,
-          });
-        },
-      );
-    });
-
-    it('falls back to ZERO fees when fetching fresh resources fails with an AssetFetchError', async () => {
-      await withConfirmationHandler(
-        async ({
-          handler,
-          mockAssetsService,
-          mockSnapClient,
-          mockFeeCalculatorService,
-        }) => {
-          mockAssetsService.fetchAccountResources.mockRejectedValue(
-            new AssetFetchError('Failed to fetch account info'),
-          );
-
-          const result = await handler.confirmClaimUnstakedTrx({
-            account: mockAccount,
-            scope: Network.Mainnet,
-          });
-
-          expect(result).toBe(true);
-          expect(mockSnapClient.trackError).toHaveBeenCalledWith(
-            expect.any(AssetFetchError),
-          );
-          expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
-            scope: Network.Mainnet,
-
-            transaction: { raw_data: {} },
-            availableEnergy: ZERO,
-            availableBandwidth: ZERO,
-          });
-        },
-      );
-    });
-
-    it('rethrows unexpected errors from fetching fresh resources', async () => {
-      await withConfirmationHandler(async ({ handler, mockAssetsService }) => {
-        mockAssetsService.fetchAccountResources.mockRejectedValue(
-          new Error('boom'),
-        );
-
-        await expect(
-          handler.confirmClaimUnstakedTrx({
-            account: mockAccount,
-            scope: Network.Mainnet,
-          }),
-        ).rejects.toThrow('boom');
-      });
-    });
-
-    it('uses actual asset amounts when bandwidth and energy assets exist', async () => {
-      await withConfirmationHandler(
-        async ({ handler, mockAssetsService, mockFeeCalculatorService }) => {
-          const bandwidthAsset: ResourceAsset = {
-            assetType: KnownCaip19Id.BandwidthMainnet,
-            keyringAccountId: TEST_ACCOUNT_ID,
-            network: Network.Mainnet,
-            symbol: 'Bandwidth',
-            decimals: 0,
-            rawAmount: '5000',
-            uiAmount: '5000',
-            iconUrl: '',
-          };
-          const energyAsset: ResourceAsset = {
-            assetType: KnownCaip19Id.EnergyMainnet,
-            keyringAccountId: TEST_ACCOUNT_ID,
-            network: Network.Mainnet,
-            symbol: 'Energy',
-            decimals: 0,
-            rawAmount: '3000',
-            uiAmount: '3000',
-            iconUrl: '',
-          };
-          mockAssetsService.fetchAccountResources.mockResolvedValue({
-            bandwidth: bandwidthAsset,
-            energy: energyAsset,
-          });
-
-          await handler.confirmClaimUnstakedTrx({
-            account: mockAccount,
-            scope: Network.Mainnet,
-          });
-
-          expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
-            scope: Network.Mainnet,
-
-            transaction: { raw_data: {} },
-            availableEnergy: new BigNumber('3000'),
-            availableBandwidth: new BigNumber('5000'),
-          });
-        },
-      );
-    });
-
     it('throws InternalError when getPreferences fails', async () => {
       await withConfirmationHandler(async ({ handler, mockSnapClient }) => {
         const error = new Error('preferences unavailable');
@@ -440,17 +303,20 @@ describe('ConfirmationHandler', () => {
       await withConfirmationHandler(
         async ({ handler, mockFeeCalculatorService }) => {
           const feeAssetType = `${Network.Mainnet}/slip44:195` as const;
-          const feesWithIcon: ComputeFeeResult = [
-            {
-              type: FeeType.Base,
-              asset: {
-                unit: 'TRX',
-                type: feeAssetType,
-                amount: '1000000',
-                fungible: true,
+          const feesWithIcon: ComputeFeeResult = {
+            fees: [
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: feeAssetType,
+                  amount: '1000000',
+                  fungible: true,
+                },
               },
-            },
-          ];
+            ],
+            resources: { energy: '0', bandwidth: '0' },
+          };
           mockFeeCalculatorService.computeFee.mockResolvedValue(feesWithIcon);
 
           await handler.confirmClaimUnstakedTrx({
@@ -494,6 +360,7 @@ describe('ConfirmationHandler', () => {
       toAddress: 'TDestinationAddress123456789012345',
       amount: '1000000',
       fees: defaultFees,
+      resources: defaultResources,
       asset: mockAsset,
       accountType: 'tron:eoa',
       origin: DEFAULT_METAMASK_ORIGIN,

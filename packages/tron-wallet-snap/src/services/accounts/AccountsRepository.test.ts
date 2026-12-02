@@ -16,7 +16,6 @@ function createEmptyState(
 ): InMemoryState<UnencryptedStateValue> {
   return new InMemoryState<UnencryptedStateValue>({
     keyringAccounts,
-    assets: {},
     transactions: {},
     mapInterfaceNameToId: {},
   });
