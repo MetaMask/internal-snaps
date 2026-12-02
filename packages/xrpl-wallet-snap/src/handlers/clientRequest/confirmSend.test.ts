@@ -274,6 +274,52 @@ describe('ConfirmSendHandler', () => {
     expect(analyticsService.trackTransactionApproved).not.toHaveBeenCalled();
   });
 
+  it.each([null, '', '   ', undefined] as const)(
+    'treats missing or blank destinationTag (%j) as absent on confirm',
+    async (destinationTag) => {
+      const {
+        handler,
+        createValidatedSendTransaction,
+        confirmationUIController,
+      } = buildHandler();
+      confirmationUIController.renderConfirmationDialog.mockResolvedValue({
+        confirmed: true,
+        destinationTag,
+      });
+
+      expect(await handler.handle(request())).toStrictEqual({
+        valid: true,
+        errors: [],
+        transactionId: txHash,
+      });
+      // Post-confirm rebuild must not invent a destinationTag.
+      expect(
+        createValidatedSendTransaction.mock.calls.at(-1)?.[0].destinationTag,
+      ).toBeUndefined();
+    },
+  );
+
+  it('passes a supplied destinationTag into the post-confirm rebuild', async () => {
+    const {
+      handler,
+      createValidatedSendTransaction,
+      confirmationUIController,
+    } = buildHandler();
+    confirmationUIController.renderConfirmationDialog.mockResolvedValue({
+      confirmed: true,
+      destinationTag: '4242',
+    });
+
+    expect(await handler.handle(request())).toStrictEqual({
+      valid: true,
+      errors: [],
+      transactionId: txHash,
+    });
+    expect(
+      createValidatedSendTransaction.mock.calls.at(-1)?.[0].destinationTag,
+    ).toBe(4242);
+  });
+
   it('still returns transactionId when track scheduling fails after submit', async () => {
     const { TrackTransactionHandler } =
       await import('../cronjob/trackTransaction');

@@ -378,7 +378,18 @@ export class ConfirmSendHandler extends BaseConfirmHandler<
 
     const confirmed = Boolean(result.confirmed);
     const rawTag = result.destinationTag;
-    let destinationTag: number | undefined;
+
+    // Confirm buttons return `destinationTag: null` when none was entered.
+    // Treat missing / blank tags as absent; only validate a supplied tag.
+    if (
+      rawTag === undefined ||
+      rawTag === null ||
+      (typeof rawTag === 'string' && rawTag.trim() === '')
+    ) {
+      return { confirmed, context: {} };
+    }
+
+    let destinationTag: number;
     try {
       destinationTag = ValidDestinationTagStruct.create(rawTag);
     } catch {
