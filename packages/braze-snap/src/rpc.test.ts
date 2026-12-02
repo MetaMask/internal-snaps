@@ -1,8 +1,8 @@
 import type { JsonRpcRequest } from '@metamask/utils';
 
-import { mockBrazeSdk } from '../tests/braze';
+import { mockBrazeBanner, mockBrazeSdk } from '../tests/braze';
 import { stubSnap } from '../tests/snap';
-import { SESSION_TIMEOUT_SECONDS } from './constants';
+import { BANNER_CUSTOM_EVENTS, SESSION_TIMEOUT_SECONDS } from './constants';
 import { BrazeMethod, onClientRequest } from './rpc';
 import { resetRuntime } from './runtime';
 import { resetStorage } from './storage';
@@ -243,6 +243,182 @@ describe('onClientRequest', () => {
       });
 
       expect(changeUser).toHaveBeenCalledWith('profile-id');
+    });
+  });
+
+  describe('getBanner', () => {
+    const bannerParams = {
+      placementId: 'extension-wallet-home',
+      profileId: 'profile-id',
+      config: PARAMS.config,
+    };
+
+    it('returns null without refreshing when the SDK user does not match profileId', async () => {
+      const sdk = mockBrazeSdk('other-profile');
+
+      expect(await call(BrazeMethod.GetBanner, bannerParams)).toBeNull();
+      expect(sdk.requestBannersRefresh).not.toHaveBeenCalled();
+    });
+
+    it('returns null when the user has not been identified yet', async () => {
+      const sdk = mockBrazeSdk();
+
+      expect(await call(BrazeMethod.GetBanner, bannerParams)).toBeNull();
+      expect(sdk.requestBannersRefresh).not.toHaveBeenCalled();
+    });
+
+    it('refreshes and returns sanitized banner fields without HTML', async () => {
+      const sdk = mockBrazeSdk('profile-id');
+      sdk.getBanner.mockReturnValue(mockBrazeBanner());
+
+      const banner = await call(BrazeMethod.GetBanner, bannerParams);
+
+      expect(sdk.requestBannersRefresh).toHaveBeenCalledWith([
+        'extension-wallet-home',
+      ]);
+      expect(banner).toStrictEqual({
+        id: 'banner-1',
+        placementId: 'extension-wallet-home',
+        isControl: false,
+        title: 'Swap',
+        body: 'Try swaps',
+        imageUrl: 'https://cdn.example/banner.png',
+        ctaLabel: 'Open',
+        deeplink: 'https://link.metamask.io/swap',
+      });
+    });
+
+    it('rejects invalid getBanner params', async () => {
+      await expect(
+        call(BrazeMethod.GetBanner, { ...bannerParams, placementId: '' }),
+      ).rejects.toThrow(expect.objectContaining({ code: -32602 }));
+    });
+  });
+
+  describe('logBannerInteraction', () => {
+    const interactionParams = {
+      placementId: 'extension-wallet-home',
+      bannerId: 'banner-1',
+      profileId: 'profile-id',
+      interaction: 'impression' as const,
+      config: PARAMS.config,
+    };
+
+    it('returns logged: false when user does not match', async () => {
+      const noUser = mockBrazeSdk();
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: false, flushed: false });
+      expect(noUser.logBannerImpressions).not.toHaveBeenCalled();
+    });
+
+    it('returns logged: false when banner is missing or bannerId differs', async () => {
+      const noBanner = mockBrazeSdk('profile-id');
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: false, flushed: false });
+      expect(noBanner.logBannerImpressions).not.toHaveBeenCalled();
+
+      noBanner.getBanner.mockReturnValue(
+        mockBrazeBanner({ id: 'different-banner' }),
+      );
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: false, flushed: false });
+      expect(noBanner.logBannerImpressions).not.toHaveBeenCalled();
+    });
+
+    it('logs impression, click, and dismiss with custom events and flushes when SDK accepts', async () => {
+      const sdk = mockBrazeSdk('profile-id');
+      const banner = mockBrazeBanner();
+      sdk.getBanner.mockReturnValue(banner);
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, {
+          ...interactionParams,
+          interaction: 'impression',
+        }),
+      ).toStrictEqual({ logged: true, flushed: true });
+      expect(sdk.logBannerImpressions).toHaveBeenCalledWith([
+        'extension-wallet-home',
+      ]);
+      expect(sdk.logCustomEvent).toHaveBeenLastCalledWith(
+        BANNER_CUSTOM_EVENTS.impression,
+        {
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          campaign_name: 'Campaign',
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          variant_name: 'Control',
+        },
+      );
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, {
+          ...interactionParams,
+          interaction: 'click',
+        }),
+      ).toStrictEqual({ logged: true, flushed: true });
+      expect(sdk.logBannerClick).toHaveBeenCalledWith(banner);
+      expect(sdk.logCustomEvent).toHaveBeenLastCalledWith(
+        BANNER_CUSTOM_EVENTS.click,
+        {
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          campaign_name: 'Campaign',
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          variant_name: 'Control',
+        },
+      );
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, {
+          ...interactionParams,
+          interaction: 'dismiss',
+        }),
+      ).toStrictEqual({ logged: true, flushed: true });
+      expect(sdk.dismissBanner).toHaveBeenCalledWith(banner);
+      expect(sdk.logCustomEvent).toHaveBeenLastCalledWith(
+        BANNER_CUSTOM_EVENTS.dismiss,
+        {
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          campaign_name: 'Campaign',
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          variant_name: 'Control',
+        },
+      );
+      expect(sdk.requestImmediateDataFlush).toHaveBeenCalledTimes(3);
+    });
+
+    it('skips custom event and flush when SDK rejects duplicate interaction', async () => {
+      const sdk = mockBrazeSdk('profile-id');
+      sdk.getBanner.mockReturnValue(mockBrazeBanner());
+      sdk.logBannerImpressions.mockReturnValue(false);
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: false, flushed: false });
+      expect(sdk.logCustomEvent).not.toHaveBeenCalled();
+      expect(sdk.requestImmediateDataFlush).not.toHaveBeenCalled();
+    });
+
+    it('skips custom event for control banners while flushing the SDK impression', async () => {
+      const sdk = mockBrazeSdk('profile-id');
+      sdk.getBanner.mockReturnValue(mockBrazeBanner({ isControl: true }));
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: true, flushed: true });
+      expect(sdk.logBannerImpressions).toHaveBeenCalledTimes(1);
+      expect(sdk.logCustomEvent).not.toHaveBeenCalled();
+      expect(sdk.requestImmediateDataFlush).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects invalid interaction types', async () => {
+      await expect(
+        call(BrazeMethod.LogBannerInteraction, {
+          ...interactionParams,
+          interaction: 'hover',
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: -32602 }));
     });
   });
 });
