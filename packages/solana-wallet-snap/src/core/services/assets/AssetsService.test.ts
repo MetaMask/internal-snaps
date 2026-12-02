@@ -1,1000 +1,551 @@
-import type { Asset } from '@metamask/assets-controller';
-import { SnapsAssetsMigrationStage } from '@metamask/assets-controller';
-import { KeyringEvent } from '@metamask/keyring-api';
-import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
-import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import type {
-  RemoteFeatureFlagsProvider,
-  Serializable,
-  ICache,
-} from '@metamask/snap-networks-utils';
+  Asset,
+  AssetMetadata as CoreAssetMetadata,
+} from '@metamask/assets-controller';
+import type { Caip19AssetId } from '@metamask/assets-controller';
+import type { AssetsProvider } from '@metamask/snap-networks-utils';
 import { InMemoryCache } from '@metamask/snap-networks-utils';
-import { cloneDeep } from 'lodash';
-import type { Mock } from 'vitest';
+import type { Mocked } from 'vitest';
 
-import { MOCK_NFTS_LIST_RESPONSE_MAPPED } from '../../clients/nft-api/mocks/mockNftsListResponseMapped';
-import type { NftApiClient } from '../../clients/nft-api/NftApiClient';
 import type { TokenApiClient } from '../../clients/token-api-client/TokenApiClient';
-import { Network } from '../../constants/solana';
-import {
-  MOCK_ASSET_ENTITIES,
-  MOCK_ASSET_ENTITY_0,
-  MOCK_ASSET_ENTITY_1,
-  MOCK_ASSET_ENTITY_2,
-  SOLANA_MOCK_TOKEN_METADATA,
-} from '../../test/mocks/asset-entities';
+import { KnownCaip19Id, Network } from '../../constants/solana';
 import { MOCK_SOLANA_KEYRING_ACCOUNT_0 } from '../../test/mocks/solana-keyring-accounts';
 import { mockLogger } from '../__mocks__/logger';
 import { createMockConnection } from '../__mocks__/mockConnection';
-import { MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_RESPONSE } from '../__mocks__/mockSolanaRpcResponses';
-import type { AccountsService } from '../accounts/AccountsService';
+import {
+  MOCK_SOLANA_RPC_GET_BALANCE_AS_SDK_RESPONSE,
+  MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_AS_SDK_RESPONSE,
+} from '../__mocks__/mockSolanaRpcResponses';
 import type { ConfigProvider } from '../config';
 import type { SolanaConnection } from '../connection';
-import { CoreAssetsAdapter } from './adapters/CoreAssetsAdapter';
-import { SnapAssetsAdapter } from './adapters/SnapAssetsAdapter';
-import type { AssetsRepository } from './AssetsRepository';
 import { AssetsService } from './AssetsService';
 
-describe('AssetsService', () => {
-  let assetsService: AssetsService;
-  let snapAssetsAdapter: SnapAssetsAdapter;
-  let mockAssetsProvider: {
-    getAccountAssetByID: Mock;
-    getAccountAssetsByIDs: Mock;
-    getAccountAssetsByScope: Mock;
+const ACCOUNT_ID = 'test-account-id';
+const SOL_MAINNET_ASSET_ID = KnownCaip19Id.SolMainnet as Caip19AssetId;
+const SOL_DEVNET_ASSET_ID = KnownCaip19Id.SolDevnet as Caip19AssetId;
+const USDC_MAINNET_ASSET_ID = KnownCaip19Id.UsdcMainnet as Caip19AssetId;
+
+/**
+ * Builds a controller asset for mapping tests.
+ *
+ * @param options - Fields to set on the controller asset.
+ * @param options.id - CAIP-19 asset ID.
+ * @param options.chainId - Chain ID. Defaults to Mainnet.
+ * @param options.amount - UI balance amount (with decimals applied).
+ * @param options.symbol - Asset symbol.
+ * @param options.decimals - Asset decimals.
+ * @returns A controller `Asset`.
+ */
+function createControllerAsset(options: {
+  id: Caip19AssetId;
+  chainId?: `${string}:${string}`;
+  amount?: string;
+  symbol?: string;
+  decimals?: number;
+}): Asset {
+  const {
+    id,
+    chainId = Network.Mainnet,
+    amount = '1',
+    symbol = 'SOL',
+    decimals = 9,
+  } = options;
+
+  return {
+    id,
+    chainId,
+    balance: { amount },
+    metadata: {
+      type: 'fungible',
+      symbol,
+      name: symbol,
+      decimals,
+    },
+    price: {
+      assetPriceType: 'fungible',
+      price: 0,
+      lastUpdated: 0,
+      usdPrice: 0,
+    },
+    fiatValue: 0,
   };
-  let mockRemoteFeatureFlagsProvider: RemoteFeatureFlagsProvider;
-  let mockConnection: SolanaConnection;
-  let mockConfigProvider: ConfigProvider;
-  let mockAssetsRepository: AssetsRepository;
-  let mockAccountsService: AccountsService;
-  let mockTokenApiClient: TokenApiClient;
-  let mockNftApiClient: NftApiClient;
-  let mockCache: ICache<Serializable>;
+}
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(KeyringSnapSdk, 'emitSnapKeyringEvent').mockResolvedValue(
-      undefined,
-    );
-    mockConnection = createMockConnection();
+/**
+ * Builds a fresh AssetsService and the mocks it is constructed with.
+ *
+ * @returns The service and its mock dependencies.
+ */
+function createAssetsServiceContext(): {
+  assetsService: AssetsService;
+  mockAssetsProvider: Mocked<
+    Pick<
+      AssetsProvider,
+      | 'getAccountAssetByID'
+      | 'getAccountAssetsByIDs'
+      | 'getAccountAssetsByScope'
+      | 'getAssetMetadata'
+    >
+  >;
+  mockConfigProvider: Mocked<Pick<ConfigProvider, 'getActiveNetworks'>>;
+  mockConnection: SolanaConnection;
+  mockTokenApiClient: Mocked<Pick<TokenApiClient, 'getTokensMetadata'>>;
+} {
+  const mockAssetsProvider = {
+    getAccountAssetByID: vi.fn().mockResolvedValue(undefined),
+    getAccountAssetsByIDs: vi.fn().mockResolvedValue({}),
+    getAccountAssetsByScope: vi.fn().mockResolvedValue({}),
+    getAssetMetadata: vi.fn().mockResolvedValue(undefined),
+  };
 
-    mockConfigProvider = {
-      getActiveNetworks: vi.fn().mockResolvedValue([Network.Mainnet]),
-    } as unknown as ConfigProvider;
+  const mockConfigProvider = {
+    getActiveNetworks: vi
+      .fn()
+      .mockResolvedValue([Network.Mainnet, Network.Devnet]),
+  };
 
-    mockTokenApiClient = {
-      getTokensMetadata: vi.fn().mockResolvedValue(SOLANA_MOCK_TOKEN_METADATA),
-    } as unknown as TokenApiClient;
+  const mockConnection = createMockConnection();
+  const mockTokenApiClient = {
+    getTokensMetadata: vi.fn().mockResolvedValue({}),
+  };
 
-    mockCache = new InMemoryCache(mockLogger);
+  const assetsService = new AssetsService({
+    configProvider: mockConfigProvider as unknown as ConfigProvider,
+    assetsProvider: mockAssetsProvider as unknown as AssetsProvider,
+    connection: mockConnection,
+    tokenApiClient: mockTokenApiClient as unknown as TokenApiClient,
+    cache: new InMemoryCache(mockLogger),
+  });
 
-    mockNftApiClient = {
-      listAddressSolanaNfts: vi
+  return {
+    assetsService,
+    mockAssetsProvider,
+    mockConfigProvider,
+    mockConnection,
+    mockTokenApiClient,
+  };
+}
+
+/**
+ * Mocks a successful RPC: the balance lookup succeeds and only the first token
+ * program owns token accounts.
+ *
+ * @param connection - The mock connection to configure.
+ */
+function mockSuccessfulRpc(connection: SolanaConnection): void {
+  vi.mocked(connection.getRpc).mockReturnValue({
+    getBalance: vi.fn().mockReturnValue({
+      send: vi
         .fn()
-        .mockResolvedValue(MOCK_NFTS_LIST_RESPONSE_MAPPED.items),
-    } as unknown as NftApiClient;
+        .mockResolvedValue(MOCK_SOLANA_RPC_GET_BALANCE_AS_SDK_RESPONSE),
+    }),
+    getTokenAccountsByOwner: vi
+      .fn()
+      .mockReturnValueOnce({
+        send: vi
+          .fn()
+          .mockResolvedValue(
+            MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_AS_SDK_RESPONSE,
+          ),
+      })
+      .mockReturnValue({
+        send: vi.fn().mockResolvedValue({ value: [] }),
+      }),
+  } as unknown as ReturnType<SolanaConnection['getRpc']>);
+}
 
-    const snap = {
-      request: vi.fn(),
-    };
-    (globalThis as any).snap = snap;
+describe('AssetsService', () => {
+  describe('getAssetsMetadata', () => {
+    it('maps controller metadata to the fungible metadata shape', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      const controllerMetadata: CoreAssetMetadata = {
+        type: 'spl',
+        name: 'USD Coin',
+        symbol: 'USDC',
+        decimals: 6,
+        image: 'https://example.com/usdc.png',
+      };
+      mockAssetsProvider.getAssetMetadata.mockResolvedValue(controllerMetadata);
 
-    mockAssetsRepository = {
-      findByKeyringAccountId: vi.fn(),
-      getAll: vi.fn(),
-      saveMany: vi.fn(),
-    } as unknown as AssetsRepository;
+      const metadata = await assetsService.getAssetsMetadata([
+        USDC_MAINNET_ASSET_ID,
+      ]);
 
-    mockAccountsService = {
-      findById: vi.fn().mockResolvedValue(MOCK_SOLANA_KEYRING_ACCOUNT_0),
-    } as unknown as AccountsService;
-
-    snapAssetsAdapter = new SnapAssetsAdapter({
-      connection: mockConnection,
-      logger: mockLogger,
-      configProvider: mockConfigProvider,
-      assetsRepository: mockAssetsRepository,
-      accountsService: mockAccountsService,
-      tokenApiClient: mockTokenApiClient,
-      cache: mockCache,
-      nftApiClient: mockNftApiClient,
+      expect(mockAssetsProvider.getAssetMetadata).toHaveBeenCalledWith(
+        USDC_MAINNET_ASSET_ID,
+      );
+      expect(metadata[USDC_MAINNET_ASSET_ID]).toStrictEqual({
+        name: 'USD Coin',
+        symbol: 'USDC',
+        fungible: true,
+        iconUrl: 'https://example.com/usdc.png',
+        units: [{ name: 'USD Coin', symbol: 'USDC', decimals: 6 }],
+      });
     });
 
-    mockAssetsProvider = {
-      getAccountAssetByID: vi.fn().mockResolvedValue(undefined),
-      getAccountAssetsByIDs: vi.fn().mockResolvedValue({}),
-      getAccountAssetsByScope: vi.fn().mockResolvedValue({}),
-    };
+    it('uses an empty icon when the controller metadata has no image', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      mockAssetsProvider.getAssetMetadata.mockResolvedValue({
+        type: 'spl',
+        name: 'USD Coin',
+        symbol: 'USDC',
+        decimals: 6,
+      });
 
-    mockRemoteFeatureFlagsProvider = {
-      getFeatureFlag: vi.fn().mockResolvedValue(undefined),
-    } as unknown as RemoteFeatureFlagsProvider;
+      const metadata = await assetsService.getAssetsMetadata([
+        USDC_MAINNET_ASSET_ID,
+      ]);
 
-    assetsService = new AssetsService({
-      snapAdapter: snapAssetsAdapter,
-      coreAdapter: new CoreAssetsAdapter({
-        getAccountAssetByID: mockAssetsProvider.getAccountAssetByID,
-        getAccountAssetsByIDs: mockAssetsProvider.getAccountAssetsByIDs,
-        getAccountAssetsByScope: mockAssetsProvider.getAccountAssetsByScope,
-      }),
-      remoteFeatureFlagsProvider: mockRemoteFeatureFlagsProvider,
+      expect(metadata[USDC_MAINNET_ASSET_ID]?.iconUrl).toBe('');
+    });
+
+    it('returns null for assets the controller cannot resolve', async () => {
+      const { assetsService } = createAssetsServiceContext();
+
+      const metadata = await assetsService.getAssetsMetadata([
+        USDC_MAINNET_ASSET_ID,
+      ]);
+
+      expect(metadata[USDC_MAINNET_ASSET_ID]).toBeNull();
+    });
+
+    it('returns null when the controller read fails', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      mockAssetsProvider.getAssetMetadata.mockRejectedValue(
+        new Error('invalid asset id'),
+      );
+
+      const metadata = await assetsService.getAssetsMetadata([
+        USDC_MAINNET_ASSET_ID,
+      ]);
+
+      expect(metadata[USDC_MAINNET_ASSET_ID]).toBeNull();
     });
   });
 
-  /**
-   * Enables the assets migration by pointing the remote feature flag at an
-   * active stage.
-   */
-  function enableAssetsMigration(): void {
-    (mockRemoteFeatureFlagsProvider.getFeatureFlag as Mock).mockResolvedValue({
-      stage: SnapsAssetsMigrationStage.ReadAssetsControllerOnly,
-    });
-  }
+  describe('getAccountAssetByID', () => {
+    it('maps a controller asset to an AssetEntity', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      mockAssetsProvider.getAccountAssetByID.mockResolvedValue(
+        createControllerAsset({ id: SOL_MAINNET_ASSET_ID }),
+      );
 
-  describe('fetchAccountAssets', () => {
-    it('fetches native and token assets', async () => {
-      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
-        getBalance: vi.fn().mockReturnValueOnce({
-          send: vi.fn().mockResolvedValue({
-            value: 1000000000, // Native balance on Mainnet
+      const asset = await assetsService.getAccountAssetByID(
+        ACCOUNT_ID,
+        SOL_MAINNET_ASSET_ID,
+      );
+
+      expect(mockAssetsProvider.getAccountAssetByID).toHaveBeenCalledWith(
+        ACCOUNT_ID,
+        SOL_MAINNET_ASSET_ID,
+      );
+      expect(asset).toStrictEqual({
+        assetType: SOL_MAINNET_ASSET_ID,
+        keyringAccountId: ACCOUNT_ID,
+        network: Network.Mainnet,
+        address: '',
+        symbol: 'SOL',
+        decimals: 9,
+        rawAmount: '1000000000',
+        uiAmount: '1',
+      });
+    });
+
+    it('returns null when the controller has no matching asset', async () => {
+      const { assetsService } = createAssetsServiceContext();
+
+      const asset = await assetsService.getAccountAssetByID(
+        ACCOUNT_ID,
+        SOL_MAINNET_ASSET_ID,
+      );
+
+      expect(asset).toBeNull();
+    });
+  });
+
+  describe('getAccountAssetsByIDs', () => {
+    it('returns mapped assets keyed by ID, with null for missing IDs', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({
+        [SOL_MAINNET_ASSET_ID]: createControllerAsset({
+          id: SOL_MAINNET_ASSET_ID,
+        }),
+      });
+
+      const assets = await assetsService.getAccountAssetsByIDs(ACCOUNT_ID, [
+        SOL_MAINNET_ASSET_ID,
+        USDC_MAINNET_ASSET_ID,
+      ]);
+
+      expect(mockAssetsProvider.getAccountAssetsByIDs).toHaveBeenCalledWith(
+        ACCOUNT_ID,
+        [SOL_MAINNET_ASSET_ID, USDC_MAINNET_ASSET_ID],
+      );
+      expect(assets[SOL_MAINNET_ASSET_ID]?.uiAmount).toBe('1');
+      expect(assets[USDC_MAINNET_ASSET_ID]).toBeNull();
+    });
+
+    it('returns an empty record without reading the controller for an empty request', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+
+      const assets = await assetsService.getAccountAssetsByIDs(ACCOUNT_ID, []);
+
+      expect(assets).toStrictEqual({});
+      expect(mockAssetsProvider.getAccountAssetsByIDs).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getAccountAssetsByScope', () => {
+    it('maps every controller asset for the requested scope', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      mockAssetsProvider.getAccountAssetsByScope.mockResolvedValue({
+        [SOL_MAINNET_ASSET_ID]: createControllerAsset({
+          id: SOL_MAINNET_ASSET_ID,
+        }),
+        [USDC_MAINNET_ASSET_ID]: createControllerAsset({
+          id: USDC_MAINNET_ASSET_ID,
+          symbol: 'USDC',
+          decimals: 6,
+          amount: '123.456789',
+        }),
+      });
+
+      const assets = await assetsService.getAccountAssetsByScope(
+        Network.Mainnet,
+        ACCOUNT_ID,
+      );
+
+      expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledWith(
+        Network.Mainnet,
+        ACCOUNT_ID,
+      );
+      expect(assets.map((asset) => asset.assetType).sort()).toStrictEqual(
+        [SOL_MAINNET_ASSET_ID, USDC_MAINNET_ASSET_ID].sort(),
+      );
+      expect(
+        assets.every((asset) => asset.keyringAccountId === ACCOUNT_ID),
+      ).toBe(true);
+    });
+  });
+
+  describe('getAccountAssets', () => {
+    it('concatenates assets from the active networks', async () => {
+      const { assetsService, mockAssetsProvider, mockConfigProvider } =
+        createAssetsServiceContext();
+      const assetsByScope = {
+        [Network.Mainnet]: {
+          [SOL_MAINNET_ASSET_ID]: createControllerAsset({
+            id: SOL_MAINNET_ASSET_ID,
           }),
-        }),
-        getTokenAccountsByOwner: vi.fn().mockReturnValue({
-          send: vi
-            .fn()
-            .mockResolvedValueOnce({
-              value:
-                MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_RESPONSE.result
-                  .value,
-            })
-            .mockResolvedValue({
-              value: [],
-            }),
-        }),
-      } as any);
-
-      const assets = await assetsService.fetchAccountAssets(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
-      );
-
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-
-    it('does not fail on individual RPC call failures to fetch native assets', async () => {
-      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
-        getBalance: vi.fn().mockReturnValue({
-          send: vi
-            .fn()
-            .mockRejectedValueOnce(new Error('Error getting balance')),
-        }),
-        getTokenAccountsByOwner: vi.fn().mockReturnValue({
-          send: vi
-            .fn()
-            .mockResolvedValueOnce({
-              value:
-                MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_RESPONSE.result
-                  .value,
-            })
-            .mockResolvedValue({
-              value: [],
-            }),
-        }),
-      } as any);
-
-      const assets = await assetsService.fetchAccountAssets(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
-      );
-
-      expect(assets).toStrictEqual([MOCK_ASSET_ENTITY_1, MOCK_ASSET_ENTITY_2]);
-    });
-
-    it('does not fail on individual RPC call failures to fetch token assets', async () => {
-      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
-        getBalance: vi.fn().mockReturnValueOnce({
-          send: vi.fn().mockResolvedValue({
-            value: 1000000000, // Native balance on Mainnet
+        },
+        [Network.Devnet]: {
+          [SOL_DEVNET_ASSET_ID]: createControllerAsset({
+            id: SOL_DEVNET_ASSET_ID,
+            chainId: Network.Devnet,
           }),
-        }),
-        getTokenAccountsByOwner: vi.fn().mockReturnValue({
-          send: vi
-            .fn()
-            .mockRejectedValueOnce(new Error('Error getting token accounts')),
-        }),
-      } as any);
-
-      const assets = await assetsService.fetchAccountAssets(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+        },
+      };
+      mockAssetsProvider.getAccountAssetsByScope.mockImplementation(
+        async (scope: `${string}:${string}`) =>
+          assetsByScope[scope as keyof typeof assetsByScope],
       );
 
-      expect(assets).toStrictEqual([MOCK_ASSET_ENTITY_0]);
+      const assets = await assetsService.getAccountAssets(ACCOUNT_ID);
+
+      expect(mockConfigProvider.getActiveNetworks).toHaveBeenCalledTimes(1);
+      expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledTimes(
+        2,
+      );
+      expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledWith(
+        Network.Mainnet,
+        ACCOUNT_ID,
+      );
+      expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledWith(
+        Network.Devnet,
+        ACCOUNT_ID,
+      );
+      expect(assets.map((asset) => asset.assetType)).toStrictEqual([
+        SOL_MAINNET_ASSET_ID,
+        SOL_DEVNET_ASSET_ID,
+      ]);
+    });
+
+    it('rejects when any active scope read fails', async () => {
+      const { assetsService, mockAssetsProvider } =
+        createAssetsServiceContext();
+      mockAssetsProvider.getAccountAssetsByScope
+        .mockResolvedValueOnce({})
+        .mockRejectedValueOnce(new Error('devnet failed'));
+
+      await expect(assetsService.getAccountAssets(ACCOUNT_ID)).rejects.toThrow(
+        'devnet failed',
+      );
     });
   });
 
   describe('fetchAccountAssetsFromRpc', () => {
-    it('delegates the live fetch to the Snap adapter', async () => {
-      const fetchSpy = vi
-        .spyOn(snapAssetsAdapter, 'fetchAccountAssets')
-        .mockResolvedValue(MOCK_ASSET_ENTITIES);
+    it('fetches the native and token assets of the active networks', async () => {
+      const {
+        assetsService,
+        mockConfigProvider,
+        mockConnection,
+        mockTokenApiClient,
+      } = createAssetsServiceContext();
+      mockConfigProvider.getActiveNetworks.mockResolvedValue([Network.Mainnet]);
+      mockTokenApiClient.getTokensMetadata.mockResolvedValue({
+        [KnownCaip19Id.UsdcMainnet]: {
+          name: 'USDC',
+          symbol: 'USDC',
+          fungible: true,
+          iconUrl: '',
+          units: [{ name: 'USDC', symbol: 'USDC', decimals: 6 }],
+        },
+      });
+      mockSuccessfulRpc(mockConnection);
 
       const assets = await assetsService.fetchAccountAssetsFromRpc(
         MOCK_SOLANA_KEYRING_ACCOUNT_0,
       );
 
-      expect(fetchSpy).toHaveBeenCalledWith(MOCK_SOLANA_KEYRING_ACCOUNT_0);
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-  });
-
-  describe('getAssetsMetadata', () => {
-    it('fetches token metadata from the token API client', async () => {
-      const tokenAssetTypes = [
-        MOCK_ASSET_ENTITY_1.assetType,
-        MOCK_ASSET_ENTITY_2.assetType,
-      ];
-
-      const metadata = await assetsService.getAssetsMetadata(tokenAssetTypes);
-
-      expect(mockTokenApiClient.getTokensMetadata).toHaveBeenCalledWith(
-        tokenAssetTypes,
-      );
-      expect(metadata).toStrictEqual(SOLANA_MOCK_TOKEN_METADATA);
-    });
-  });
-
-  describe('save', () => {
-    it('saves an asset', async () => {
-      const spy = vi
-        .spyOn(assetsService, 'saveMany')
-        .mockResolvedValueOnce(undefined);
-
-      await assetsService.save(MOCK_ASSET_ENTITY_0);
-
-      expect(spy).toHaveBeenCalledWith([MOCK_ASSET_ENTITY_0]);
-    });
-  });
-
-  describe('saveMany', () => {
-    it('delegates to repository for saving assets', async () => {
-      const saveManySpy = vi
-        .spyOn(mockAssetsRepository, 'saveMany')
-        .mockResolvedValue(undefined);
-
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([]);
-
-      await assetsService.saveMany(MOCK_ASSET_ENTITIES);
-
-      expect(saveManySpy).toHaveBeenCalledWith(MOCK_ASSET_ENTITIES);
-    });
-
-    it('persists without emitting keyring events while the assets migration is active', async () => {
-      enableAssetsMigration();
-
-      await assetsService.saveMany(MOCK_ASSET_ENTITIES);
-
-      expect(mockAssetsRepository.saveMany).toHaveBeenCalledWith(
-        MOCK_ASSET_ENTITIES,
-      );
-      expect(emitSnapKeyringEvent).not.toHaveBeenCalled();
-    });
-
-    it('emits event "AccountAssetListUpdated" with ALL assets in added list, and removed assets in removed list', async () => {
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([]);
-
-      const addedAssets = [MOCK_ASSET_ENTITY_0, MOCK_ASSET_ENTITY_1];
-      const removedAssets = [
-        {
-          ...MOCK_ASSET_ENTITY_2,
-          rawAmount: '0',
-        },
-      ];
-
-      await assetsService.saveMany([...addedAssets, ...removedAssets]);
-
-      expect(emitSnapKeyringEvent).toHaveBeenNthCalledWith(
-        1,
-        snap,
-        KeyringEvent.AccountAssetListUpdated,
-        {
-          assets: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              added: [
-                MOCK_ASSET_ENTITY_0.assetType,
-                MOCK_ASSET_ENTITY_1.assetType,
-              ],
-              removed: [MOCK_ASSET_ENTITY_2.assetType],
-            },
-          },
-        },
-      );
-    });
-
-    it('emits event "AccountAssetListUpdated" when an asset was saved with a zero balance and some more is added', async () => {
-      vi.spyOn(mockAssetsRepository, 'getAll')
-        .mockResolvedValueOnce([{ ...MOCK_ASSET_ENTITY_0, rawAmount: '0' }])
-        .mockResolvedValueOnce([{ ...MOCK_ASSET_ENTITY_0, rawAmount: '0' }]);
-
-      await assetsService.saveMany([
-        { ...MOCK_ASSET_ENTITY_0, rawAmount: '0' },
+      expect(mockConfigProvider.getActiveNetworks).toHaveBeenCalledTimes(1);
+      expect(mockTokenApiClient.getTokensMetadata).toHaveBeenCalledWith([
+        KnownCaip19Id.UsdcMainnet,
+        KnownCaip19Id.Ai16zMainnet,
       ]);
-
-      await assetsService.saveMany([
-        { ...MOCK_ASSET_ENTITY_0, rawAmount: '1000000' },
-      ]);
-
-      expect(emitSnapKeyringEvent).toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountAssetListUpdated,
-        {
-          assets: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              added: [MOCK_ASSET_ENTITY_0.assetType],
-              removed: [],
-            },
-          },
-        },
-      );
-    });
-
-    it('emits event "AccountBalancesUpdated" when balances change', async () => {
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([]);
-
-      await assetsService.saveMany(MOCK_ASSET_ENTITIES);
-
-      expect(emitSnapKeyringEvent).toHaveBeenNthCalledWith(
-        2,
-        snap,
-        KeyringEvent.AccountBalancesUpdated,
-        {
-          balances: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              [MOCK_ASSET_ENTITY_0.assetType]: {
-                unit: MOCK_ASSET_ENTITY_0.symbol,
-                amount: MOCK_ASSET_ENTITY_0.uiAmount,
-              },
-              [MOCK_ASSET_ENTITY_1.assetType]: {
-                unit: MOCK_ASSET_ENTITY_1.symbol,
-                amount: MOCK_ASSET_ENTITY_1.uiAmount,
-              },
-              [MOCK_ASSET_ENTITY_2.assetType]: {
-                unit: MOCK_ASSET_ENTITY_2.symbol,
-                amount: MOCK_ASSET_ENTITY_2.uiAmount,
-              },
-            },
-          },
-        },
-      );
-    });
-
-    it('emits event "AccountBalancesUpdated" when native balance goes from non-zero to zero', async () => {
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValue([
-        { ...MOCK_ASSET_ENTITY_0, uiAmount: '1234' },
-      ]);
-
-      await assetsService.saveMany([{ ...MOCK_ASSET_ENTITY_0, uiAmount: '0' }]);
-
-      expect(emitSnapKeyringEvent).toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountBalancesUpdated,
-        {
-          balances: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              [MOCK_ASSET_ENTITY_0.assetType]: {
-                unit: MOCK_ASSET_ENTITY_0.symbol,
-                amount: '0',
-              },
-            },
-          },
-        },
-      );
-    });
-
-    // With isIncremental = false, we do emit events, even when no assets changed
-    it.skip('does not emit events when no assets changed', async () => {
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValue(
-        MOCK_ASSET_ENTITIES,
-      );
-
-      await assetsService.saveMany(MOCK_ASSET_ENTITIES);
-      (emitSnapKeyringEvent as Mock).mockClear();
-
-      await assetsService.saveMany(MOCK_ASSET_ENTITIES);
-
-      expect(emitSnapKeyringEvent).not.toHaveBeenCalled();
-    });
-
-    it('fetches saved assets before saving new assets to ensure correct change detection', async () => {
-      const callOrder: string[] = [];
-
-      const getAllSpy = vi
-        .spyOn(mockAssetsRepository, 'getAll')
-        .mockImplementation(async () => {
-          callOrder.push('getAll');
-          return [];
-        });
-
-      const saveManySpy = vi
-        .spyOn(mockAssetsRepository, 'saveMany')
-        .mockImplementation(async () => {
-          callOrder.push('saveMany');
-        });
-
-      await assetsService.saveMany(MOCK_ASSET_ENTITIES);
-
-      // Verify that getAll was called before saveMany
-      expect(callOrder).toStrictEqual(['getAll', 'saveMany']);
-      expect(getAllSpy).toHaveBeenCalledTimes(1);
-      expect(saveManySpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('correctly detects new assets when savedAssets is fetched before saving', async () => {
-      // Start with empty state
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([]);
-
-      await assetsService.saveMany([MOCK_ASSET_ENTITY_0]);
-
-      // Should emit AccountAssetListUpdated with the new asset
-      expect(emitSnapKeyringEvent).toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountAssetListUpdated,
-        {
-          assets: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              added: [MOCK_ASSET_ENTITY_0.assetType],
-              removed: [],
-            },
-          },
-        },
-      );
-    });
-
-    it('correctly detects assets going from zero to non-zero balance when savedAssets is fetched before saving', async () => {
-      const assetWithZeroBalance = { ...MOCK_ASSET_ENTITY_0, rawAmount: '0' };
-      const assetWithNonZeroBalance = {
-        ...MOCK_ASSET_ENTITY_0,
-        rawAmount: '1000000',
-      };
-
-      // First save with zero balance
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([]);
-      await assetsService.saveMany([assetWithZeroBalance]);
-
-      (emitSnapKeyringEvent as Mock).mockClear();
-
-      // Then save with non-zero balance, but getAll should return the state before this save
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([
-        assetWithZeroBalance,
-      ]);
-      await assetsService.saveMany([assetWithNonZeroBalance]);
-
-      // Should emit AccountAssetListUpdated because asset went from zero to non-zero
-      expect(emitSnapKeyringEvent).toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountAssetListUpdated,
-        {
-          assets: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              added: [MOCK_ASSET_ENTITY_0.assetType],
-              removed: [],
-            },
-          },
-        },
-      );
-    });
-
-    // With isIncremental = false, we do emit events, even when no assets changed
-    it.skip('does not incorrectly mark assets as new when they are already in the saved state', async () => {
-      // Mock that the asset already exists in saved state
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([
-        MOCK_ASSET_ENTITY_0,
-      ]);
-
-      await assetsService.saveMany([MOCK_ASSET_ENTITY_0]);
-
-      // Should not emit AccountAssetListUpdated since no assets were actually added/removed
-      expect(emitSnapKeyringEvent).not.toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountAssetListUpdated,
-        expect.any(Object),
-      );
-    });
-
-    it('correctly identifies balance changes when savedAssets reflects pre-save state', async () => {
-      const originalAsset = { ...MOCK_ASSET_ENTITY_0, rawAmount: '1000000' };
-      const updatedAsset = {
-        ...MOCK_ASSET_ENTITY_0,
-        rawAmount: '2000000',
-        uiAmount: '2.0',
-      };
-
-      // Mock that original asset exists in saved state
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([
-        originalAsset,
-      ]);
-
-      await assetsService.saveMany([updatedAsset]);
-
-      // Should emit AccountBalancesUpdated because balance changed
-      expect(emitSnapKeyringEvent).toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountBalancesUpdated,
-        {
-          balances: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              [MOCK_ASSET_ENTITY_0.assetType]: {
-                unit: updatedAsset.symbol,
-                amount: updatedAsset.uiAmount,
-              },
-            },
-          },
-        },
-      );
-    });
-
-    it('does not include native assets in removed array even when they have zero balance', async () => {
-      const nativeAssetWithZeroBalance = {
-        ...MOCK_ASSET_ENTITY_0,
-        rawAmount: '0',
-      };
-      const tokenAssetWithZeroBalance = {
-        ...MOCK_ASSET_ENTITY_1,
-        rawAmount: '0',
-      };
-
-      // Mock that both assets existed with non-zero balance
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce([
-        MOCK_ASSET_ENTITY_0, // Native asset with non-zero balance
-        MOCK_ASSET_ENTITY_1, // Token asset with non-zero balance
-      ]);
-
-      await assetsService.saveMany([
-        nativeAssetWithZeroBalance,
-        tokenAssetWithZeroBalance,
-      ]);
-
-      // Should emit AccountAssetListUpdated with only the token asset in the removed array
-      expect(emitSnapKeyringEvent).toHaveBeenCalledWith(
-        snap,
-        KeyringEvent.AccountAssetListUpdated,
-        {
-          assets: {
-            [MOCK_SOLANA_KEYRING_ACCOUNT_0.id]: {
-              added: [MOCK_ASSET_ENTITY_0.assetType],
-              removed: [MOCK_ASSET_ENTITY_1.assetType], // Only token asset, not native
-            },
-          },
-        },
-      );
-    });
-  });
-
-  describe('hasChanged', () => {
-    it('returns true if the raw amount has changed', () => {
-      const asset = cloneDeep(MOCK_ASSET_ENTITY_0);
-      asset.rawAmount = '123';
-      const assetsLookup = [MOCK_ASSET_ENTITY_0];
-
-      expect(AssetsService.hasChanged(asset, assetsLookup)).toBe(true);
-    });
-
-    it('returns true if the ui amount has changed', () => {
-      const asset = cloneDeep(MOCK_ASSET_ENTITY_0);
-      asset.uiAmount = '123';
-      const assetsLookup = [MOCK_ASSET_ENTITY_0];
-
-      expect(AssetsService.hasChanged(asset, assetsLookup)).toBe(true);
-    });
-
-    it('returns true if the asset does not exist in the lookup', () => {
-      const asset = cloneDeep(MOCK_ASSET_ENTITY_0);
-      const assetsLookup = [MOCK_ASSET_ENTITY_1, MOCK_ASSET_ENTITY_2];
-
-      expect(AssetsService.hasChanged(asset, assetsLookup)).toBe(true);
-    });
-
-    it('returns false if the asset has not changed', () => {
-      const asset = cloneDeep(MOCK_ASSET_ENTITY_0);
-      const assetsLookup = [MOCK_ASSET_ENTITY_0];
-
-      expect(AssetsService.hasChanged(asset, assetsLookup)).toBe(false);
-    });
-  });
-
-  describe('getAll', () => {
-    it('delegates to repository and returns all assets', async () => {
-      vi.spyOn(mockAssetsRepository, 'getAll').mockResolvedValueOnce(
-        MOCK_ASSET_ENTITIES,
-      );
-
-      const assets = await assetsService.getAll();
-
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-  });
-
-  describe('findByAccount', () => {
-    it('returns saved assets for the account when they exist', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(MOCK_ASSET_ENTITIES);
-
-      const assets = await assetsService.findByAccount(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
-      );
-
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-
-    it('includes placeholder native assets when no assets exist', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce([]);
-
-      const assets = await assetsService.findByAccount(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
-      );
-
       expect(assets).toStrictEqual([
         {
-          assetType: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/slip44:501',
+          assetType: KnownCaip19Id.SolMainnet,
           keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
           network: Network.Mainnet,
           address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address,
           symbol: 'SOL',
           decimals: 9,
-          rawAmount: '0',
-          uiAmount: '0',
+          rawAmount: '123456789',
+          uiAmount: '0.123456789',
+        },
+        {
+          assetType: KnownCaip19Id.UsdcMainnet,
+          keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+          network: Network.Mainnet,
+          mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          symbol: 'USDC',
+          decimals: 6,
+          rawAmount: '123456789',
+          uiAmount: '123.456789',
+        },
+        {
+          assetType: KnownCaip19Id.Ai16zMainnet,
+          keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+          network: Network.Mainnet,
+          mint: 'HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC',
+          symbol: 'UNKNOWN',
+          decimals: 9,
+          rawAmount: '987654321',
+          uiAmount: '987.654321',
         },
       ]);
     });
 
-    it('includes placeholder native assets with zero balance when no native assets exist', async () => {
-      const nonNativeAssets = [MOCK_ASSET_ENTITY_1, MOCK_ASSET_ENTITY_2]; // Token assets only
+    it('aggregates token accounts holding the same mint', async () => {
+      const { assetsService, mockConfigProvider, mockConnection } =
+        createAssetsServiceContext();
+      mockConfigProvider.getActiveNetworks.mockResolvedValue([Network.Mainnet]);
 
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(nonNativeAssets);
+      const [firstTokenAccount] =
+        MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_AS_SDK_RESPONSE.value;
+      const secondTokenAccount = structuredClone(
+        firstTokenAccount as NonNullable<typeof firstTokenAccount>,
+      );
+      secondTokenAccount.account.data.parsed.info.tokenAmount.amount =
+        '1000000';
+      secondTokenAccount.account.data.parsed.info.tokenAmount.uiAmountString =
+        '1';
 
-      const assets = await assetsService.findByAccount(
+      vi.mocked(mockConnection.getRpc).mockReturnValue({
+        getBalance: vi.fn().mockReturnValue({
+          send: vi
+            .fn()
+            .mockResolvedValue(MOCK_SOLANA_RPC_GET_BALANCE_AS_SDK_RESPONSE),
+        }),
+        getTokenAccountsByOwner: vi
+          .fn()
+          .mockReturnValueOnce({
+            send: vi.fn().mockResolvedValue({
+              value: [firstTokenAccount, secondTokenAccount],
+            }),
+          })
+          .mockReturnValue({
+            send: vi.fn().mockResolvedValue({ value: [] }),
+          }),
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      const assets = await assetsService.fetchAccountAssetsFromRpc(
         MOCK_SOLANA_KEYRING_ACCOUNT_0,
       );
 
-      // Should include the saved assets plus a placeholder native asset
-      expect(assets).toHaveLength(nonNativeAssets.length + 1);
-      expect(assets).toStrictEqual(
-        expect.arrayContaining([
-          ...nonNativeAssets,
-          {
-            assetType: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/slip44:501',
-            keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-            network: Network.Mainnet,
-            address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address,
-            symbol: 'SOL',
-            decimals: 9,
-            rawAmount: '0',
-            uiAmount: '0',
-          },
-        ]),
+      expect(assets).toContainEqual(
+        expect.objectContaining({
+          mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          rawAmount: '124456789',
+          uiAmount: '124.456789',
+        }),
       );
     });
 
-    it('does not add placeholder native assets when they already exist', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(MOCK_ASSET_ENTITIES); // Includes native asset (MOCK_ASSET_ENTITY_0)
+    it('still returns the live assets when token metadata cannot be fetched', async () => {
+      const {
+        assetsService,
+        mockConfigProvider,
+        mockConnection,
+        mockTokenApiClient,
+      } = createAssetsServiceContext();
+      mockConfigProvider.getActiveNetworks.mockResolvedValue([Network.Mainnet]);
+      mockTokenApiClient.getTokensMetadata.mockRejectedValue(
+        new Error('metadata down'),
+      );
+      mockSuccessfulRpc(mockConnection);
 
-      const assets = await assetsService.findByAccount(
+      const assets = await assetsService.fetchAccountAssetsFromRpc(
         MOCK_SOLANA_KEYRING_ACCOUNT_0,
       );
 
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-  });
-
-  describe('getAccountAssetByID', () => {
-    it('returns the matching asset when present', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(MOCK_ASSET_ENTITIES);
-
-      const asset = await assetsService.getAccountAssetByID(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        MOCK_ASSET_ENTITY_1.assetType,
+      expect(assets).toContainEqual(
+        expect.objectContaining({
+          assetType: KnownCaip19Id.UsdcMainnet,
+          symbol: 'UNKNOWN',
+          rawAmount: '123456789',
+        }),
       );
-
-      expect(asset).toStrictEqual(MOCK_ASSET_ENTITY_1);
     });
 
-    it('returns null when the asset is missing', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce([]);
+    it('fails instead of returning a partial result when an RPC call fails', async () => {
+      const { assetsService, mockConfigProvider, mockConnection } =
+        createAssetsServiceContext();
+      mockConfigProvider.getActiveNetworks.mockResolvedValue([Network.Mainnet]);
 
-      const asset = await assetsService.getAccountAssetByID(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        MOCK_ASSET_ENTITY_1.assetType,
-      );
+      vi.mocked(mockConnection.getRpc).mockReturnValue({
+        getBalance: vi.fn().mockReturnValue({
+          send: vi.fn().mockRejectedValue(new Error('rpc down')),
+        }),
+        getTokenAccountsByOwner: vi.fn().mockReturnValue({
+          send: vi
+            .fn()
+            .mockResolvedValue(
+              MOCK_SOLANA_RPC_GET_TOKEN_ACCOUNTS_BY_OWNER_AS_SDK_RESPONSE,
+            ),
+        }),
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
 
-      expect(asset).toBeNull();
-    });
-
-    it('returns null when the account is missing', async () => {
-      vi.spyOn(mockAccountsService, 'findById').mockResolvedValueOnce(null);
-
-      const asset = await assetsService.getAccountAssetByID(
-        'missing-account',
-        MOCK_ASSET_ENTITY_1.assetType,
-      );
-
-      expect(asset).toBeNull();
-      expect(
-        mockAssetsRepository.findByKeyringAccountId,
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getAccountAssetsByIDs', () => {
-    it('returns a record keyed by asset ID', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(MOCK_ASSET_ENTITIES);
-
-      const assets = await assetsService.getAccountAssetsByIDs(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        [MOCK_ASSET_ENTITY_0.assetType, MOCK_ASSET_ENTITY_1.assetType],
-      );
-
-      expect(assets).toStrictEqual({
-        [MOCK_ASSET_ENTITY_0.assetType]: MOCK_ASSET_ENTITY_0,
-        [MOCK_ASSET_ENTITY_1.assetType]: MOCK_ASSET_ENTITY_1,
-      });
-    });
-
-    it('returns null entries for missing assets', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce([MOCK_ASSET_ENTITY_0]);
-
-      const assets = await assetsService.getAccountAssetsByIDs(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        [MOCK_ASSET_ENTITY_0.assetType, MOCK_ASSET_ENTITY_1.assetType],
-      );
-
-      expect(assets).toStrictEqual({
-        [MOCK_ASSET_ENTITY_0.assetType]: MOCK_ASSET_ENTITY_0,
-        [MOCK_ASSET_ENTITY_1.assetType]: null,
-      });
-    });
-
-    it('returns an empty record for an empty asset ID list', async () => {
-      const assets = await assetsService.getAccountAssetsByIDs(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        [],
-      );
-
-      expect(assets).toStrictEqual({});
-      expect(mockAccountsService.findById).not.toHaveBeenCalled();
-    });
-
-    it('returns null entries when the account is missing', async () => {
-      vi.spyOn(mockAccountsService, 'findById').mockResolvedValueOnce(null);
-
-      const assets = await assetsService.getAccountAssetsByIDs(
-        'missing-account',
-        [MOCK_ASSET_ENTITY_0.assetType, MOCK_ASSET_ENTITY_1.assetType],
-      );
-
-      expect(assets).toStrictEqual({
-        [MOCK_ASSET_ENTITY_0.assetType]: null,
-        [MOCK_ASSET_ENTITY_1.assetType]: null,
-      });
-      expect(
-        mockAssetsRepository.findByKeyringAccountId,
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getAccountAssetsByScope', () => {
-    it('filters account assets to the requested scope', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(MOCK_ASSET_ENTITIES);
-
-      const assets = await assetsService.getAccountAssetsByScope(
-        Network.Mainnet,
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-      );
-
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-
-    it('returns an empty array when the account is missing', async () => {
-      vi.spyOn(mockAccountsService, 'findById').mockResolvedValueOnce(null);
-
-      const assets = await assetsService.getAccountAssetsByScope(
-        Network.Mainnet,
-        'missing-account',
-      );
-
-      expect(assets).toStrictEqual([]);
-      expect(
-        mockAssetsRepository.findByKeyringAccountId,
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getAccountAssets', () => {
-    it('returns assets across all active networks', async () => {
-      vi.spyOn(
-        mockAssetsRepository,
-        'findByKeyringAccountId',
-      ).mockResolvedValueOnce(MOCK_ASSET_ENTITIES);
-
-      const assets = await assetsService.getAccountAssets(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-      );
-
-      expect(assets).toStrictEqual(MOCK_ASSET_ENTITIES);
-    });
-
-    it('returns an empty array when the account is missing', async () => {
-      vi.spyOn(mockAccountsService, 'findById').mockResolvedValueOnce(null);
-
-      const assets = await assetsService.getAccountAssets('missing-account');
-
-      expect(assets).toStrictEqual([]);
-      expect(
-        mockAssetsRepository.findByKeyringAccountId,
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('isAssetsMigrationEnabled', () => {
-    it('returns false while the migration is off', async () => {
-      expect(await assetsService.isAssetsMigrationEnabled()).toBe(false);
-    });
-
-    it('returns true once the migration is active', async () => {
-      enableAssetsMigration();
-
-      expect(await assetsService.isAssetsMigrationEnabled()).toBe(true);
-    });
-  });
-
-  describe('assets migration routing', () => {
-    const usdcControllerAsset = {
-      id: MOCK_ASSET_ENTITY_1.assetType,
-      chainId: Network.Mainnet,
-      balance: { amount: '123.456789' },
-      metadata: {
-        type: 'fungible',
-        symbol: 'USDC',
-        name: 'USD Coin',
-        decimals: 6,
-      },
-      price: { price: 0, lastUpdated: 0 },
-      fiatValue: 0,
-    } as unknown as Asset;
-
-    it('serves reads through the Snap adapter while the migration is off, without calling the controller', async () => {
-      const snapSpy = vi
-        .spyOn(snapAssetsAdapter, 'getAccountAssetByID')
-        .mockResolvedValue(MOCK_ASSET_ENTITY_1);
-
-      const asset = await assetsService.getAccountAssetByID(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        MOCK_ASSET_ENTITY_1.assetType,
-      );
-
-      expect(asset).toStrictEqual(MOCK_ASSET_ENTITY_1);
-      expect(snapSpy).toHaveBeenCalledWith(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        MOCK_ASSET_ENTITY_1.assetType,
-      );
-      expect(mockAssetsProvider.getAccountAssetByID).not.toHaveBeenCalled();
-    });
-
-    describe('when the migration flag is active', () => {
-      beforeEach(() => {
-        enableAssetsMigration();
-      });
-
-      it('routes getAccountAssetByID through the Core adapter', async () => {
-        mockAssetsProvider.getAccountAssetByID.mockResolvedValue(
-          usdcControllerAsset,
-        );
-        const snapSpy = vi.spyOn(snapAssetsAdapter, 'getAccountAssetByID');
-
-        const asset = await assetsService.getAccountAssetByID(
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          MOCK_ASSET_ENTITY_1.assetType,
-        );
-
-        expect(mockAssetsProvider.getAccountAssetByID).toHaveBeenCalledWith(
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          MOCK_ASSET_ENTITY_1.assetType,
-        );
-        expect(snapSpy).not.toHaveBeenCalled();
-        expect(asset).toStrictEqual(MOCK_ASSET_ENTITY_1);
-      });
-
-      it('routes getAccountAssetsByIDs through the Core adapter, adapting the list to a record', async () => {
-        mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({
-          [MOCK_ASSET_ENTITY_1.assetType]: usdcControllerAsset,
-        });
-        const snapSpy = vi.spyOn(snapAssetsAdapter, 'getAccountAssetsByIDs');
-
-        const assets = await assetsService.getAccountAssetsByIDs(
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          [MOCK_ASSET_ENTITY_1.assetType, MOCK_ASSET_ENTITY_2.assetType],
-        );
-
-        expect(mockAssetsProvider.getAccountAssetsByIDs).toHaveBeenCalledWith(
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          [MOCK_ASSET_ENTITY_1.assetType, MOCK_ASSET_ENTITY_2.assetType],
-        );
-        expect(snapSpy).not.toHaveBeenCalled();
-        expect(assets).toStrictEqual({
-          [MOCK_ASSET_ENTITY_1.assetType]: MOCK_ASSET_ENTITY_1,
-          [MOCK_ASSET_ENTITY_2.assetType]: null,
-        });
-      });
-
-      it('routes getAccountAssetsByScope through the Core adapter', async () => {
-        mockAssetsProvider.getAccountAssetsByScope.mockResolvedValue({
-          [MOCK_ASSET_ENTITY_1.assetType]: usdcControllerAsset,
-        });
-        const snapSpy = vi.spyOn(snapAssetsAdapter, 'getAccountAssetsByScope');
-
-        const assets = await assetsService.getAccountAssetsByScope(
-          Network.Mainnet,
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        );
-
-        expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledWith(
-          Network.Mainnet,
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        );
-        expect(snapSpy).not.toHaveBeenCalled();
-        expect(assets).toStrictEqual([MOCK_ASSET_ENTITY_1]);
-      });
-
-      it('routes getAccountAssets through the Core adapter across the Mainnet and Devnet scopes', async () => {
-        mockAssetsProvider.getAccountAssetsByScope.mockResolvedValue({
-          [MOCK_ASSET_ENTITY_1.assetType]: usdcControllerAsset,
-        });
-        const snapSpy = vi.spyOn(snapAssetsAdapter, 'getAccountAssets');
-
-        const assets = await assetsService.getAccountAssets(
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        );
-
-        expect(
-          mockAssetsProvider.getAccountAssetsByScope,
-        ).toHaveBeenCalledTimes(2);
-        expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledWith(
-          Network.Mainnet,
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        );
-        expect(mockAssetsProvider.getAccountAssetsByScope).toHaveBeenCalledWith(
-          Network.Devnet,
-          MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        );
-        expect(snapSpy).not.toHaveBeenCalled();
-        expect(assets).toStrictEqual([
-          MOCK_ASSET_ENTITY_1,
-          MOCK_ASSET_ENTITY_1,
-        ]);
-      });
+      await expect(
+        assetsService.fetchAccountAssetsFromRpc(MOCK_SOLANA_KEYRING_ACCOUNT_0),
+      ).rejects.toThrow('rpc down');
     });
   });
 });
