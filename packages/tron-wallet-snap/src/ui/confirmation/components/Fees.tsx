@@ -79,19 +79,14 @@ export const Fees = ({
           </Box>
         );
       })}
-      {RESOURCE_ROWS.map(({ type, unit, iconName }) => {
-        const amount = resources[type];
-        if (Number(amount) === 0) {
-          return null;
-        }
-
-        return (
+      {RESOURCE_ROWS.filter(({ type }) => Number(resources[type]) > 0).map(
+        ({ type, unit, iconName }) => (
           <Box key={type} alignment="space-between" direction="horizontal">
             <Box>{null}</Box>
-            <Asset amount={amount} symbol={unit} iconName={iconName} />
+            <Asset amount={resources[type]} symbol={unit} iconName={iconName} />
           </Box>
-        );
-      })}
+        ),
+      )}
     </Box>
   );
 };
