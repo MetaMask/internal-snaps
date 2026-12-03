@@ -45,6 +45,7 @@ import {
   createdAccount,
   getAccount,
   getSpendable,
+  maxDeliverableUnderTransferRate,
   shouldSkipValidationException,
 } from './utils';
 
@@ -359,18 +360,23 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
         checkFreeze: !isDirectWithIssuer,
       });
 
+      const transferRate = issuerState?.transferRate ?? 0;
       const senderDebit = this.#getActualIouSendAmt({
         amount,
         senderId,
         destination,
         issuer,
-        transferRate: issuerState?.transferRate ?? 0,
+        transferRate,
       });
 
       if (senderLine.balance.isLessThan(senderDebit)) {
         throw new InsufficientBalanceException(
-          senderLine.balance.toString(),
-          senderDebit.toString(),
+          // Calculate the maximum amount that can be debited after applying the transfer rate.
+          maxDeliverableUnderTransferRate(
+            senderLine.balance,
+            isDirectWithIssuer ? 0 : transferRate,
+          ).toString(),
+          amount.toString(),
           assetId,
         );
       }

@@ -1,0 +1,53 @@
+import { MethodNotFoundError } from '@metamask/snaps-sdk';
+import type { Json, JsonRpcRequest } from '@metamask/utils';
+import { ensureError } from '@metamask/utils';
+
+import type { ClientRequestMethod } from './api';
+import { ClientRequestMethodStruct } from './api';
+import type { IClientRequestHandler } from './base/base';
+
+export class ClientRequestHandler {
+  readonly #handlers: Record<ClientRequestMethod, IClientRequestHandler>;
+
+  constructor({
+    handlers,
+  }: {
+    handlers: Record<ClientRequestMethod, IClientRequestHandler>;
+  }) {
+    this.#handlers = handlers;
+  }
+
+  /**
+   * Handles JSON-RPC requests originating exclusively from the client — as
+   * defined in [SIP-31](https://github.com/MetaMask/SIPs/blob/main/SIPS/sip-31.md) —
+   * by routing them to the appropriate handler based on the method.
+   *
+   * @param request - The JSON-RPC request containing the method and parameters.
+   * @returns The response to the JSON-RPC request.
+   * @throws {MethodNotFoundError} If the method is not found.
+   * @throws {InvalidParamsError} If the params are invalid.
+   */
+  async handle(request: JsonRpcRequest): Promise<Json> {
+    return (await this.#handleClientRequest(request)) ?? null;
+  }
+
+  /**
+   * Handles a client request by routing it to the appropriate use case, based on the method.
+   *
+   * @param request - The JSON-RPC request containing the method and parameters.
+   * @returns The response to the JSON-RPC request.
+   */
+  async #handleClientRequest(request: JsonRpcRequest): Promise<Json> {
+    const { method } = request;
+
+    const [validateError, validatedMethod] =
+      ClientRequestMethodStruct.validate(method);
+    if (validateError !== undefined) {
+      throw ensureError(new MethodNotFoundError());
+    }
+
+    const handler = this.#handlers[validatedMethod];
+
+    return handler.handle(request);
+  }
+}

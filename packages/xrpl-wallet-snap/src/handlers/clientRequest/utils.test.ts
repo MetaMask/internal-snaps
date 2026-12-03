@@ -2,6 +2,7 @@ import { BigNumber } from 'bignumber.js';
 
 import { KnownCaip2ChainId } from '../../api';
 import { CONFIRMED_TRANSACTION_FEE_BUFFER_RATIO } from '../../constants';
+import { MAX_IOU } from '../../constants';
 import { USDC_IOU } from '../../services/asset-metadata/__mocks__/assets.fixtures';
 import { Transaction } from '../../services/transaction';
 import {
@@ -22,10 +23,12 @@ import {
   TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
 } from '../../services/transaction';
+import { ChangeTrustOptAction } from './api';
 import {
   assertRefreshedTransactionFeeWithinBuffer,
   getDestinationTagValidationErrorKey,
   getTxnErrorMessageKey,
+  resolveChangeTrustLimit,
 } from './utils';
 
 const destinationAddress = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
@@ -201,5 +204,23 @@ describe('getDestinationTagValidationErrorKey', () => {
     expect(getDestinationTagValidationErrorKey('-1')).toBe(
       'confirmation.destinationTag.error.invalid',
     );
+  });
+});
+
+describe('resolveChangeTrustLimit', () => {
+  it('forces delete to 0', () => {
+    expect(resolveChangeTrustLimit(ChangeTrustOptAction.Delete, '1000')).toBe(
+      '0',
+    );
+  });
+
+  it('keeps an explicit add limit', () => {
+    expect(resolveChangeTrustLimit(ChangeTrustOptAction.Add, '1000')).toBe(
+      '1000',
+    );
+  });
+
+  it('defaults omitted add limit to MAX_IOU', () => {
+    expect(resolveChangeTrustLimit(ChangeTrustOptAction.Add)).toBe(MAX_IOU);
   });
 });

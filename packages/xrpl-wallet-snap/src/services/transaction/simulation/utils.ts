@@ -109,3 +109,40 @@ export function applyTransferRate(
     .times(new BigNumber(1).plus(rateInDecimal))
     .decimalPlaces(IOU_DECIMAL_PLACES, BigNumber.ROUND_UP);
 }
+
+/**
+ * Maximum IOU delivery whose {@link applyTransferRate} debit fits in `balance`.
+ *
+ * @param balance - Trust-line balance in issued units.
+ * @param transferRate - AccountRoot `TransferRate` in billionths.
+ * @returns Max Payment `Amount` the sender can cover.
+ */
+export function maxDeliverableUnderTransferRate(
+  balance: BigNumber,
+  transferRate: number,
+): BigNumber {
+  const rateInDecimal = transferRateToDecimal(transferRate);
+  if (rateInDecimal === '0' || balance.lte(0)) {
+    return BigNumber.maximum(balance, 0);
+  }
+
+  // Smallest IOU step at 15 dp, e.g. 0.000000000000001
+  const minimumBalanceUnit = new BigNumber(10).pow(-IOU_DECIMAL_PLACES);
+
+  // e.g. balance 100.0000000000000005 (16 dp), 1% fee → / 1.01
+  // → ROUND_DOWN 15 dp → 99.009900990099010
+  let safeMax = balance
+    .div(new BigNumber(1).plus(rateInDecimal))
+    .decimalPlaces(IOU_DECIMAL_PLACES, BigNumber.ROUND_DOWN);
+
+  // applyTransferRate can still exceed balance (e.g. → 100.000000000000001)
+  // due to rounding up → trim 1 minimum unit till it fits; usually 0–1 iters
+  while (
+    safeMax.gt(0) &&
+    applyTransferRate(safeMax, transferRate).gt(balance)
+  ) {
+    safeMax = safeMax.minus(minimumBalanceUnit);
+  }
+
+  return BigNumber.maximum(safeMax, 0);
+}

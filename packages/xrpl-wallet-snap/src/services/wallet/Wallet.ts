@@ -70,7 +70,7 @@ export class Wallet {
     try {
       const messageHex = bufferToUint8Array(message, 'utf8').toString('hex');
       const signatureHex = xrplSignFn(messageHex, this.#signer.privateKey);
-
+      // TODO: using nobleSecp256k1 instead of ripple-keypairs to sign messages
       return bufferToUint8Array(signatureHex, 'hex').toString(encode);
     } catch {
       throw new SignMessageException();

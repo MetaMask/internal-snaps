@@ -15,15 +15,6 @@ import { SynchronizeService } from './SynchronizeService';
 
 const scope = KnownCaip2ChainId.Mainnet;
 
-vi.mock('../../config', () => ({
-  AppConfig: {
-    selectedNetwork: KnownCaip2ChainId.Mainnet,
-    transaction: {
-      trackTransactionMaxReschedules: 10,
-    },
-  },
-}));
-
 const mockAccount = (
   id: string,
   address = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',

@@ -12,13 +12,13 @@ import {
 import { BigNumber } from 'bignumber.js';
 
 import type { KnownCaip19AssetIdOrSlip44Id } from '../../api';
-import { IOU_DECIMAL_PLACES, NATIVE_ASSET_SYMBOL } from '../../constants';
+import { NATIVE_ASSET_SYMBOL } from '../../constants';
 import {
   denormalizeCurrencyCode,
   parseIouAsset,
   parseMptIssuanceId,
-  removeTrailingZeros,
   toDisplayBalance,
+  formatIouAmount,
 } from '../../utils';
 import type { IouAssetBalance, MptAssetBalance } from './api';
 
@@ -107,16 +107,6 @@ export type KeyringBalanceByAssetId = Record<
   KnownCaip19AssetIdOrSlip44Id,
   KeyringBalanceEntry
 >;
-
-/**
- * Formats an IOU amount that the ledger already stores in currency units.
- *
- * @param amount - Trust-line balance or limit.
- * @returns Decimal string with at most {@link IOU_DECIMAL_PLACES} fractional digits.
- */
-function formatIouAmount(amount: BigNumber): string {
-  return removeTrailingZeros(amount.toFixed(IOU_DECIMAL_PLACES));
-}
 
 /**
  * Builds the MPT keyring status bitmask from a stored holding.

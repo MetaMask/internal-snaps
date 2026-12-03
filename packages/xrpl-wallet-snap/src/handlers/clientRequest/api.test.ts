@@ -6,6 +6,7 @@ import {
   ChangeMptOptJsonRpcRequestStruct,
   ChangeMptOptJsonRpcResponseStruct,
   ClientRequestMethod,
+  SignProofOfOwnershipJsonRpcRequestStruct,
 } from './api';
 
 const accountId = '11111111-1111-4111-8111-111111111111';
@@ -14,6 +15,8 @@ const mptAssetId = toCaip19MptAssetId(
   scope,
   '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3',
 );
+const xrplAddress = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
+const otherXrplAddress = 'rBzYp3cCi2a5uehuoXy4AwtPZFbXRbvwpH';
 
 describe('ChangeMptOptJsonRpcRequestStruct', () => {
   it('accepts authorize and unauthorize requests', () => {
@@ -91,5 +94,54 @@ describe('ChangeMptOptJsonRpcResponseStruct', () => {
         ChangeMptOptJsonRpcResponseStruct,
       ),
     ).not.toThrow();
+  });
+});
+
+describe('SignProofOfOwnershipJsonRpcRequestStruct', () => {
+  const nonce = 'a1b2c3d4e5f6789012345678';
+
+  it('coerces nonce and address from the message', () => {
+    const message = `metamask:proof-of-ownership:${nonce}:${xrplAddress}`;
+    const result = create(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: ClientRequestMethod.SignProofOfOwnership,
+        params: { accountId, message },
+      },
+      SignProofOfOwnershipJsonRpcRequestStruct,
+    );
+
+    expect(result.params).toStrictEqual({
+      accountId,
+      message,
+      nonce,
+      address: xrplAddress,
+    });
+  });
+
+  it('overwrites caller-supplied nonce and address from the message', () => {
+    const message = `metamask:proof-of-ownership:${nonce}:${xrplAddress}`;
+    const result = create(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: ClientRequestMethod.SignProofOfOwnership,
+        params: {
+          accountId,
+          message,
+          nonce: 'attacker-nonce',
+          address: otherXrplAddress,
+        },
+      },
+      SignProofOfOwnershipJsonRpcRequestStruct,
+    );
+
+    expect(result.params).toStrictEqual({
+      accountId,
+      message,
+      nonce,
+      address: xrplAddress,
+    });
   });
 });
