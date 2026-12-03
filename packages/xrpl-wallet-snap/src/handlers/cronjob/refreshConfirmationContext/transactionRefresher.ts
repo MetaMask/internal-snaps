@@ -27,7 +27,10 @@ import {
   ClientRequestMethod,
   ConfirmSendJsonRpcRequestStruct,
 } from '../../clientRequest/api';
-import { getTxnErrorMessageKey } from '../../clientRequest/utils';
+import {
+  getTxnErrorMessageKey,
+  resolveChangeTrustLimit,
+} from '../../clientRequest/utils';
 import { ConfirmationContextRefresherKey } from './api';
 import type {
   ConfirmationContextRefreshResult,
@@ -209,10 +212,12 @@ export class ConfirmationTransactionRefresher implements IConfirmationContextRef
                 onChainAccount,
                 scope,
                 assetId: request.params.assetId,
-                limit:
-                  request.params.action === ChangeTrustOptAction.Delete
-                    ? '0'
-                    : request.params.limit,
+                limit: resolveChangeTrustLimit(
+                  request.params.action,
+                  request.params.action === ChangeTrustOptAction.Add
+                    ? request.params.limit
+                    : undefined,
+                ),
               },
             );
           break;

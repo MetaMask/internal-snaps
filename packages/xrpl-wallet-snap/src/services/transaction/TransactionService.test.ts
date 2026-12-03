@@ -13,6 +13,8 @@ import type { OnChainAccountService } from '../on-chain-account';
 import type { OnChainAccountSerializableFull } from '../on-chain-account/api';
 import { OnChainAccount } from '../on-chain-account/OnChainAccount';
 import {
+  InsufficientBalanceException,
+  InsufficientBalanceToCoverFeeException,
   InvalidAssetForCreateAccountException,
   TransactionBuilderException,
 } from './exceptions';
@@ -243,13 +245,12 @@ describe('TransactionService', () => {
     expect(transaction.destinationTag).toBe(1234);
   });
 
-  it('passes preflight with fee-only autofill (amount-input path)', async () => {
+  it('passes preflight with fee-only autofill on a self-send', async () => {
     const { transaction } = await service.createValidatedSendTransaction({
       onChainAccount: account({ accountId: accountAddress }),
       scope,
       amount: new BigNumber(1_000_000),
       assetId: nativeAssetId,
-      // Self-send like onAmountInput — no dest preload.
       destination: accountAddress,
       useCache: true,
       autoFill: {
@@ -301,6 +302,54 @@ describe('TransactionService', () => {
       scope,
       [],
     );
+  });
+
+  it('assertSenderCanCoverSendAmount accepts a funded IOU balance', async () => {
+    expect(
+      await service.assertSenderCanCoverSendAmount({
+        onChainAccount: account({
+          accountId: accountAddress,
+          iouBalance: '20',
+        }),
+        scope,
+        assetId: iouAssetId,
+        amount: new BigNumber('1'),
+        useCache: true,
+      }),
+    ).toBeUndefined();
+    expect(fetchAccountWithBalances).not.toHaveBeenCalled();
+  });
+
+  it('assertSenderCanCoverSendAmount rejects when the IOU balance is too low', async () => {
+    await expect(
+      service.assertSenderCanCoverSendAmount({
+        onChainAccount: account({
+          accountId: accountAddress,
+          iouBalance: '1',
+        }),
+        scope,
+        assetId: iouAssetId,
+        amount: new BigNumber('2'),
+        useCache: true,
+      }),
+    ).rejects.toBeInstanceOf(InsufficientBalanceException);
+  });
+
+  it('assertSenderCanCoverSendAmount rejects when spendable XRP cannot cover the fee', async () => {
+    await expect(
+      service.assertSenderCanCoverSendAmount({
+        onChainAccount: account({
+          accountId: accountAddress,
+          // 1 XRP base reserve only — nothing left for fees.
+          rawNativeBalance: '1000000',
+          iouBalance: '20',
+        }),
+        scope,
+        assetId: iouAssetId,
+        amount: new BigNumber('1'),
+        useCache: true,
+      }),
+    ).rejects.toBeInstanceOf(InsufficientBalanceToCoverFeeException);
   });
 
   it('builds a TrustSet', async () => {

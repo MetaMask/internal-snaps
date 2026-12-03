@@ -44,7 +44,6 @@ import {
 import { XRPL_DECIMAL_PLACES } from '../../constants';
 import {
   getXrplAssetChainId,
-  hasDecimals,
   isIouAssetId,
   isSlip44Id,
   toLedgerSendAmount,
@@ -320,12 +319,12 @@ function isValidSendAmount(
     if (!displayAmount.isGreaterThan(0)) {
       return 'Invalid amount';
     }
-    const ledgerAmount = toLedgerSendAmount(
-      assetId,
-      displayAmount,
-      XRPL_DECIMAL_PLACES,
-    );
-    return hasDecimals(ledgerAmount) ? 'Invalid amount' : true;
+    try {
+      toLedgerSendAmount(assetId, displayAmount, XRPL_DECIMAL_PLACES);
+    } catch {
+      return 'Invalid amount';
+    }
+    return true;
   }
 
   return 'Invalid amount';
@@ -562,7 +561,8 @@ export const SixtyFourByte0xHexStruct = pattern(string(), /^0x[0-9a-f]{128}$/u);
 
 /**
  * Validation struct for the signProofOfOwnership JSON-RPC request.
- * Coerces `nonce` and `address` from `message` (clients send only accountId + message).
+ * Always coerces `nonce` and `address` from `message` (overwriting any
+ * caller-supplied values) so the handler cannot trust mismatched params.
  */
 export const SignProofOfOwnershipJsonRpcRequestStruct = coerce(
   assign(
@@ -584,6 +584,9 @@ export const SignProofOfOwnershipJsonRpcRequestStruct = coerce(
       params: object({
         accountId: UuidStruct,
         message: ProofOfOwnershipMessageStruct,
+        // Optional so surplus wire fields still match and the coercer runs.
+        nonce: optional(nonempty(string())),
+        address: optional(XrplAddressStruct),
       }),
     }),
   ),

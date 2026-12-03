@@ -3,7 +3,10 @@ import type { ProofOfOwnershipMessage } from '@metamask/snap-networks-utils';
 
 import { ValidDestinationTagStruct } from '../../api';
 import { XrplAddressStruct } from '../../api/address';
-import { CONFIRMED_TRANSACTION_FEE_BUFFER_RATIO } from '../../constants';
+import {
+  CONFIRMED_TRANSACTION_FEE_BUFFER_RATIO,
+  MAX_IOU,
+} from '../../constants';
 import type { Transaction } from '../../services/transaction';
 import {
   DepositNotAuthorizedException,
@@ -24,6 +27,27 @@ import {
   TrustlineNotFoundException,
 } from '../../services/transaction';
 import type { LocalizedMessage } from '../../utils';
+import { ChangeTrustOptAction } from './api';
+
+/**
+ * TrustSet limit for opt-in / opt-out.
+ *
+ * Delete always clears (`'0'`). Add uses the request limit, or {@link MAX_IOU}
+ * when omitted — never fall through to the builder's `limit ?? '0'` default.
+ *
+ * @param action - Add or Delete.
+ * @param limit - Optional Add limit from the RPC request.
+ * @returns Limit string.
+ */
+export function resolveChangeTrustLimit(
+  action: ChangeTrustOptAction,
+  limit?: string,
+): string {
+  if (action === ChangeTrustOptAction.Delete) {
+    return '0';
+  }
+  return limit ?? MAX_IOU;
+}
 
 /**
  * Guards the user-approved fee during submit-time transaction refresh.
