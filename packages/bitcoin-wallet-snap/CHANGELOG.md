@@ -9,15 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.5.0]
 
-### Uncategorized
-
-- test(bitcoin): expand snap client, handler, and format coverage [2/2] ([#740](https://github.com/MetaMask/internal-snaps/pull/740))
-- test(bitcoin): expand account and transaction adapter coverage [1/2] ([#739](https://github.com/MetaMask/internal-snaps/pull/739))
-- Release/27.0.0 ([#744](https://github.com/MetaMask/internal-snaps/pull/744))
-- docs(bitcoin): document all client RPC methods in openrpc.json ([#735](https://github.com/MetaMask/internal-snaps/pull/735))
-- refactor(bitcoin): standardize on @metamask/superstruct ([#725](https://github.com/MetaMask/internal-snaps/pull/725))
-- Release/26.0.0 ([#724](https://github.com/MetaMask/internal-snaps/pull/724))
-
 ### Changed
 
 - The account repair scan now only repairs selected accounts; unselected accounts stay pending until they are selected ([#718](https://github.com/MetaMask/internal-snaps/pull/718))
