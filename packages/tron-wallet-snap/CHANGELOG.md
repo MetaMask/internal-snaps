@@ -7,15 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- Release/26.0.0 ([#724](https://github.com/MetaMask/internal-snaps/pull/724))
-- test(tron): type send service test mocks ([#699](https://github.com/MetaMask/internal-snaps/pull/699))
-- chore(tron): type proof-of-ownership results and tronweb protobuf output ([#692](https://github.com/MetaMask/internal-snaps/pull/692))
-- chore(tron): type settled rejection reasons as `unknown` in snap assets adapter ([#689](https://github.com/MetaMask/internal-snaps/pull/689))
-- chore(tron): parse Price API responses as `unknown` before asserting ([#686](https://github.com/MetaMask/internal-snaps/pull/686))
-- chore(tron): parse Token API responses as `unknown` before asserting ([#687](https://github.com/MetaMask/internal-snaps/pull/687))
-
 ## [4.6.0]
 
 ### Added

@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- Release/27.0.0 ([#744](https://github.com/MetaMask/internal-snaps/pull/744))
-
 ### Added
 
 - Add security fields to transaction events ([#710](https://github.com/MetaMask/internal-snaps/pull/710))
