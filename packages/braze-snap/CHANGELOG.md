@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `getBanner` and `logBannerInteraction` `onClientRequest` methods to refresh Braze banners via `POST /api/v3/banners/sync`, return sanitized banner metadata without HTML, and flush deduplicated banner interactions and custom events (`Banner Display`, `Banner Select`, `Banner Dismissed`).
+- Add `getBanner` and `logBannerInteraction` `onClientRequest` methods to refresh Braze banners via `POST /api/v3/banners/sync`, return sanitized banner metadata without HTML, and flush deduplicated banner interactions and custom events (`Banner Display`, `Banner Select`, `Banner Dismissed`) ([#738](https://github.com/MetaMask/internal-snaps/pull/738)).
 
 ## [0.1.0]
 

@@ -451,10 +451,28 @@ describe('Braze Web SDK in the snap globals', () => {
     });
     expect(requests).toStrictEqual([]);
 
-    const dismissal = await onClientRequest({
+    const click = await onClientRequest({
       request: {
         jsonrpc: '2.0',
         id: 5,
+        method: BrazeMethod.LogBannerInteraction,
+        params: {
+          placementId: 'extension-wallet-home',
+          bannerId: 'banner-real',
+          profileId: 'profile-a',
+          interaction: 'click',
+          config: { apiKey: API_KEY, endpoint: ENDPOINT, appVersion: '13.0.0' },
+        },
+      },
+    });
+    expect(click).toStrictEqual({ logged: true, flushed: true });
+    expect(getEventNames(requests)).toContain('ce');
+
+    requests = [];
+    const dismissal = await onClientRequest({
+      request: {
+        jsonrpc: '2.0',
+        id: 6,
         method: BrazeMethod.LogBannerInteraction,
         params: {
           placementId: 'extension-wallet-home',
@@ -467,5 +485,121 @@ describe('Braze Web SDK in the snap globals', () => {
     });
     expect(dismissal).toStrictEqual({ logged: true, flushed: true });
     expect(getEventNames(requests)).toContain('ce');
+  });
+
+  it('returns cached banner immediately when the banners/sync bucket is exhausted', async () => {
+    nock.cleanAll();
+    const serverTime = Math.floor(Date.now() / 1000);
+    nock(`https://${ENDPOINT}`)
+      .persist()
+      .post('/api/v3/data/')
+      .reply(200, () => ({
+        config: {
+          time: serverTime,
+          banners: { enabled: true, max_placements: 5 },
+          global_request_rate_limit: {
+            enabled: true,
+            capacity: 30,
+            refill_rate: 30,
+            endpoint_overrides: {
+              // eslint-disable-next-line @typescript-eslint/naming-convention
+              'banners/sync': { capacity: 5, refill_rate: 180 },
+            },
+          },
+        },
+      }));
+    nock(`https://${ENDPOINT}`)
+      .post('/api/v3/banners/sync')
+      .reply(200, (_uri, body) => ({
+        request_time: (body as { time_ms: number }).time_ms,
+        banners: {
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          'extension-wallet-home': {
+            banner: {
+              id: 'banner-cached',
+              placement_id: 'extension-wallet-home',
+              html: '',
+              is_test_send: false,
+              is_control: false,
+              expires_at: -1,
+              stable_key: 'stable-cached',
+              properties: {
+                body: { type: 'string', value: 'Cached banner' },
+              },
+            },
+          },
+        },
+      }));
+
+    const { state } = stubSnap();
+    await syncUser('profile-a');
+    await onClientRequest({
+      request: {
+        jsonrpc: '2.0',
+        id: 10,
+        method: BrazeMethod.GetBanner,
+        params: {
+          placementId: 'extension-wallet-home',
+          profileId: 'profile-a',
+          config: { apiKey: API_KEY, endpoint: ENDPOINT, appVersion: '13.0.0' },
+        },
+      },
+    });
+
+    // Exhaust the persisted `banners/sync` bucket and remove the HTTP mock so any
+    // outbound `/banners/sync` request would fail the test.
+    await restartSnap();
+    const persisted = state.get(STORAGE_STATE_KEY) as {
+      items: Record<string, string>;
+    };
+    persisted.items[`ab.storage.dynamicRateLimitCurrentTokenCount.${API_KEY}`] =
+      JSON.stringify({ v: { 'banners/sync': 0 } });
+    persisted.items[`ab.storage.lastReqToEndpoint.${API_KEY}`] = JSON.stringify(
+      { v: { 'banners/sync': Date.now() } },
+    );
+
+    const cachedBanner = await onClientRequest({
+      request: {
+        jsonrpc: '2.0',
+        id: 11,
+        method: BrazeMethod.GetBanner,
+        params: {
+          placementId: 'extension-wallet-home',
+          profileId: 'profile-a',
+          config: { apiKey: API_KEY, endpoint: ENDPOINT, appVersion: '13.0.0' },
+        },
+      },
+    });
+    expect(cachedBanner).toMatchObject({
+      id: 'banner-cached',
+      body: 'Cached banner',
+    });
+  });
+
+  it('returns null immediately when banners are disabled in serverConfig', async () => {
+    nock.cleanAll();
+    nock(`https://${ENDPOINT}`)
+      .persist()
+      .post('/api/v3/data/')
+      .reply(200, { config: { time: Math.floor(Date.now() / 1000) } });
+    stubSnap();
+    await syncUser('profile-a');
+
+    const start = Date.now();
+    const banner = await onClientRequest({
+      request: {
+        jsonrpc: '2.0',
+        id: 12,
+        method: BrazeMethod.GetBanner,
+        params: {
+          placementId: 'extension-wallet-home',
+          profileId: 'profile-a',
+          config: { apiKey: API_KEY, endpoint: ENDPOINT, appVersion: '13.0.0' },
+        },
+      },
+    });
+
+    expect(banner).toBeNull();
+    expect(Date.now() - start).toBeLessThan(1_000);
   });
 });

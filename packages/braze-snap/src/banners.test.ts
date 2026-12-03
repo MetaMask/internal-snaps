@@ -162,6 +162,7 @@ describe('banners', () => {
       const sdk = mockBrazeSdk();
       sdk.subscribeToBannersEvents.mockImplementation((subscriber) => {
         subscriber({ type: 'ERROR' } as BrazeSdkBannersEvent);
+        // Unassigned string | undefined value avoids no-useless-undefined and no-unassigned-vars.
         return [''][1];
       });
 
@@ -169,6 +170,32 @@ describe('banners', () => {
 
       expect(sdk.requestBannersRefresh).not.toHaveBeenCalled();
       expect(sdk.removeSubscription).not.toHaveBeenCalled();
+    });
+
+    it('settles immediately on async ERROR after requestBannersRefresh', async () => {
+      vi.useFakeTimers();
+      const abortSpy = vi.spyOn(network, 'abortRequests');
+      const sdk = mockBrazeSdk();
+      let emit!: (event: BrazeSdkBannersEvent) => void;
+      sdk.subscribeToBannersEvents.mockImplementation((subscriber) => {
+        emit = subscriber;
+        return 'sub-async-err';
+      });
+      sdk.requestBannersRefresh.mockImplementation(() => {
+        setTimeout(() => {
+          emit({ type: 'ERROR' } as BrazeSdkBannersEvent);
+        }, 50);
+      });
+
+      const pending = refreshBanners(
+        sdk as unknown as BrazeSdk,
+        'extension-wallet-home',
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await pending;
+
+      expect(sdk.removeSubscription).toHaveBeenCalledWith('sub-async-err');
+      expect(abortSpy).not.toHaveBeenCalled();
     });
 
     it('times out after BANNERS_REFRESH_TIMEOUT_MS and aborts hanging requests', async () => {

@@ -19,7 +19,10 @@ export type RawBrazeBanner = {
 
 function toNonEmptyString(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : null;
+  if (!trimmed) {
+    return null;
+  }
+  return trimmed;
 }
 
 function getTrimmedStringProperty(
@@ -137,13 +140,12 @@ export function refreshBanners(
       }
     });
     if (subscriptionId) {
-      cleanUps.push(() => sdk.removeSubscription(subscriptionId));
-    }
-
-    if (done) {
-      if (subscriptionId) {
+      if (done) {
         sdk.removeSubscription(subscriptionId);
+        return;
       }
+      cleanUps.push(() => sdk.removeSubscription(subscriptionId));
+    } else if (done) {
       return;
     }
 

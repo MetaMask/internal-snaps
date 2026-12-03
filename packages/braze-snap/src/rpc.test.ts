@@ -412,6 +412,33 @@ describe('onClientRequest', () => {
       expect(sdk.requestImmediateDataFlush).toHaveBeenCalledTimes(1);
     });
 
+    it('skips custom event when campaign_name is absent while still flushing', async () => {
+      const sdk = mockBrazeSdk('profile-id');
+      sdk.getBanner.mockReturnValue(
+        mockBrazeBanner({
+          properties: { body: { type: 'string', value: 'Hello' } },
+        }),
+      );
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: true, flushed: true });
+      expect(sdk.logCustomEvent).not.toHaveBeenCalled();
+      expect(sdk.requestImmediateDataFlush).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns logged: true and flushed: false when flush fails after interaction', async () => {
+      const sdk = mockBrazeSdk('profile-id');
+      sdk.getBanner.mockReturnValue(mockBrazeBanner());
+      sdk.requestImmediateDataFlush.mockImplementation((onFlushed) =>
+        onFlushed?.(false),
+      );
+
+      expect(
+        await call(BrazeMethod.LogBannerInteraction, interactionParams),
+      ).toStrictEqual({ logged: true, flushed: false });
+    });
+
     it('rejects invalid interaction types', async () => {
       await expect(
         call(BrazeMethod.LogBannerInteraction, {
