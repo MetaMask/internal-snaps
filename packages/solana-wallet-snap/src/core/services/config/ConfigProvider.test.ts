@@ -41,21 +41,14 @@ const FULL_ENVIRONMENT = {
     },
   },
   tokenApi: {
-    baseUrl: 'https://tokens.api.cx.metamask.io',
+    baseUrl: 'https://token.api.cx.metamask.io',
     chunkSize: 50,
   },
   staticApi: {
-    baseUrl: 'https://static.cx.metamask.io',
+    baseUrl: 'https://static.api.cx.metamask.io',
   },
   securityAlertsApi: {
     baseUrl: 'https://security-alerts.api.cx.metamask.io',
-  },
-  nftApi: {
-    baseUrl: 'https://nft.api.cx.metamask.io',
-    cacheTtlsMilliseconds: {
-      listAddressSolanaNfts: 60_000,
-      getNftMetadata: 60_000,
-    },
   },
   transactions: {
     storageLimit: 10,
@@ -109,21 +102,14 @@ describe('ConfigProvider', () => {
         },
       },
       tokenApi: {
-        baseUrl: 'https://tokens.api.cx.metamask.io',
+        baseUrl: 'https://token.api.cx.metamask.io',
         chunkSize: 50,
       },
       staticApi: {
-        baseUrl: 'https://static.cx.metamask.io',
+        baseUrl: 'https://static.api.cx.metamask.io',
       },
       securityAlertsApi: {
         baseUrl: 'https://security-alerts.api.cx.metamask.io',
-      },
-      nftApi: {
-        baseUrl: 'https://nft.api.cx.metamask.io',
-        cacheTtlsMilliseconds: {
-          listAddressSolanaNfts: 60_000,
-          getNftMetadata: 60_000,
-        },
       },
       transactions: {
         storageLimit: 10,
@@ -144,25 +130,15 @@ describe('ConfigProvider', () => {
         ...FULL_ENVIRONMENT.priceApi,
         baseUrl: 'http://localhost:8080',
       },
-      tokenApi: {
-        ...FULL_ENVIRONMENT.tokenApi,
-        baseUrl: 'http://localhost:8080',
-      },
       securityAlertsApi: {
         ...FULL_ENVIRONMENT.securityAlertsApi,
-        baseUrl: 'http://localhost:8080',
-      },
-      nftApi: {
-        ...FULL_ENVIRONMENT.nftApi,
         baseUrl: 'http://localhost:8080',
       },
     });
 
     expect(config.environment).toBe('test');
     expect(config.priceApi.baseUrl).toBe('http://localhost:8080');
-    expect(config.tokenApi.baseUrl).toBe('http://localhost:8080');
     expect(config.securityAlertsApi.baseUrl).toBe('http://localhost:8080');
-    expect(config.nftApi.baseUrl).toBe('http://localhost:8080');
   });
 
   it('splits comma-separated RPC URL lists', () => {

@@ -2,7 +2,6 @@ import {
   AssetsProvider,
   createFetchPolicy,
   InMemoryCache,
-  RemoteFeatureFlagsProvider,
   SecurityAlertsApiClient,
   State,
 } from '@metamask/snap-networks-utils';
@@ -10,11 +9,9 @@ import type {
   AnalyticsService,
   AssetsProviderMessenger,
   IStateManager,
-  RemoteFeatureFlagsProviderMessenger,
 } from '@metamask/snap-networks-utils';
 import { getMessenger } from '@metamask/snaps-sdk';
 
-import { NftApiClient } from './core/clients/nft-api/NftApiClient';
 import { PriceApiClient } from './core/clients/price-api/PriceApiClient';
 import { TokenApiClient } from './core/clients/token-api-client/TokenApiClient';
 import { ClientRequestHandler } from './core/handlers';
@@ -24,11 +21,7 @@ import {
   AccountsService,
   AccountsSynchronizer,
   ApproveTokenService,
-  CoreAssetsAdapter,
-  SnapAssetsAdapter,
-  AssetsRepository,
   AssetsService,
-  KeyringAccountMonitor,
   MonitoredAccountsInitializer,
   RecipientClassifier,
   SendService,
@@ -141,50 +134,26 @@ const sendSplTokenBuilder = new SendSplTokenBuilder(
 );
 
 const priceApiClient = new PriceApiClient(configProvider, inMemoryCache);
-const tokenApiClient = new TokenApiClient(configProvider);
-const nftApiClient = new NftApiClient(configProvider, inMemoryCache);
 
 const nameResolutionService = new NameResolutionService(connection, logger);
 
-const assetsRepository = new AssetsRepository(state);
-
 const accountsRepository = new AccountsRepository(state);
 const accountsService = new AccountsService(accountsRepository);
-
-const snapAssetsAdapter = new SnapAssetsAdapter({
-  connection,
-  logger,
-  configProvider,
-  assetsRepository,
-  accountsService,
-  tokenApiClient,
-  cache: inMemoryCache,
-  nftApiClient,
-});
 
 /**
  * Core controllers plumbing
  */
 const coreMessenger = getMessenger<CoreMessenger>();
-const remoteFeatureFlagsProvider = new RemoteFeatureFlagsProvider({
-  messenger: coreMessenger as RemoteFeatureFlagsProviderMessenger,
-});
 const assetsProvider = new AssetsProvider({
   messenger: coreMessenger as AssetsProviderMessenger,
 });
 
-const coreAssetsAdapter = new CoreAssetsAdapter({
-  getAccountAssetByID: assetsProvider.getAccountAssetByID.bind(assetsProvider),
-  getAccountAssetsByIDs:
-    assetsProvider.getAccountAssetsByIDs.bind(assetsProvider),
-  getAccountAssetsByScope:
-    assetsProvider.getAccountAssetsByScope.bind(assetsProvider),
-});
-
 const assetsService = new AssetsService({
-  snapAdapter: snapAssetsAdapter,
-  coreAdapter: coreAssetsAdapter,
-  remoteFeatureFlagsProvider,
+  configProvider,
+  assetsProvider,
+  connection,
+  tokenApiClient: new TokenApiClient(configProvider),
+  cache: inMemoryCache,
 });
 
 const transactionsRepository = new TransactionsRepository(state);
@@ -235,20 +204,9 @@ const signatureMonitor = new SignatureMonitor(
   logger,
 );
 
-const keyringAccountMonitor = new KeyringAccountMonitor(
-  subscriptionService,
-  accountsService,
-  assetsService,
-  transactionsService,
-  accountsSynchronizer,
-  tokenHelper,
-  configProvider,
-  logger,
-);
-
 const monitoredAccountsInitializer = new MonitoredAccountsInitializer(
   accountsService,
-  keyringAccountMonitor,
+  accountsSynchronizer,
   eventEmitter,
   logger,
 );
@@ -269,7 +227,7 @@ const keyring = new SolanaKeyring({
   assetsService,
   walletService,
   confirmationHandler,
-  keyringAccountMonitor,
+  accountsSynchronizer,
 });
 
 const sendService = new SendService(

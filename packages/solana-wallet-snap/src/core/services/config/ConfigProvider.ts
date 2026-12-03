@@ -64,13 +64,6 @@ const ConfigStruct = object({
   securityAlertsApi: object({
     baseUrl: UrlStruct,
   }),
-  nftApi: object({
-    baseUrl: UrlStruct,
-    cacheTtlsMilliseconds: object({
-      listAddressSolanaNfts: number(),
-      getNftMetadata: number(),
-    }),
-  }),
   subscriptions: object({
     maxReconnectAttempts: number(),
     reconnectDelayMilliseconds: number(),
@@ -128,13 +121,6 @@ const ENVIRONMENT = {
   },
   securityAlertsApi: {
     baseUrl: process.env.SECURITY_ALERTS_API_BASE_URL, // Blockaid
-  },
-  nftApi: {
-    baseUrl: process.env.NFT_API_BASE_URL,
-    cacheTtlsMilliseconds: {
-      listAddressSolanaNfts: Duration.Minute,
-      getNftMetadata: Duration.Minute,
-    },
   },
   transactions: {
     storageLimit: 10,

@@ -1,17 +1,17 @@
 import type { Logger } from '@metamask/snap-networks-utils';
 
 import type { EventEmitter } from '../../../infrastructure/event-emitter';
+import type { AccountsSynchronizer } from '../accounts';
 import type { AccountsService } from '../accounts/AccountsService';
-import type { KeyringAccountMonitor } from './KeyringAccountMonitor';
 
 /**
- * Initializes the monitored accounts by monitoring the selected accounts when the snap becomes active.
- * This service is autonomous (doesn't need to be called by anyone). It listens to the 'onActive' event and handles it.
+ * Synchronizes the selected accounts when the snap becomes active, so their
+ * transaction history is refreshed.
  */
 export class MonitoredAccountsInitializer {
   readonly #accountsService: AccountsService;
 
-  readonly #keyringAccountMonitor: KeyringAccountMonitor;
+  readonly #accountsSynchronizer: AccountsSynchronizer;
 
   readonly #eventEmitter: EventEmitter;
 
@@ -19,12 +19,12 @@ export class MonitoredAccountsInitializer {
 
   constructor(
     accountsService: AccountsService,
-    keyringAccountMonitor: KeyringAccountMonitor,
+    accountsSynchronizer: AccountsSynchronizer,
     eventEmitter: EventEmitter,
     logger: Logger,
   ) {
     this.#accountsService = accountsService;
-    this.#keyringAccountMonitor = keyringAccountMonitor;
+    this.#accountsSynchronizer = accountsSynchronizer;
     this.#eventEmitter = eventEmitter;
     this.#logger = logger.withPrefix('[🥾 MonitoredAccountsInitializer]');
 
@@ -32,16 +32,14 @@ export class MonitoredAccountsInitializer {
   }
 
   #bindHandlers(): void {
-    this.#eventEmitter.on('onActive', this.#monitorSelectedAccounts.bind(this));
+    this.#eventEmitter.on('onActive', this.#syncSelectedAccounts.bind(this));
   }
 
-  async #monitorSelectedAccounts(): Promise<void> {
-    this.#logger.info('Starting to monitor the selected accounts');
+  async #syncSelectedAccounts(): Promise<void> {
+    this.#logger.info('Synchronizing the selected accounts');
 
     const selectedAccounts = await this.#accountsService.getAllSelected();
 
-    await this.#keyringAccountMonitor.setMonitoredAccounts(
-      selectedAccounts.map((account) => account.id),
-    );
+    await this.#accountsSynchronizer.synchronize(selectedAccounts);
   }
 }
