@@ -377,6 +377,31 @@ describe('PackPartnerSigner purchases and shared guards', () => {
     },
   );
 
+  it.each([Network.Mainnet, Network.Devnet])(
+    'rejects a v1 compressed NFT buyback on %s before RPC requests or signing',
+    async (network) => {
+      const { account, wire } = await fixture({ version: 1, network });
+
+      await expect(
+        new PackPartnerSigner(connection).signBuyback(
+          account,
+          wire,
+          {
+            amount: '25000000',
+            assetAddress: account.address,
+            expectedStandard: 'cnft-core',
+          },
+          network,
+        ),
+      ).rejects.toThrow('unsupported transaction version');
+
+      expect(rpc.getMultipleAccounts).not.toHaveBeenCalled();
+      expect(rpc.getFeeForMessage).not.toHaveBeenCalled();
+      expect(rpc.simulateTransaction).not.toHaveBeenCalled();
+      expect(deriveSolanaKeypair).not.toHaveBeenCalled();
+    },
+  );
+
   it('rejects a v0 payment using a lookup table before simulation or key derivation', async () => {
     const { account, wire } = await fixture({ version: 0, lookupMint: true });
     await expect(
@@ -450,10 +475,69 @@ describe('PackPartnerSigner purchases and shared guards', () => {
     await expect(
       signer.signBuy(account, wire, { amount: '25000000' }, scope),
     ).rejects.toThrow('No Pack Partner configuration for network');
+    await expect(
+      signer.signBuyback(
+        account,
+        wire,
+        {
+          amount: '25000000',
+          assetAddress: account.address,
+          expectedStandard: 'cnft-core',
+        },
+        scope,
+      ),
+    ).rejects.toThrow('No Pack Partner configuration for network');
     expect(connection.getRpc).not.toHaveBeenCalled();
     expect(deriveSolanaKeypair).not.toHaveBeenCalled();
     expect(rpc.sendTransaction).not.toHaveBeenCalled();
   });
+
+  it('rejects a missing cnft-core buyback profile before RPC or key derivation', async () => {
+    const { account, wire } = await fixture();
+    const configured = getPackPartnerNetworkConfig(Network.Mainnet);
+    vi.mocked(getPackPartnerNetworkConfig).mockReturnValue({
+      ...configured,
+      buyback: {},
+    });
+
+    await expect(
+      new PackPartnerSigner(connection).signBuyback(
+        account,
+        wire,
+        {
+          amount: '25000000',
+          assetAddress: account.address,
+          expectedStandard: 'cnft-core',
+        },
+        Network.Mainnet,
+      ),
+    ).rejects.toThrow('No reviewed Pack Partner buyback configuration');
+    expect(connection.getRpc).not.toHaveBeenCalled();
+    expect(deriveSolanaKeypair).not.toHaveBeenCalled();
+  });
+
+  it.each(['core', 'pnft', 'nft', 'unknown'])(
+    'rejects an unsupported standard %s before RPC or keys',
+    async (expectedStandard) => {
+      const { account, wire } = await fixture();
+      vi.clearAllMocks();
+
+      await expect(
+        new PackPartnerSigner(connection).signBuyback(
+          account,
+          wire,
+          {
+            amount: '25000000',
+            assetAddress: account.address,
+            expectedStandard: expectedStandard as 'unknown',
+          },
+          Network.Mainnet,
+        ),
+      ).rejects.toThrow('NFT standard is not supported');
+      expect(connection.getRpc).not.toHaveBeenCalled();
+      expect(deriveSolanaKeypair).not.toHaveBeenCalled();
+    },
+  );
 
   it('validates a devnet purchase using the devnet RPC and token', async () => {
     const { account, wire } = await fixture({ network: Network.Devnet });

@@ -20,6 +20,14 @@ const operations = [
     method: 'signPackPartnerBuy',
     context: { amount: '25000000' },
   },
+  {
+    method: 'signPackPartnerBuyback',
+    context: {
+      amount: '20000000',
+      assetAddress: account.address,
+      expectedStandard: 'cnft-core',
+    },
+  },
 ] as const;
 
 describe.each(operations)('$method client request', ({ method, context }) => {
@@ -269,33 +277,80 @@ describe.each(operations)('$method client request', ({ method, context }) => {
       );
     },
   );
+
+  if (method === 'signPackPartnerBuyback') {
+    it.each([null, '', 'not-a-mint'])(
+      'rejects an invalid asset address %s',
+      async (assetAddress) => {
+        const { handler, signingMethod } = setup();
+
+        await expect(
+          handler.handle(
+            makeRequest({ context: { ...context, assetAddress } }),
+          ),
+        ).rejects.toThrow('Invalid method parameter(s).');
+        expect(signingMethod).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['cnft-core', 'unknown'])(
+      'accepts a known standard label %s for validator routing',
+      async (expectedStandard) => {
+        const { handler, signingMethod } = setup();
+
+        await handler.handle(
+          makeRequest({ context: { ...context, expectedStandard } }),
+        );
+        expect(signingMethod).toHaveBeenCalledWith(
+          account,
+          transaction,
+          {
+            ...context,
+            expectedStandard,
+          },
+          Network.Mainnet,
+        );
+      },
+    );
+
+    it.each([null, '', 'core', 'pnft', 'nft', 'not-a-standard'])(
+      'rejects an invalid expected standard %s',
+      async (expectedStandard) => {
+        const { handler, signingMethod } = setup();
+
+        await expect(
+          handler.handle(
+            makeRequest({ context: { ...context, expectedStandard } }),
+          ),
+        ).rejects.toThrow('Invalid method parameter(s).');
+        expect(signingMethod).not.toHaveBeenCalled();
+      },
+    );
+  }
 });
 
 describe('unsupported Pack Partner methods', () => {
-  it.each(['getPackPartnerBalance', 'signPackPartnerBuyback'])(
-    'rejects unsupported method %s before account lookup',
-    async (method) => {
-      const findById = vi.fn().mockResolvedValue(account);
-      const handler = new ClientRequestHandler(
-        { findById } as unknown as AccountsService,
-        {} as WalletService,
-        {
-          log: vi.fn(),
-          withPrefix: vi.fn().mockReturnThis(),
-        } as unknown as Logger,
-        {} as SendService,
-        {} as ApproveTokenService,
-      );
+  it('rejects the removed Pack Partner balance method before account lookup', async () => {
+    const findById = vi.fn().mockResolvedValue(account);
+    const handler = new ClientRequestHandler(
+      { findById } as unknown as AccountsService,
+      {} as WalletService,
+      {
+        log: vi.fn(),
+        withPrefix: vi.fn().mockReturnThis(),
+      } as unknown as Logger,
+      {} as SendService,
+      {} as ApproveTokenService,
+    );
 
-      await expect(
-        handler.handle({
-          id: 1,
-          jsonrpc: '2.0',
-          method,
-          params: { accountId: account.id, scope: Network.Devnet },
-        }),
-      ).rejects.toMatchObject({ code: -32601 });
-      expect(findById).not.toHaveBeenCalled();
-    },
-  );
+    await expect(
+      handler.handle({
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'getPackPartnerBalance',
+        params: { accountId: account.id, scope: Network.Devnet },
+      }),
+    ).rejects.toMatchObject({ code: -32601 });
+    expect(findById).not.toHaveBeenCalled();
+  });
 });

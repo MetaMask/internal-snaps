@@ -26,6 +26,16 @@ const examples = [
     amount: '25000000',
     nft: undefined,
   },
+  {
+    // https://explorer.solana.com/tx/GWqYLJgJxmhK9jb1zKm9wSKp4sSLv25UK5u1QxxVfy33CmFjSfzmoeWzvXdf66igfMMAjNzWkno5bUdhTewk1wG?cluster=devnet
+    name: 'buyback cnft-core — devnet',
+    expectedStandard: 'cnft-core',
+    scope: Network.Devnet,
+    wire: 'Ag1hCb54cc5KBhXIVkTQGGDhds1l0FFbG75xpuik7ENJG3Y8xz1Ig1DvgebMUzxdXJBL4qLmhJzqB/x75iE8AwOwEDrxIBzDvN4sSA6nmGt/pXaTdo3fRh5mrT0BEtGBaopqMzvWNrELlnhHdVW5zW2EWwB0q3ukv0tFxTyLbSgFAgERF4akCFBHeIP62Wfd1yRpn2NSJu3WGlYaXwdBjxcDWn9/TSP3UbPRAsNkSm0xxBxWJDUEVJVCXuhHVo/TezuUPIh+mQJLp7gDUKag+VNcJaz8jSRtciuCZXeeOUAkW50sXn8tHLsqlhPPfHMQftnlm7Jct1DLzZ9vIrwXjN+kV1iapl/Q0iVbKV89vOYT5NNNwe5f6h3CnjLY2+jkPEYFSjYEu76vWtYfgXOhH6j4FGtaeHCYAfhT3nTJVwkxxYolGwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPzTX8WDnhJHLUtI/zxY+zK1TjbVJRTR+SRUh70H+i+GMlyWPTiSJ8bs9ECkUjg2DC1oTmdr/EIQEjnvY2+n4WZiLgOt5NShpsiR0X1ndv4omWMoT3GiBISY1HK4HwaWlnJIqBOFObrrUvVHBeRKO2m90gFqNveqMOrybSuuru36menUWmPC/Ph4afvoUT0Yn2iGwiwK1pyrmSs/3hEwe9QMGRm/lIRcy/+ytunLDm+e8jOW7xfcSayxDmzpAAAAAwDWBf6rQXj9ljOaGgMfRFWM3qYQMV80Lc88KeymrQJDpKDlVCWX/1NZKyq9G1F33MY5bT1fJDEh9YGJdgpuDe/oIxgmpKE1IjG/qKKJDf+PiKvN9zTY78pIjlzISSOdF9Xiz0njdbV8hGUxtNfTR7RdhfHj/pc5g1f+D1IrCxH0LbgFTI0klxAfxgVZ2/NMs9aSPbosWmTdWJLvNXhRyywVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBU6uw4U8BYHTgvG+aqBjsao9ODDiFRwWrhwCF1T7gL4LeVmKD68osPvSJWMjM0FL0DqrJA9wMtHeR1egrF3GBgbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpDijV1YG69HjJBvMeCfbvcpeevreERPsKkebalQ9G7rPrYIWEJ2ccwA38xD5WIlGreyVqYj6hSJ03ab3/EJeI9QYMAAUCkNADAAkRBQABAQETBAsUEQYPChANFgeXAXcoBuvq3fgxWN0WNnbz3nFihy5AvT3UTOF6pGblNs6dMWB1Bn/g6M2kxkY9rq2rMMpwxgBwzTFNSsxpUy08d9A81tN5HJFhZsXSRgGG9yM8kn59stzHA8DlALZTyoInO3v62ARdhaRwAcXSRgGG9yM8kn59stzHA8DlALZTyoInO3v62ARdhaRwAQDdAAAAAAAAAN0AAAAMAAkDIE4AAAAAAAAIBgACAQ4GFQEBFQQDDgIACgygf4gCAAAAAAYSAC9jYy1mZmUzMzM2OS0zMzk4LTRkZDYtYTM0NS00MTc4NzM3Zjg0MDM6YnV5YmFjaw==',
+    user: '6C8CgF1aGHRconBnqrXp4QrinccvK71Ehk5scbiyJnLX',
+    amount: '42500000',
+    nft: '7bGr6GxLVhoNGiRaGp1zVxwf1SfR8VWXqHeRSYkv1ka9',
+  },
 ] as const;
 
 function signHistoricalTransaction(
@@ -34,12 +44,23 @@ function signHistoricalTransaction(
   unsignedUserWire: string,
   example: (typeof examples)[number],
 ): ReturnType<PackPartnerSigner['signBuy']> {
-  return signer.signBuy(
-    account,
-    unsignedUserWire,
-    { amount: example.amount },
-    example.scope,
-  );
+  return example.nft
+    ? signer.signBuyback(
+        account,
+        unsignedUserWire,
+        {
+          amount: example.amount,
+          assetAddress: example.nft,
+          expectedStandard: example.expectedStandard,
+        },
+        example.scope,
+      )
+    : signer.signBuy(
+        account,
+        unsignedUserWire,
+        { amount: example.amount },
+        example.scope,
+      );
 }
 
 describe('Pack Partner historical transactions', () => {
