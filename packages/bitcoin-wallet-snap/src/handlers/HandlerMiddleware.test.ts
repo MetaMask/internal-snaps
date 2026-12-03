@@ -1,8 +1,31 @@
 import type { GetPreferencesResult } from '@metamask/snaps-sdk';
+import {
+  DisconnectedError,
+  InternalError,
+  InvalidInputError,
+  InvalidParamsError,
+  MethodNotFoundError,
+  ResourceNotFoundError,
+  UnauthorizedError,
+  UserRejectedRequestError,
+} from '@metamask/snaps-sdk';
+import { StructError } from '@metamask/superstruct';
 import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { BaseError, ExternalServiceError } from '../entities';
+import {
+  AssertionError,
+  BaseError,
+  ExternalServiceError,
+  FormatError,
+  InexistentMethodError,
+  NotFoundError,
+  PermissionError,
+  StorageError,
+  UserActionError,
+  ValidationError,
+  WalletError,
+} from '../entities';
 import type { Logger, SnapClient, Translator } from '../entities';
 import * as Errors from '../utils/errors';
 import { HandlerMiddleware } from './HandlerMiddleware';
@@ -129,6 +152,179 @@ describe('HandlerMiddleware', () => {
         'Connection error: Failed to synchronize account',
       );
       expect(mockTrackError).toHaveBeenCalledWith(error);
+    });
+  });
+
+  describe('handle error mapping', () => {
+    const cases: {
+      name: string;
+      create: () => BaseError;
+      translationKey: string;
+      expected: new (...args: never[]) => Error;
+      expectedMessage: string;
+    }[] = [
+      {
+        name: 'FormatError',
+        create: () => new FormatError('bad format', { field: 'amount' }),
+        translationKey: 'error.0',
+        expected: InvalidInputError,
+        expectedMessage: 'Translated: bad format',
+      },
+      {
+        name: 'ValidationError',
+        create: () => new ValidationError('bad value', { field: 'amount' }),
+        translationKey: 'error.1000',
+        expected: InvalidParamsError,
+        expectedMessage: 'Translated: bad value',
+      },
+      {
+        name: 'NotFoundError',
+        create: () => new NotFoundError('missing', { id: 'account-1' }),
+        translationKey: 'error.2000',
+        expected: ResourceNotFoundError,
+        expectedMessage: 'Translated: missing',
+      },
+      {
+        name: 'ExternalServiceError',
+        create: () => new ExternalServiceError('service down'),
+        translationKey: 'error.3000',
+        expected: DisconnectedError,
+        expectedMessage: 'Translated: service down',
+      },
+      {
+        name: 'WalletError',
+        create: () => new WalletError('wallet failure'),
+        translationKey: 'error.4000',
+        expected: InternalError,
+        expectedMessage: 'Translated',
+      },
+      {
+        name: 'StorageError',
+        create: () => new StorageError('storage failure'),
+        translationKey: 'error.5000',
+        expected: InternalError,
+        expectedMessage: 'Translated',
+      },
+      {
+        name: 'InexistentMethodError',
+        create: () => new InexistentMethodError('no such method'),
+        translationKey: 'error.6000',
+        expected: MethodNotFoundError,
+        expectedMessage: 'Translated: no such method',
+      },
+      {
+        name: 'PermissionError',
+        create: () => new PermissionError('not allowed'),
+        translationKey: 'error.7000',
+        expected: UnauthorizedError,
+        expectedMessage: 'Translated: not allowed',
+      },
+      {
+        name: 'UserActionError',
+        create: () => new UserActionError('user cancelled'),
+        translationKey: 'error.8000',
+        expected: UserRejectedRequestError,
+        expectedMessage: 'Translated: user cancelled',
+      },
+      {
+        name: 'AssertionError',
+        create: () => new AssertionError('assertion failed'),
+        translationKey: 'error.9000',
+        expected: InternalError,
+        expectedMessage: 'Translated',
+      },
+    ];
+
+    it.each(cases)(
+      'maps $name to the matching Snap error',
+      async ({ create, translationKey, expected, expectedMessage }) => {
+        const error = create();
+        const mockFn = vi.fn().mockRejectedValue(error);
+        mockTranslator.load.mockResolvedValue({
+          [translationKey]: { message: 'Translated' },
+        });
+
+        let caught: unknown;
+        try {
+          await middleware.handle(mockFn);
+        } catch (handlerError) {
+          caught = handlerError;
+        }
+
+        expect(caught).toBeInstanceOf(expected);
+        expect((caught as Error).message).toBe(expectedMessage);
+        expect((caught as { data?: unknown }).data).toStrictEqual(error.data);
+      },
+    );
+
+    it('falls back to the internal error message when the code has no translation', async () => {
+      const error = new WalletError('wallet failure');
+      const mockFn = vi.fn().mockRejectedValue(error);
+      mockTranslator.load.mockResolvedValue({
+        'error.internal': { message: 'Internal failure' },
+      });
+
+      await expect(middleware.handle(mockFn)).rejects.toThrow(
+        'Internal failure',
+      );
+    });
+
+    it('falls back to a hardcoded message when no translation exists', async () => {
+      const error = new WalletError('wallet failure');
+      const mockFn = vi.fn().mockRejectedValue(error);
+
+      await expect(middleware.handle(mockFn)).rejects.toThrow('Internal error');
+    });
+
+    it('maps a StructError to an InvalidInputError', async () => {
+      const failure = {
+        value: 'not-a-number',
+        key: 'amount',
+        type: 'number',
+        refinement: undefined,
+        message: 'Expected a number',
+        branch: [],
+        path: ['amount'],
+      };
+      const error = new StructError(failure, function* emptyFailures() {
+        yield failure;
+      });
+      const mockFn = vi.fn().mockRejectedValue(error);
+      mockTranslator.load.mockResolvedValue({
+        'error.0': { message: 'Invalid format' },
+      });
+
+      let caught: unknown;
+      try {
+        await middleware.handle(mockFn);
+      } catch (handlerError) {
+        caught = handlerError;
+      }
+
+      expect(caught).toBeInstanceOf(InvalidInputError);
+      expect((caught as Error).message).toBe(
+        'Invalid format: At path: amount -- Expected a number',
+      );
+    });
+
+    it('uses a hardcoded message for a StructError without a translation', async () => {
+      const failure = {
+        value: 'not-a-number',
+        key: 'amount',
+        type: 'number',
+        refinement: undefined,
+        message: 'Expected a number',
+        branch: [],
+        path: ['amount'],
+      };
+      const error = new StructError(failure, function* emptyFailures() {
+        yield failure;
+      });
+      const mockFn = vi.fn().mockRejectedValue(error);
+
+      await expect(middleware.handle(mockFn)).rejects.toThrow(
+        'Invalid format: At path: amount -- Expected a number',
+      );
     });
   });
 });

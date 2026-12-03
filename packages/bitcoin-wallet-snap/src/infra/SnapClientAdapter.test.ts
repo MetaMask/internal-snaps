@@ -1,14 +1,21 @@
 import type { Amount, WalletTx } from '@metamask/bitcoindevkit';
+import type { JsonSLIP10Node } from '@metamask/key-tree';
+import { SLIP10Node } from '@metamask/key-tree';
 import {
   KeyringEvent,
   TransactionStatus,
   TransactionType,
 } from '@metamask/keyring-api';
-import { getJsonError } from '@metamask/snaps-sdk';
+import type { ComponentOrElement } from '@metamask/snaps-sdk';
+import { DialogType, getJsonError } from '@metamask/snaps-sdk';
 import { mock } from 'vitest-mock-extended';
 
-import type { BitcoinAccount, Logger } from '../entities';
-import { TrackingSnapEvent } from '../entities';
+import type {
+  BitcoinAccount,
+  Logger,
+  TransactionBroadcastEventType,
+} from '../entities';
+import { AssertionError, TrackingSnapEvent } from '../entities';
 import logger from '../utils/logger';
 import { SnapClientAdapter } from './SnapClientAdapter';
 
@@ -626,6 +633,314 @@ describe('SnapClientAdapter', () => {
       expect(
         emitted.params.params.transactions['account-1']?.[0]?.from,
       ).toStrictEqual([]);
+    });
+  });
+
+  describe('getPrivateEntropy', () => {
+    it('requests entropy from the root path when the path starts with m', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const slip10 = { privateKey: 'key' };
+      mockRequest.mockResolvedValue(slip10);
+
+      expect(await snapClient.getPrivateEntropy(['m', "84'", "0'", "0'"])).toBe(
+        slip10,
+      );
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_getBip32Entropy',
+        params: {
+          path: ['m', "84'", "0'", "0'"],
+          curve: 'secp256k1',
+          source: undefined,
+        },
+      });
+    });
+
+    it('uses the first path segment as the entropy source', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue({ privateKey: 'key' });
+
+      await snapClient.getPrivateEntropy(['entropy-source', "84'"]);
+
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_getBip32Entropy',
+        params: {
+          path: ['m', "84'"],
+          curve: 'secp256k1',
+          source: 'entropy-source',
+        },
+      });
+    });
+  });
+
+  describe('getPublicEntropy', () => {
+    it('neuters the private entropy node', async () => {
+      const { snapClient } = setupTest();
+      const privateEntropy = mock<JsonSLIP10Node>();
+      const publicEntropy = mock<SLIP10Node>();
+      const slip10 = mock<SLIP10Node>();
+      slip10.neuter.mockReturnValue(publicEntropy);
+      vi.spyOn(snapClient, 'getPrivateEntropy').mockResolvedValue(
+        privateEntropy,
+      );
+      vi.spyOn(SLIP10Node, 'fromJSON').mockResolvedValue(slip10);
+
+      expect(await snapClient.getPublicEntropy(['m', "84'"])).toBe(
+        publicEntropy,
+      );
+      expect(snapClient.getPrivateEntropy).toHaveBeenCalledWith(['m', "84'"]);
+      expect(SLIP10Node.fromJSON).toHaveBeenCalledWith(privateEntropy);
+      expect(slip10.neuter).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('interface methods', () => {
+    it('creates an interface', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const ui = mock<ComponentOrElement>();
+      const context = { key: 'value' };
+      mockRequest.mockResolvedValue('interface-id');
+
+      expect(await snapClient.createInterface(ui, context)).toBe(
+        'interface-id',
+      );
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_createInterface',
+        params: { ui, context },
+      });
+    });
+
+    it('updates an interface', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const ui = mock<ComponentOrElement>();
+      const context = { key: 'value' };
+      mockRequest.mockResolvedValue(undefined);
+
+      await snapClient.updateInterface('interface-id', ui, context);
+
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_updateInterface',
+        params: { id: 'interface-id', ui, context },
+      });
+    });
+
+    it('displays an interface', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue({ approved: true });
+
+      expect(await snapClient.displayInterface('interface-id')).toStrictEqual({
+        approved: true,
+      });
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_dialog',
+        params: { id: 'interface-id' },
+      });
+    });
+
+    it('displays a confirmation', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue(true);
+
+      expect(await snapClient.displayConfirmation('interface-id')).toBe(true);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_dialog',
+        params: { type: DialogType.Confirmation, id: 'interface-id' },
+      });
+    });
+
+    it('displays a user prompt', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue('answer');
+
+      expect(await snapClient.displayUserPrompt('interface-id')).toBe('answer');
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_dialog',
+        params: { id: 'interface-id' },
+      });
+    });
+
+    it('gets the interface state', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const state = { key: 'value' };
+      mockRequest.mockResolvedValue(state);
+
+      expect(await snapClient.getInterfaceState('interface-id')).toBe(state);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_getInterfaceState',
+        params: { id: 'interface-id' },
+      });
+    });
+
+    it('gets the interface context', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const context = { key: 'value' };
+      mockRequest.mockResolvedValue(context);
+
+      expect(await snapClient.getInterfaceContext('interface-id')).toBe(
+        context,
+      );
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_getInterfaceContext',
+        params: { id: 'interface-id' },
+      });
+    });
+
+    it('resolves an interface', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue(undefined);
+
+      await snapClient.resolveInterface('interface-id', { approved: true });
+
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_resolveInterface',
+        params: { id: 'interface-id', value: { approved: true } },
+      });
+    });
+  });
+
+  describe('background events', () => {
+    it('schedules a background event with default params', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue('event-id');
+
+      expect(
+        await snapClient.scheduleBackgroundEvent({
+          method: 'someMethod',
+          duration: '1 hour',
+        }),
+      ).toBe('event-id');
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_scheduleBackgroundEvent',
+        params: {
+          duration: '1 hour',
+          request: { method: 'someMethod', params: {} },
+        },
+      });
+    });
+
+    it('schedules a background event with params', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue('event-id');
+
+      await snapClient.scheduleBackgroundEvent({
+        method: 'someMethod',
+        params: { key: 'value' },
+        duration: '5 minutes',
+      });
+
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_scheduleBackgroundEvent',
+        params: {
+          duration: '5 minutes',
+          request: { method: 'someMethod', params: { key: 'value' } },
+        },
+      });
+    });
+
+    it('cancels a background event', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue(undefined);
+
+      await snapClient.cancelBackgroundEvent('event-id');
+
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_cancelBackgroundEvent',
+        params: { id: 'event-id' },
+      });
+    });
+  });
+
+  describe('preferences and client status', () => {
+    it('gets the preferences', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const preferences = { locale: 'en' };
+      mockRequest.mockResolvedValue(preferences);
+
+      expect(await snapClient.getPreferences()).toBe(preferences);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_getPreferences',
+      });
+    });
+
+    it('gets the client status', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      const clientStatus = { locked: false };
+      mockRequest.mockResolvedValue(clientStatus);
+
+      expect(await snapClient.getClientStatus()).toBe(clientStatus);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_getClientStatus',
+      });
+    });
+  });
+
+  describe('startTrace success', () => {
+    it('returns true when the trace starts', async () => {
+      const { snapClient, mockRequest } = setupTest();
+      mockRequest.mockResolvedValue(undefined);
+
+      expect(await snapClient.startTrace('Create Bitcoin Account')).toBe(true);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'snap_startTrace',
+        params: { name: 'Create Bitcoin Account' },
+      });
+    });
+  });
+
+  describe('tracking messages', () => {
+    it('emits the reorged transaction message', async () => {
+      const { snapClient, mockLogger, mockRequest } = setupTest();
+      const account = mock<BitcoinAccount>({
+        network: 'bitcoin',
+        addressType: 'p2wpkh',
+      });
+      const tx = mock<WalletTx>({
+        txid: { toString: () => 'txid-123' },
+      });
+      mockRequest.mockResolvedValue(undefined);
+
+      await snapClient.emitTrackingEvent(
+        TrackingSnapEvent.TransactionReorged,
+        account,
+        tx,
+        'metamask',
+        TransactionType.Send,
+      );
+
+      expect(mockLogger.error).not.toHaveBeenCalled();
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      const [request] = mockRequest.mock.calls[0] as unknown as [
+        { params: { event: { properties: { message: string } } } },
+      ];
+      expect(request.params.event.properties.message).toBe(
+        'Snap transaction reorged',
+      );
+    });
+
+    it('logs and does not throw for an unhandled event type', async () => {
+      const { snapClient, mockLogger, mockRequest } = setupTest();
+      const account = mock<BitcoinAccount>({
+        network: 'bitcoin',
+        addressType: 'p2wpkh',
+      });
+      const tx = mock<WalletTx>({
+        txid: { toString: () => 'txid-123' },
+      });
+
+      expect(
+        await snapClient.emitTrackingEvent(
+          'Unhandled Event' as TransactionBroadcastEventType,
+          account,
+          tx,
+          'metamask',
+          TransactionType.Send,
+        ),
+      ).toBeUndefined();
+
+      expect(mockRequest).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to track event: Unhandled Event',
+        expect.any(AssertionError),
+      );
     });
   });
 });
