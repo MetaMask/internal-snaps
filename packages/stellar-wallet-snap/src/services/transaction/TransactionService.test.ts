@@ -7,8 +7,9 @@ import type { Transaction as KeyringTransaction } from '@metamask/keyring-api';
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { hexToBytes } from '@metamask/utils';
-import { Networks } from '@stellar/stellar-sdk';
+import { Account, MuxedAccount, Networks } from '@stellar/stellar-sdk';
 import { BigNumber } from 'bignumber.js';
+import type { MockInstance } from 'vitest';
 
 import type { KnownCaip19ClassicAssetId } from '../../api';
 import { KnownCaip2ChainId } from '../../api';
@@ -42,6 +43,7 @@ import {
 import {
   InvalidAssetForCreateAccountException,
   TransactionScopeNotMatchException,
+  UnsupportedMuxedDestinationException,
 } from './exceptions';
 import { KeyringTransactionType } from './KeyringTransactionBuilder';
 import { TransactionBuilder } from './TransactionBuilder';
@@ -534,6 +536,135 @@ describe('TransactionService', () => {
       expect(sendSpy).toHaveBeenCalledTimes(1);
       expect(getAccountSpy).not.toHaveBeenCalled();
       expect(rebuildTxnWithNewSeqSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  type MuxedSetup = {
+    transactionService: ReturnType<
+      typeof createMockTransactionService
+    >['transactionService'];
+    onChainAccount: OnChainAccount;
+    muxedAddress: string;
+    baseAddress: string;
+    loadSpy: MockInstance;
+  };
+
+  describe('createValidatedSendTransaction with a muxed destination', () => {
+    const scope = KnownCaip2ChainId.Mainnet;
+
+    /**
+     * Builds a service, a funded source and a muxed destination whose base account is `destActivated`.
+     *
+     * @param destActivated - Whether the base destination account exists on-chain.
+     * @returns Service, source account, muxed address, base address and the account load spy.
+     */
+    function setup(destActivated: boolean): MuxedSetup {
+      const { transactionService } = createMockTransactionService();
+      const baseAddress = getTestWallet().address;
+      const muxed = new MuxedAccount(new Account(baseAddress, '0'), '1234');
+      const sourceAcc = createMockAccountWithBalances(
+        getTestWallet().address,
+        '1',
+        { ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES, nativeBalance: 500 },
+      );
+      const onChainAccount = new OnChainAccount(
+        sourceAcc,
+        scope,
+        horizonSource(sourceAcc, scope),
+      );
+      const destAcc = createMockAccountWithBalances(baseAddress, '1', {
+        ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        nativeBalance: 50,
+      });
+      const loadSpy = vi
+        .spyOn(NetworkService.prototype, 'loadOnChainAccount')
+        .mockImplementation(async () => {
+          if (!destActivated) {
+            throw new AccountNotActivatedException(baseAddress, scope);
+          }
+          return new OnChainAccount(
+            destAcc,
+            scope,
+            horizonSource(destAcc, scope),
+          );
+        });
+      vi.spyOn(NetworkService.prototype, 'getBaseFee').mockResolvedValue(
+        new BigNumber('100'),
+      );
+      return {
+        transactionService,
+        onChainAccount,
+        muxedAddress: muxed.accountId(),
+        baseAddress,
+        loadSpy,
+      };
+    }
+
+    it('pays the muxed address and loads the base account', async () => {
+      const {
+        transactionService,
+        onChainAccount,
+        muxedAddress,
+        baseAddress,
+        loadSpy,
+      } = setup(true);
+
+      const tx = await transactionService.createValidatedSendTransaction({
+        onChainAccount,
+        amount: new BigNumber('1000000'),
+        scope,
+        assetId: getSlip44AssetId(scope),
+        destination: muxedAddress,
+      });
+
+      expect(tx.transactionOperations[0]).toMatchObject({
+        type: 'payment',
+        destination: muxedAddress,
+      });
+      expect(loadSpy).toHaveBeenCalledWith(baseAddress, scope);
+    });
+
+    it('rejects a memo', async () => {
+      const { transactionService, onChainAccount, muxedAddress } = setup(true);
+
+      await expect(
+        transactionService.createValidatedSendTransaction({
+          onChainAccount,
+          amount: new BigNumber('1000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination: muxedAddress,
+          memo: 'ref',
+        }),
+      ).rejects.toThrow(UnsupportedMuxedDestinationException);
+    });
+
+    it('rejects SEP-41 tokens', async () => {
+      const { transactionService, onChainAccount, muxedAddress } = setup(true);
+
+      await expect(
+        transactionService.createValidatedSendTransaction({
+          onChainAccount,
+          amount: new BigNumber('1000000'),
+          scope,
+          assetId: USDC_SEP41,
+          destination: muxedAddress,
+        }),
+      ).rejects.toThrow(UnsupportedMuxedDestinationException);
+    });
+
+    it('rejects an unfunded base account', async () => {
+      const { transactionService, onChainAccount, muxedAddress } = setup(false);
+
+      await expect(
+        transactionService.createValidatedSendTransaction({
+          onChainAccount,
+          amount: new BigNumber('20000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination: muxedAddress,
+        }),
+      ).rejects.toThrow(UnsupportedMuxedDestinationException);
     });
   });
 

@@ -235,6 +235,13 @@ export class InvalidMemoException extends TransactionValidationException {
   }
 }
 
+/** Thrown when a muxed (`M...`) destination is used in an unsupported way. */
+export class UnsupportedMuxedDestinationException extends TransactionValidationException {
+  constructor(reason: string) {
+    super(`Muxed destination is not supported: ${reason}`);
+  }
+}
+
 /** Thrown when the keyring transaction builder fails to create a transaction. */
 export class KeyringTransactionBuilderException extends TransactionServiceException {}
 
