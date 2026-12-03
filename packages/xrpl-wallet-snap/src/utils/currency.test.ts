@@ -47,12 +47,13 @@ describe('formatIouAmount', () => {
     expect(ValidIouAmountStruct.is(formatIouAmount(amount))).toBe(true);
   });
 
-  it('rounds higher-precision balances to IOU_DECIMAL_PLACES', () => {
+  it('rounds higher-precision balances down to IOU_DECIMAL_PLACES', () => {
     // 16 fractional digits would fail ValidIouAmountStruct if returned unchanged.
+    // Half-up would yield 0.123456789012346 and overstate spendable Max.
     const amount = new BigNumber('0.1234567890123456');
     const formatted = formatIouAmount(amount);
 
-    expect(formatted).toBe('0.123456789012346');
+    expect(formatted).toBe('0.123456789012345');
     expect(new BigNumber(formatted).decimalPlaces()).toBeLessThanOrEqual(
       IOU_DECIMAL_PLACES,
     );

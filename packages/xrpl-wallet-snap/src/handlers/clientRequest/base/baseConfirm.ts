@@ -318,6 +318,8 @@ export abstract class BaseConfirmHandler<
     try {
       return await this.createDraftTransaction(params);
     } catch (error: unknown) {
+      // Draft transaction failed, show the error dialog and reject the request
+      // Instead of locking it to sentry, as it is a client facing error
       await this.displayErrorDialog({
         ...params,
         error,

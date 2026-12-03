@@ -118,11 +118,16 @@ export function removeTrailingZeros(amount: string): string {
 /**
  * Formats an IOU amount that the ledger already stores in currency units.
  *
+ * Rounds **down** so keyring / Max never overstate a balance that confirmSend
+ * would reject after reloading the trust line.
+ *
  * @param amount - Trust-line balance or limit.
  * @returns Decimal string with at most {@link IOU_DECIMAL_PLACES} fractional digits.
  */
 export function formatIouAmount(amount: BigNumber): string {
-  return removeTrailingZeros(amount.toFixed(IOU_DECIMAL_PLACES));
+  return removeTrailingZeros(
+    amount.toFixed(IOU_DECIMAL_PLACES, BigNumber.ROUND_DOWN),
+  );
 }
 
 /**

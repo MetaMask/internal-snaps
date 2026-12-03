@@ -112,6 +112,8 @@ export class ChangeTrustOptHandler extends BaseConfirmHandler<
 
     if (
       action === ChangeTrustOptAction.Add &&
+      // Add means 'only create when the line is not exists'
+      // hasAsset is the right choice.
       onChainAccount.hasAsset(assetId)
     ) {
       return false;
