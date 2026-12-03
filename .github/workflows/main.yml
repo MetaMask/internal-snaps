@@ -189,9 +189,9 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      pull-requests: read
     uses: ./.github/workflows/publish-release.yml
     secrets:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
       DEFAULT_ADDRESS_TYPE: ${{ secrets.DEFAULT_ADDRESS_TYPE }}
       ESPLORA_BITCOIN: ${{ secrets.ESPLORA_BITCOIN }}
