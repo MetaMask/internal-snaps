@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import { SolMethod } from '@metamask/keyring-api';
 import {
   DEFAULT_METAMASK_ORIGIN,
@@ -14,7 +15,6 @@ import { address, lamports } from '@solana/kit';
 import * as SolanaKit from '@solana/kit';
 import type { Mock } from 'vitest';
 
-import type { AssetEntity } from '../../../entities';
 import { KnownCaip19Id, Network, Networks } from '../../constants/solana';
 import { ClientRequestMethod } from '../../handlers/onClientRequest/types';
 import type { SolanaKeyring } from '../../handlers/onKeyringRequest/Keyring';
@@ -289,28 +289,51 @@ describe('SendService', () => {
       },
     };
 
-    const mockAssetBalances: AssetEntity[] = [
-      {
-        assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-        uiAmount: '10.0',
-        keyringAccountId: mockAccount.id,
-        network: Network.Mainnet,
-        address: mockAccount.address,
-        symbol: Networks[Network.Mainnet].nativeToken.symbol,
-        decimals: Networks[Network.Mainnet].nativeToken.decimals,
-        rawAmount: '10000000000',
+    const createControllerAsset = (
+      id: Asset['id'],
+      amount: string,
+      type: 'native' | 'spl' = id ===
+      Networks[Network.Mainnet].nativeToken.caip19Id
+        ? 'native'
+        : 'spl',
+    ): Asset => ({
+      id,
+      chainId: Network.Mainnet,
+      balance: { amount },
+      metadata: {
+        type,
+        symbol: type === 'native' ? 'SOL' : 'USDC',
+        name: type === 'native' ? 'Solana' : 'USD Coin',
+        decimals: type === 'native' ? 9 : 6,
       },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
+    });
+
+    const mockAssetBalances: Asset[] = [
+      createControllerAsset(
+        Networks[Network.Mainnet].nativeToken.caip19Id,
+        '10.0',
+      ),
     ];
 
     beforeEach(() => {
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockImplementation(
         async (_accountId, assetIds) =>
           Object.fromEntries(
-            assetIds.map((assetId) => [
-              assetId,
-              mockAssetBalances.find((asset) => asset.assetType === assetId) ??
-                null,
-            ]),
+            assetIds
+              .map((assetId) => {
+                const match = mockAssetBalances.find(
+                  (asset) => asset.id === assetId,
+                );
+                return match ? ([assetId, match] as const) : null;
+              })
+              .filter((entry): entry is [Asset['id'], Asset] => entry !== null),
           ),
       );
 
@@ -351,10 +374,9 @@ describe('SendService', () => {
     });
 
     it('rejects when asset balance not found', async () => {
-      vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [mockRequest.params.assetId]: null,
-        [Networks[Network.Mainnet].nativeToken.caip19Id]: null,
-      });
+      vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue(
+        {},
+      );
 
       await expect(sendService.onAmountInput(mockRequest)).rejects.toThrow(
         `Balance not found for asset ${mockRequest.params.assetId} and account ${mockAccount.id}`,
@@ -368,26 +390,14 @@ describe('SendService', () => {
       };
 
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [Networks[Network.Mainnet].nativeToken.caip19Id]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '0.00001',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '999999999999999999',
-        },
-        [mockRequest.params.assetId]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '0.00001',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '999999999999999999',
-        },
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0.00001',
+        ),
+        [mockRequest.params.assetId]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0.00001',
+        ),
       });
 
       const result = await sendService.onAmountInput(lowBalanceRequest);
@@ -437,26 +447,14 @@ describe('SendService', () => {
       };
 
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [Networks[Network.Mainnet].nativeToken.caip19Id]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '0.1',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '10000000000',
-        },
-        [KnownCaip19Id.UsdcMainnet]: {
-          assetType: KnownCaip19Id.UsdcMainnet,
-          uiAmount: '0.001',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          mint: 'token-address-123',
-          symbol: 'USDC',
-          decimals: 6,
-          rawAmount: '1000000',
-        },
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0.1',
+        ),
+        [KnownCaip19Id.UsdcMainnet]: createControllerAsset(
+          KnownCaip19Id.UsdcMainnet,
+          '0.001',
+        ),
       });
 
       const result = await sendService.onAmountInput(zeroBalanceRequest);
@@ -474,26 +472,14 @@ describe('SendService', () => {
       };
 
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [Networks[Network.Mainnet].nativeToken.caip19Id]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '0',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '0',
-        },
-        [mockRequest.params.assetId]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '0',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '0',
-        },
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0',
+        ),
+        [mockRequest.params.assetId]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0',
+        ),
       });
 
       const result = await sendService.onAmountInput(zeroSolRequest);
@@ -514,26 +500,14 @@ describe('SendService', () => {
       };
 
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [KnownCaip19Id.UsdcMainnet]: {
-          assetType: KnownCaip19Id.UsdcMainnet,
-          uiAmount: '100.0',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          mint: 'token-address-123',
-          symbol: 'USDC',
-          decimals: 6,
-          rawAmount: '100000000000',
-        },
-        [Networks[Network.Mainnet].nativeToken.caip19Id]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '1.0',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '10000000000',
-        },
+        [KnownCaip19Id.UsdcMainnet]: createControllerAsset(
+          KnownCaip19Id.UsdcMainnet,
+          '100.0',
+        ),
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '1.0',
+        ),
       });
 
       const result = await sendService.onAmountInput(tokenRequest);
@@ -554,26 +528,14 @@ describe('SendService', () => {
       };
 
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [KnownCaip19Id.UsdcMainnet]: {
-          assetType: KnownCaip19Id.UsdcMainnet,
-          uiAmount: '100.0',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          mint: 'token-address-123',
-          symbol: 'USDC',
-          decimals: 6,
-          rawAmount: '100000000000',
-        },
-        [Networks[Network.Mainnet].nativeToken.caip19Id]: {
-          assetType: Networks[Network.Mainnet].nativeToken.caip19Id,
-          uiAmount: '0.0001',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '10000000000',
-        },
+        [KnownCaip19Id.UsdcMainnet]: createControllerAsset(
+          KnownCaip19Id.UsdcMainnet,
+          '100.0',
+        ),
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0.0001',
+        ),
       });
 
       const result = await sendService.onAmountInput(tokenRequest);
@@ -589,26 +551,11 @@ describe('SendService', () => {
 
     const mockSplBalances = (nativeUiAmount: string): void => {
       vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [KnownCaip19Id.UsdcMainnet]: {
-          assetType: KnownCaip19Id.UsdcMainnet,
-          uiAmount: '100.0',
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          mint: usdcMint,
-          symbol: 'USDC',
-          decimals: 6,
-          rawAmount: '100000000000',
-        },
-        [nativeAssetId]: {
-          assetType: nativeAssetId,
-          uiAmount: nativeUiAmount,
-          keyringAccountId: mockAccount.id,
-          network: Network.Mainnet,
-          address: mockAccount.address,
-          symbol: Networks[Network.Mainnet].nativeToken.symbol,
-          decimals: Networks[Network.Mainnet].nativeToken.decimals,
-          rawAmount: '0',
-        },
+        [KnownCaip19Id.UsdcMainnet]: createControllerAsset(
+          KnownCaip19Id.UsdcMainnet,
+          '100.0',
+        ),
+        [nativeAssetId]: createControllerAsset(nativeAssetId, nativeUiAmount),
       });
     };
 
@@ -762,28 +709,39 @@ describe('SendService', () => {
       },
     });
 
-    const createAsset = (
-      assetType: AssetEntity['assetType'],
-      uiAmount: string,
-    ): AssetEntity =>
-      ({
-        assetType,
-        uiAmount,
-        keyringAccountId: mockAccount.id,
-        network: Network.Mainnet,
+    const createAsset = (id: Asset['id'], amount: string): Asset => ({
+      id,
+      chainId: Network.Mainnet,
+      balance: { amount },
+      metadata: {
+        type: id === nativeAssetId ? 'native' : 'spl',
         symbol: 'MOCK',
+        name: 'MOCK',
         decimals: 6,
-        rawAmount: '0',
-      }) as AssetEntity;
+      },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
+    });
 
     const mockBalances = (
-      asset: AssetEntity | null,
-      nativeAsset: AssetEntity | null,
+      asset: Asset | null,
+      nativeAsset: Asset | null,
     ): void => {
-      vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
-        [asset?.assetType ?? nativeAssetId]: asset,
-        [nativeAssetId]: nativeAsset,
-      });
+      const result: Partial<Record<Asset['id'], Asset>> = {};
+      if (asset) {
+        result[asset.id] = asset;
+      }
+      if (nativeAsset) {
+        result[nativeAssetId] = nativeAsset;
+      }
+      vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue(
+        result,
+      );
     };
 
     it('returns the maximum SOL leaving the fee and rent exemption', async () => {

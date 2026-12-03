@@ -385,8 +385,12 @@ export class SendService {
       };
     }
 
-    const assetBalanceLamports = solToLamports(assetEntry.uiAmount ?? '0');
-    const nativeBalanceLamports = solToLamports(nativeAsset?.uiAmount ?? '0');
+    const assetBalanceLamports = solToLamports(
+      assetEntry.balance.amount ?? '0',
+    );
+    const nativeBalanceLamports = solToLamports(
+      nativeAsset?.balance.amount ?? '0',
+    );
     const valueLamports = solToLamports(value);
 
     const minimumBalanceForRentExemptionLamports =
@@ -519,7 +523,9 @@ export class SendService {
       return { amount: '0' };
     }
 
-    const nativeBalanceLamports = solToLamports(nativeAsset?.uiAmount ?? '0');
+    const nativeBalanceLamports = solToLamports(
+      nativeAsset?.balance.amount ?? '0',
+    );
 
     const minimumBalanceForRentExemptionLamports =
       await this.#getCachedMinimumBalanceForRentExemption(scope);
@@ -563,6 +569,6 @@ export class SendService {
       return { amount: '0' };
     }
 
-    return { amount: BigNumber(assetEntry.uiAmount ?? '0').toFixed() };
+    return { amount: BigNumber(assetEntry.balance.amount ?? '0').toFixed() };
   }
 }

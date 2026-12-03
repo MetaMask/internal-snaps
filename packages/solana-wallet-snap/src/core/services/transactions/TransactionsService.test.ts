@@ -1,12 +1,13 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
+import type { Asset } from '@metamask/assets-controller';
 import type { Transaction } from '@metamask/keyring-api';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { TOKEN_2022_PROGRAM_ADDRESS } from '@solana-program/token-2022';
 import { address as asAddress } from '@solana/kit';
 
-import type { NativeAsset, TokenAsset } from '../../../entities';
 import { KnownCaip19Id, Network } from '../../constants/solana';
+import { MOCK_ASSET_0 } from '../../test/mocks/assets';
 import {
   MOCK_SOLANA_KEYRING_ACCOUNT_0,
   MOCK_SOLANA_KEYRING_ACCOUNT_1,
@@ -181,16 +182,24 @@ describe('TransactionsService', () => {
 
   describe('fetchAssetsTransactions', () => {
     it('tracks transaction fetch errors and continues', async () => {
-      const asset = {
-        assetType: KnownCaip19Id.SolMainnet,
-        keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        network: Network.Mainnet,
-        address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address,
-        symbol: 'SOL',
-        decimals: 9,
-        rawAmount: '1',
-        uiAmount: '1',
-      } as NativeAsset;
+      const asset: Asset = {
+        id: KnownCaip19Id.SolMainnet,
+        chainId: Network.Mainnet,
+        balance: { amount: '1' },
+        metadata: {
+          type: 'native',
+          symbol: 'SOL',
+          name: 'Solana',
+          decimals: 9,
+        },
+        price: {
+          assetPriceType: 'fungible',
+          price: 0,
+          lastUpdated: 0,
+          usdPrice: 0,
+        },
+        fiatValue: 0,
+      };
       const error = new Error('RPC failed');
 
       vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
@@ -207,21 +216,33 @@ describe('TransactionsService', () => {
         }),
       } as unknown as ReturnType<SolanaConnection['getRpc']>);
 
-      expect(await service.fetchAssetsTransactions([asset])).toStrictEqual([]);
+      expect(
+        await service.fetchAssetsTransactions([
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset },
+        ]),
+      ).toStrictEqual([]);
       expect(trackError).toHaveBeenCalledTimes(1);
       expect(trackError).toHaveBeenCalledWith(error);
     });
 
     it('fetches signatures for every token account, including non-ATA accounts', async () => {
-      const asset: TokenAsset = {
-        assetType: KnownCaip19Id.UsdcMainnet,
-        keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        network: Network.Mainnet,
-        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-        symbol: 'USDC',
-        decimals: 6,
-        rawAmount: '1',
-        uiAmount: '0.000001',
+      const asset: Asset = {
+        id: KnownCaip19Id.UsdcMainnet,
+        chainId: Network.Mainnet,
+        balance: { amount: '0.000001' },
+        metadata: {
+          type: 'spl',
+          symbol: 'USDC',
+          name: 'USD Coin',
+          decimals: 6,
+        },
+        price: {
+          assetPriceType: 'fungible',
+          price: 0,
+          lastUpdated: 0,
+          usdPrice: 0,
+        },
+        fiatValue: 0,
       };
       const ata = '9wt9PfjPD3JCy5r7o4K1cTGiuTG7fq2pQhdDCdQALKjg';
       const nonAta = '7Gg2Y8vCj3v5nQj5xFfC3uT7wJ9sN4mK2pL8rH6dQ1eA';
@@ -270,7 +291,9 @@ describe('TransactionsService', () => {
         }),
       } as unknown as ReturnType<SolanaConnection['getRpc']>);
 
-      await service.fetchAssetsTransactions([asset]);
+      await service.fetchAssetsTransactions([
+        { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset },
+      ]);
 
       expect(getSignaturesForAddress).toHaveBeenCalledTimes(2);
       expect(getSignaturesForAddress).toHaveBeenCalledWith(ata, {
@@ -282,15 +305,23 @@ describe('TransactionsService', () => {
     });
 
     it('continues when one token program request fails', async () => {
-      const asset: TokenAsset = {
-        assetType: KnownCaip19Id.UsdcMainnet,
-        keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        network: Network.Mainnet,
-        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-        symbol: 'USDC',
-        decimals: 6,
-        rawAmount: '1',
-        uiAmount: '0.000001',
+      const asset: Asset = {
+        id: KnownCaip19Id.UsdcMainnet,
+        chainId: Network.Mainnet,
+        balance: { amount: '0.000001' },
+        metadata: {
+          type: 'spl',
+          symbol: 'USDC',
+          name: 'USD Coin',
+          decimals: 6,
+        },
+        price: {
+          assetPriceType: 'fungible',
+          price: 0,
+          lastUpdated: 0,
+          usdPrice: 0,
+        },
+        fiatValue: 0,
       };
       const tokenAccount = '9wt9PfjPD3JCy5r7o4K1cTGiuTG7fq2pQhdDCdQALKjg';
       const getSignaturesForAddress = vi.fn().mockReturnValue({
@@ -321,7 +352,11 @@ describe('TransactionsService', () => {
         getSignaturesForAddress,
       } as unknown as ReturnType<SolanaConnection['getRpc']>);
 
-      expect(await service.fetchAssetsTransactions([asset])).toStrictEqual([]);
+      expect(
+        await service.fetchAssetsTransactions([
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset },
+        ]),
+      ).toStrictEqual([]);
       expect(getSignaturesForAddress).toHaveBeenCalledWith(tokenAccount, {
         limit: 5,
       });
@@ -331,15 +366,23 @@ describe('TransactionsService', () => {
     });
 
     it('queries Token-2022 token accounts as well', async () => {
-      const asset: TokenAsset = {
-        assetType: KnownCaip19Id.UsdcMainnet,
-        keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        network: Network.Mainnet,
-        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-        symbol: 'USDC',
-        decimals: 6,
-        rawAmount: '1',
-        uiAmount: '0.000001',
+      const asset: Asset = {
+        id: KnownCaip19Id.UsdcMainnet,
+        chainId: Network.Mainnet,
+        balance: { amount: '0.000001' },
+        metadata: {
+          type: 'spl',
+          symbol: 'USDC',
+          name: 'USD Coin',
+          decimals: 6,
+        },
+        price: {
+          assetPriceType: 'fungible',
+          price: 0,
+          lastUpdated: 0,
+          usdPrice: 0,
+        },
+        fiatValue: 0,
       };
       const token2022Account = '7Gg2Y8vCj3v5nQj5xFfC3uT7wJ9sN4mK2pL8rH6dQ1eA';
       const getTokenAccountsByOwner = vi.fn(
@@ -370,7 +413,9 @@ describe('TransactionsService', () => {
         }),
       } as unknown as ReturnType<SolanaConnection['getRpc']>);
 
-      await service.fetchAssetsTransactions([asset]);
+      await service.fetchAssetsTransactions([
+        { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset },
+      ]);
 
       expect(getTokenAccountsByOwner).toHaveBeenCalledWith(
         asAddress(MOCK_SOLANA_KEYRING_ACCOUNT_0.address),
@@ -382,6 +427,134 @@ describe('TransactionsService', () => {
         { programId: TOKEN_2022_PROGRAM_ADDRESS },
         { encoding: 'jsonParsed' },
       );
+    });
+
+    it('queries the account address for native assets', async () => {
+      const getSignaturesForAddress = vi.fn().mockReturnValue({
+        send: vi.fn().mockResolvedValue([]),
+      });
+      const getTokenAccountsByOwner = vi.fn();
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      ]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getTokenAccountsByOwner,
+        getSignaturesForAddress,
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      await service.fetchAssetsTransactions([
+        { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+      ]);
+
+      expect(getSignaturesForAddress).toHaveBeenCalledTimes(1);
+      expect(getSignaturesForAddress).toHaveBeenCalledWith(
+        asAddress(MOCK_SOLANA_KEYRING_ACCOUNT_0.address),
+        { limit: 5 },
+      );
+      expect(getTokenAccountsByOwner).not.toHaveBeenCalled();
+    });
+
+    it('uses the latest saved transaction of the account as the until cursor', async () => {
+      const savedTransaction = {
+        id: MOCK_GET_SIGNATURES_FOR_ADDRESS[0]!.signature,
+        account: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+        timestamp: 1,
+        from: [
+          {
+            address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address,
+            asset: { type: MOCK_ASSET_0.id },
+          },
+        ],
+        to: [],
+      } as unknown as Transaction;
+      const getSignaturesForAddress = vi.fn().mockReturnValue({
+        send: vi.fn().mockResolvedValue([]),
+      });
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      ]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([
+        savedTransaction,
+      ]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getSignaturesForAddress,
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      await service.fetchAssetsTransactions([
+        { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+      ]);
+
+      expect(getSignaturesForAddress).toHaveBeenCalledWith(
+        asAddress(MOCK_SOLANA_KEYRING_ACCOUNT_0.address),
+        { limit: 5, until: MOCK_GET_SIGNATURES_FOR_ADDRESS[0]!.signature },
+      );
+    });
+
+    it('ignores saved transactions from other accounts when computing until', async () => {
+      const otherAccountTransaction = {
+        id: MOCK_GET_SIGNATURES_FOR_ADDRESS[1]!.signature,
+        account: MOCK_SOLANA_KEYRING_ACCOUNT_1.id,
+        timestamp: 1,
+        from: [
+          {
+            address: MOCK_SOLANA_KEYRING_ACCOUNT_1.address,
+            asset: { type: MOCK_ASSET_0.id },
+          },
+        ],
+        to: [],
+      } as unknown as Transaction;
+      const getSignaturesForAddress = vi.fn().mockReturnValue({
+        send: vi.fn().mockResolvedValue([]),
+      });
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      ]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([
+        otherAccountTransaction,
+      ]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getSignaturesForAddress,
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      await service.fetchAssetsTransactions([
+        { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+      ]);
+
+      expect(getSignaturesForAddress).toHaveBeenCalledWith(
+        asAddress(MOCK_SOLANA_KEYRING_ACCOUNT_0.address),
+        { limit: 5 },
+      );
+    });
+
+    it('does not query signatures for unsupported asset namespaces', async () => {
+      const nftAsset: Asset = {
+        ...MOCK_ASSET_0,
+        id: `${Network.Mainnet}/nft:collection` as Asset['id'],
+      };
+      const getSignaturesForAddress = vi.fn();
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      ]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getSignaturesForAddress,
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      expect(
+        await service.fetchAssetsTransactions([
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: nftAsset },
+        ]),
+      ).toStrictEqual([]);
+      expect(getSignaturesForAddress).not.toHaveBeenCalled();
     });
   });
 

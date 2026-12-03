@@ -1,10 +1,7 @@
 import { SynchronizationError } from '@metamask/snap-networks-utils';
 import type { Mocked, Mock } from 'vitest';
 
-import {
-  MOCK_ASSET_ENTITY_0,
-  MOCK_ASSET_ENTITY_1,
-} from '../../test/mocks/asset-entities';
+import { MOCK_ASSET_0, MOCK_ASSET_1 } from '../../test/mocks/assets';
 import {
   MOCK_SOLANA_KEYRING_ACCOUNT_0,
   MOCK_SOLANA_KEYRING_ACCOUNT_1,
@@ -66,17 +63,23 @@ describe('AccountsSynchronizer', () => {
 
     it('fetches transactions for the assets the controller holds', async () => {
       mockAssetsService.getAccountAssets.mockResolvedValue([
-        MOCK_ASSET_ENTITY_0,
-        MOCK_ASSET_ENTITY_1,
+        MOCK_ASSET_0,
+        MOCK_ASSET_1,
       ]);
 
       await synchronizer.synchronize([MOCK_SOLANA_KEYRING_ACCOUNT_0]);
 
       expect(
         mockTransactionsService.fetchAssetsTransactions,
-      ).toHaveBeenCalledWith([MOCK_ASSET_ENTITY_0, MOCK_ASSET_ENTITY_1], {
-        limit: 20,
-      });
+      ).toHaveBeenCalledWith(
+        [
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_1 },
+        ],
+        {
+          limit: 20,
+        },
+      );
     });
 
     it('falls back to getAll when no accounts are provided', async () => {
@@ -155,7 +158,7 @@ describe('AccountsSynchronizer', () => {
       const fetchError = new Error('fetch failed');
       mockAssetsService.getAccountAssets
         .mockRejectedValueOnce(fetchError)
-        .mockResolvedValueOnce([MOCK_ASSET_ENTITY_1]);
+        .mockResolvedValueOnce([MOCK_ASSET_1]);
 
       await synchronizer.synchronize(accounts);
 
@@ -169,7 +172,10 @@ describe('AccountsSynchronizer', () => {
 
       expect(
         mockTransactionsService.fetchAssetsTransactions,
-      ).toHaveBeenCalledWith([MOCK_ASSET_ENTITY_1], { limit: 20 });
+      ).toHaveBeenCalledWith(
+        [{ accountId: MOCK_SOLANA_KEYRING_ACCOUNT_1.id, asset: MOCK_ASSET_1 }],
+        { limit: 20 },
+      );
       expect(mockTransactionsService.saveMany).toHaveBeenCalledTimes(1);
     });
 
