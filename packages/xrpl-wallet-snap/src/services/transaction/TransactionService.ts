@@ -178,15 +178,15 @@ export class TransactionService {
   }
 
   /**
-   * Amount-input baseline: sender balance + fee only from the keyring snapshot.
-   *
-   * Does not build a Payment, preload counterparties/issuer, or run simulation.
-   * Max / confirmSend still use {@link createValidatedSendTransaction} for
-   * TransferRate, freeze, RequireAuth, and destination checks.
-   *
-   * Fee is checked first (same order as the simulator), then the asset amount.
+   * Minimum validation for spendable amount of the asset.
+   * It does not cover IOU TransferRate, IOU freeze, IOU RequireAuth, or destination validation.
    *
    * @param params - Sender snapshot, asset, and ledger amount.
+   * @param params.onChainAccount - The on-chain account.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.assetId - The CAIP-19 asset ID.
+   * @param params.amount - The amount to check.
+   * @param params.useCache - When true, reuse cached network reads.
    * @throws {InsufficientBalanceToCoverFeeException} When spendable XRP cannot cover the fee.
    * @throws {InsufficientBalanceException} When the asset balance cannot cover the amount.
    * @throws {TransactionValidationException} When the asset type is unsupported.
@@ -201,9 +201,12 @@ export class TransactionService {
     const { onChainAccount, scope, assetId, amount, useCache = false } = params;
     assertAccountScopeMatch(onChainAccount, scope);
 
-    const fee = await this.#transactionFeeEstimator.getBaseFee(scope, {
-      useCache,
-    });
+    const fee = await this.#transactionFeeEstimator.getBaseFee(
+      onChainAccount.scope,
+      {
+        useCache,
+      },
+    );
     const spendableXrp = onChainAccount.nativeSpendableBalance;
     if (spendableXrp.isLessThan(fee)) {
       throw new InsufficientBalanceToCoverFeeException(
@@ -248,8 +251,8 @@ export class TransactionService {
    *
    * When `skipExceptions` includes {@link RequiresDestinationTagException} or
    * {@link TrustlineExceedLimitException}, those checks are suppressed during
-   * simulation (e.g. Max self-sends, confirm-send dest-tag drafts). RequireAuth
-   * is always enforced.
+   * simulation (e.g. confirm-send dest-tag drafts). RequireAuth is always
+   * enforced.
    *
    * IOU payments cannot fund a new account: after preload omits an unactivated
    * destination, simulation throws {@link InvalidAssetForCreateAccountException}.

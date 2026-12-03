@@ -134,9 +134,7 @@ export class SignTransactionHandler extends BaseKeyringHandler<
         fee: transaction.fee.toString(),
         renderContext: {
           account,
-          readableTransaction: new ReadableTransactionMapper().map(
-            transaction,
-          ),
+          readableTransaction: new ReadableTransactionMapper().map(transaction),
         },
         renderOptions: {
           loadPrice: true,

@@ -3,15 +3,11 @@ import { BigNumber } from 'bignumber.js';
 
 import type { AssetMetadataService } from '../../services/asset-metadata';
 import type { AccountNotActivatedException } from '../../services/network/exceptions';
-import { OnChainAssetType } from '../../services/on-chain-account';
 import type { TransactionService } from '../../services/transaction';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverFeeException,
-  RequiresDestinationTagException,
-  TrustlineExceedLimitException,
 } from '../../services/transaction/exceptions';
-import { TransactionAutofillerFillItems } from '../../services/transaction/TransactionAutofiller';
 import { isSlip44Id, removeTrailingZeros, toDisplayBalance } from '../../utils';
 import type {
   AccountResolver,
@@ -29,6 +25,9 @@ import {
 import { BaseClientRequestHandler } from './base/base';
 
 const ZERO_AMOUNT: GetMaxSendableAmountJsonRpcResponse = { amount: '0' };
+
+type MaxSendableAssetId =
+  GetMaxSendableAmountJsonRpcRequest['params']['assetId'];
 
 export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   GetMaxSendableAmountJsonRpcRequest,
@@ -66,12 +65,6 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   /**
    * Computes the maximum amount that would pass {@link ClientRequestMethod.OnAmountInput}.
    *
-   * Preflights a full-balance self-transfer via
-   * {@link TransactionService.createValidatedSendTransaction}. Native XRP
-   * balances are raw drops (including reserve); when the full amount fails,
-   * `InsufficientBalanceException.balance` is the spendable remainder after
-   * reserve + fee. IOU balances are already display units.
-   *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional
    * `toAddress` is accepted; `scope` is derived from `assetId`).
@@ -84,15 +77,10 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
     const { onChainAccount } = resolved;
     const { assetId, scope } = request.params;
 
-    const asset = onChainAccount.getAsset(assetId);
-    const balance = asset?.balance ?? new BigNumber(0);
+    const balance =
+      onChainAccount.getAsset(assetId)?.balance ?? new BigNumber(0);
 
-    // Zero balance, or issuer freeze (`freezePeer`), cannot send — return 0
-    // instead of letting validation throw.
-    if (
-      balance.lte(0) ||
-      (asset?.type === OnChainAssetType.Iou && asset.freezePeer === true)
-    ) {
+    if (balance.lte(0)) {
       return ZERO_AMOUNT;
     }
 
@@ -100,20 +88,12 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
     const { decimals } = units[0];
 
     try {
-      await this.#transactionService.createValidatedSendTransaction({
+      await this.#transactionService.assertSenderCanCoverSendAmount({
         onChainAccount,
         scope,
         assetId,
         amount: balance,
-        destination: onChainAccount.accountId,
-        skipExceptions: [
-          TrustlineExceedLimitException,
-          RequiresDestinationTagException,
-        ],
         useCache: true,
-        autoFill: {
-          fillItems: new Set([TransactionAutofillerFillItems.fee]),
-        },
       });
 
       return this.#toDisplayAmount(balance, decimals, assetId);
@@ -123,18 +103,11 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
       }
 
       if (error instanceof InsufficientBalanceException) {
-        // Non-native assets pay the fee in XRP. A failed balance check means
-        // the asset itself cannot cover the transfer.
-        if (!isSlip44Id(assetId)) {
+        const maxAmount = new BigNumber(error.balance);
+        if (maxAmount.lte(0)) {
           return ZERO_AMOUNT;
         }
-
-        // Fee/reserve leave `error.balance` as the largest sendable amount in drops.
-        return this.#toDisplayAmount(
-          new BigNumber(error.balance),
-          decimals,
-          assetId,
-        );
+        return this.#toDisplayAmount(maxAmount, decimals, assetId);
       }
 
       throw error;
@@ -152,7 +125,7 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   #toDisplayAmount(
     amount: BigNumber,
     decimals: number,
-    assetId: GetMaxSendableAmountJsonRpcRequest['params']['assetId'],
+    assetId: MaxSendableAssetId,
   ): GetMaxSendableAmountJsonRpcResponse {
     if (isSlip44Id(assetId)) {
       return { amount: toDisplayBalance(amount, decimals) };

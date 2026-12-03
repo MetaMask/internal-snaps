@@ -305,8 +305,8 @@ describe('TransactionService', () => {
   });
 
   it('assertSenderCanCoverSendAmount accepts a funded IOU balance', async () => {
-    await expect(
-      service.assertSenderCanCoverSendAmount({
+    expect(
+      await service.assertSenderCanCoverSendAmount({
         onChainAccount: account({
           accountId: accountAddress,
           iouBalance: '20',
@@ -316,7 +316,7 @@ describe('TransactionService', () => {
         amount: new BigNumber('1'),
         useCache: true,
       }),
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
     expect(fetchAccountWithBalances).not.toHaveBeenCalled();
   });
 

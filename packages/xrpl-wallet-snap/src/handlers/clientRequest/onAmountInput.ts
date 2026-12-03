@@ -57,8 +57,7 @@ export class OnAmountInputHandler extends BaseClientRequestHandler<
   }
 
   /**
-   * Baseline amount check while the user types: keyring balance + fee only.
-   * Does not preload issuers or destinations — Max / confirmSend own those.
+   * Baseline amount check. It does not cover IOU TransferRate, IOU freeze, IOU RequireAuth, or destination validation.
    *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `assetId` and `value`. Optional

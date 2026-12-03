@@ -13,10 +13,7 @@ import { OnChainAccount } from '../../services/on-chain-account/OnChainAccount';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverFeeException,
-  RequiresDestinationTagException,
-  TrustlineExceedLimitException,
 } from '../../services/transaction/exceptions';
-import { TransactionAutofillerFillItems } from '../../services/transaction/TransactionAutofiller';
 import { ClientRequestMethod } from './api';
 import type { GetMaxSendableAmountJsonRpcRequest } from './api';
 import { GetMaxSendableAmountHandler } from './getMaxSendableAmount';
@@ -34,11 +31,9 @@ describe('GetMaxSendableAmountHandler', () => {
   function fundedAccount({
     rawNativeBalance = '20000000',
     iouBalance,
-    freezePeer,
   }: {
     rawNativeBalance?: string;
     iouBalance?: string;
-    freezePeer?: boolean;
   } = {}): OnChainAccount {
     return OnChainAccount.fromSerializable({
       accountId: address,
@@ -64,7 +59,6 @@ describe('GetMaxSendableAmountHandler', () => {
                 limit: '1000000',
                 qualityIn: 0,
                 qualityOut: 0,
-                ...(freezePeer === undefined ? {} : { freezePeer }),
               },
             ]),
       ],
@@ -75,7 +69,7 @@ describe('GetMaxSendableAmountHandler', () => {
   type BuildHandlerResult = {
     handler: GetMaxSendableAmountHandler;
     onChainAccount: OnChainAccount | null;
-    createValidatedSendTransaction: ReturnType<typeof vi.fn>;
+    assertSenderCanCoverSendAmount: ReturnType<typeof vi.fn>;
     accountResolver: {
       resolveAccount: ReturnType<typeof vi.fn>;
     };
@@ -83,7 +77,7 @@ describe('GetMaxSendableAmountHandler', () => {
 
   function buildHandler(overrides?: {
     onChainAccount?: OnChainAccount | null;
-    createValidatedSendTransaction?: ReturnType<typeof vi.fn>;
+    assertSenderCanCoverSendAmount?: ReturnType<typeof vi.fn>;
   }): BuildHandlerResult {
     const onChainAccount =
       overrides?.onChainAccount === null
@@ -126,25 +120,23 @@ describe('GetMaxSendableAmountHandler', () => {
       })),
     };
 
-    const createValidatedSendTransaction =
-      overrides?.createValidatedSendTransaction ??
-      vi.fn().mockResolvedValue({});
-
-    const transactionService = {
-      createValidatedSendTransaction,
-    };
+    const assertSenderCanCoverSendAmount =
+      overrides?.assertSenderCanCoverSendAmount ??
+      vi.fn().mockResolvedValue(undefined);
 
     const handler = new GetMaxSendableAmountHandler({
       logger: logger as never,
       accountResolver: accountResolver as never,
       assetMetadataService: assetMetadataService as never,
-      transactionService: transactionService as never,
+      transactionService: {
+        assertSenderCanCoverSendAmount,
+      } as never,
     });
 
     return {
       handler,
       onChainAccount,
-      createValidatedSendTransaction,
+      assertSenderCanCoverSendAmount,
       accountResolver,
     };
   }
@@ -170,36 +162,27 @@ describe('GetMaxSendableAmountHandler', () => {
   }
 
   it('returns the maximum XRP leaving the fee and reserve', async () => {
-    const { handler, onChainAccount, createValidatedSendTransaction } =
+    const { handler, onChainAccount, assertSenderCanCoverSendAmount } =
       buildHandler();
-    // 20 XRP raw; spendable after reserve/fee is 8.999988 XRP (8999988 drops).
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceException('8999988', '20000000', NATIVE),
     );
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
       amount: '8.999988',
     });
-    expect(createValidatedSendTransaction).toHaveBeenCalledWith({
+    expect(assertSenderCanCoverSendAmount).toHaveBeenCalledWith({
       onChainAccount,
       scope,
       assetId: NATIVE,
       amount: new BigNumber('20000000'),
-      destination: address,
-      skipExceptions: [
-        TrustlineExceedLimitException,
-        RequiresDestinationTagException,
-      ],
       useCache: true,
-      autoFill: {
-        fillItems: new Set([TransactionAutofillerFillItems.fee]),
-      },
     });
   });
 
   it('accepts an optional toAddress for XRP', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceException('8999988', '20000000', NATIVE),
     );
 
@@ -209,19 +192,19 @@ describe('GetMaxSendableAmountHandler', () => {
   });
 
   it('returns 0 when XRP balance is zero', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler({
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount: fundedAccount({ rawNativeBalance: '0' }),
     });
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
       amount: '0',
     });
-    expect(createValidatedSendTransaction).not.toHaveBeenCalled();
+    expect(assertSenderCanCoverSendAmount).not.toHaveBeenCalled();
   });
 
   it('returns 0 when XRP cannot cover the fee', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceToCoverFeeException('0', '12'),
     );
 
@@ -230,32 +213,24 @@ describe('GetMaxSendableAmountHandler', () => {
     });
   });
 
-  it('returns the full USDC trustline balance', async () => {
+  it('returns the full USDC trustline balance from the controller snapshot', async () => {
     const onChainAccount = fundedAccount({
       rawNativeBalance: '20000000',
       iouBalance: '5',
     });
-    const { handler, createValidatedSendTransaction } = buildHandler({
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount,
     });
 
     expect(
       await handler.handle(baseRequest({ assetId: USDC_IOU })),
     ).toStrictEqual({ amount: '5' });
-    expect(createValidatedSendTransaction).toHaveBeenCalledWith({
+    expect(assertSenderCanCoverSendAmount).toHaveBeenCalledWith({
       onChainAccount,
       scope,
       assetId: USDC_IOU,
       amount: new BigNumber('5'),
-      destination: address,
-      skipExceptions: [
-        TrustlineExceedLimitException,
-        RequiresDestinationTagException,
-      ],
       useCache: true,
-      autoFill: {
-        fillItems: new Set([TransactionAutofillerFillItems.fee]),
-      },
     });
   });
 
@@ -275,13 +250,13 @@ describe('GetMaxSendableAmountHandler', () => {
   });
 
   it('returns 0 when XRP cannot cover the fee for a USDC send', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler({
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount: fundedAccount({
         rawNativeBalance: '1000000',
         iouBalance: '5',
       }),
     });
-    createValidatedSendTransaction.mockRejectedValueOnce(
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceToCoverFeeException('0', '12'),
     );
 
@@ -290,12 +265,12 @@ describe('GetMaxSendableAmountHandler', () => {
     ).toStrictEqual({ amount: '0' });
   });
 
-  it('returns 0 when the asset balance cannot cover the transfer', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler({
+  it('returns 0 when InsufficientBalanceException.balance is zero', async () => {
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount: fundedAccount({ iouBalance: '5' }),
     });
-    createValidatedSendTransaction.mockRejectedValueOnce(
-      new InsufficientBalanceException('5', '5', USDC_IOU),
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(
+      new InsufficientBalanceException('0', '5', USDC_IOU),
     );
 
     expect(
@@ -304,41 +279,30 @@ describe('GetMaxSendableAmountHandler', () => {
   });
 
   it('returns 0 when the trustline balance is zero', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler({
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount: fundedAccount({ iouBalance: '0' }),
     });
 
     expect(
       await handler.handle(baseRequest({ assetId: USDC_IOU })),
     ).toStrictEqual({ amount: '0' });
-    expect(createValidatedSendTransaction).not.toHaveBeenCalled();
-  });
-
-  it('returns 0 when the USDC trustline is issuer-frozen', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler({
-      onChainAccount: fundedAccount({ iouBalance: '5', freezePeer: true }),
-    });
-
-    expect(
-      await handler.handle(baseRequest({ assetId: USDC_IOU })),
-    ).toStrictEqual({ amount: '0' });
-    expect(createValidatedSendTransaction).not.toHaveBeenCalled();
+    expect(assertSenderCanCoverSendAmount).not.toHaveBeenCalled();
   });
 
   it('returns 0 when the asset is not held', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler();
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler();
 
     expect(
       await handler.handle(baseRequest({ assetId: USDC_IOU })),
     ).toStrictEqual({ amount: '0' });
-    expect(createValidatedSendTransaction).not.toHaveBeenCalled();
+    expect(assertSenderCanCoverSendAmount).not.toHaveBeenCalled();
   });
 
   it('rethrows unexpected preflight failures', async () => {
-    const { handler, createValidatedSendTransaction } = buildHandler({
+    const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount: fundedAccount({ iouBalance: '5' }),
     });
-    createValidatedSendTransaction.mockRejectedValueOnce(new Error('boom'));
+    assertSenderCanCoverSendAmount.mockRejectedValueOnce(new Error('boom'));
 
     await expect(
       handler.handle(baseRequest({ assetId: USDC_IOU })),
