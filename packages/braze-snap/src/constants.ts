@@ -1,13 +1,31 @@
 /**
  * The paths the SDK may `POST` to on the configured endpoint.
  */
-export const ALLOWED_REQUEST_PATHS = ['/api/v3/data/'] as const;
+export const ALLOWED_REQUEST_PATHS = [
+  '/api/v3/data/',
+  '/api/v3/banners/sync',
+] as const;
 
 /**
  * How long to wait for the SDK to report a flush before committing anyway.
  * Requests that are still running are aborted when the handler returns.
  */
 export const FLUSH_TIMEOUT_MS = 25_000;
+
+/**
+ * How long `getBanner` waits for `/api/v3/banners/sync` before aborting and
+ * falling back to cached banners.
+ */
+export const BANNERS_REFRESH_TIMEOUT_MS = 5_000;
+
+/**
+ * Custom event names logged alongside banner interactions, matching Mobile.
+ */
+export const BANNER_CUSTOM_EVENTS = {
+  impression: 'Banner Display',
+  click: 'Banner Select',
+  dismiss: 'Banner Dismissed',
+} as const;
 
 /**
  * Timeout applied to individual SDK requests.
