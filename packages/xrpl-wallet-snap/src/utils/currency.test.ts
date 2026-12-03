@@ -1,7 +1,9 @@
 import { BigNumber } from 'bignumber.js';
 
+import { ValidIouAmountStruct } from '../api/amount';
 import type { KnownCaip19IouAssetId } from '../api/asset';
-import { toLedgerSendAmount } from './currency';
+import { IOU_DECIMAL_PLACES } from '../constants';
+import { formatIouAmount, toLedgerSendAmount } from './currency';
 
 const nativeId = 'xrpl:0/slip44:144';
 const iouId =
@@ -30,5 +32,30 @@ describe('toLedgerSendAmount', () => {
     const amount = toLedgerSendAmount(iouId, new BigNumber('0.00000001'), 15);
 
     expect(amount.toFixed()).toBe('0.00000001');
+  });
+});
+
+describe('formatIouAmount', () => {
+  it('removes trailing zeros', () => {
+    expect(formatIouAmount(new BigNumber('5.100000000000000'))).toBe('5.1');
+  });
+
+  it('keeps up to IOU_DECIMAL_PLACES fractional digits', () => {
+    const amount = new BigNumber('0.123456789012345');
+
+    expect(formatIouAmount(amount)).toBe('0.123456789012345');
+    expect(ValidIouAmountStruct.is(formatIouAmount(amount))).toBe(true);
+  });
+
+  it('rounds higher-precision balances to IOU_DECIMAL_PLACES', () => {
+    // 16 fractional digits would fail ValidIouAmountStruct if returned unchanged.
+    const amount = new BigNumber('0.1234567890123456');
+    const formatted = formatIouAmount(amount);
+
+    expect(formatted).toBe('0.123456789012346');
+    expect(new BigNumber(formatted).decimalPlaces()).toBeLessThanOrEqual(
+      IOU_DECIMAL_PLACES,
+    );
+    expect(ValidIouAmountStruct.is(formatted)).toBe(true);
   });
 });

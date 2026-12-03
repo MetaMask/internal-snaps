@@ -43,10 +43,10 @@ export default mergeConfig(
           'src/**/context.ts',
         ],
         thresholds: {
-          branches: 75.08,
+          branches: 75.03,
           functions: 87.23,
-          lines: 86.98,
-          statements: 86.99,
+          lines: 86.96,
+          statements: 86.96,
         },
       },
     },

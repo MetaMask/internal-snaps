@@ -1,7 +1,7 @@
 import { BigNumber } from 'bignumber.js';
 
 import type { KnownCaip19AssetIdOrSlip44Id } from '../api/asset';
-import { XRPL_DECIMAL_PLACES } from '../constants';
+import { IOU_DECIMAL_PLACES, XRPL_DECIMAL_PLACES } from '../constants';
 import { isIouAssetId } from './caip';
 
 /**
@@ -113,6 +113,16 @@ export function removeTrailingZeros(amount: string): string {
   }
   const trimmed = amount.replace(/0+$/u, '').replace(/\.$/u, '');
   return trimmed === '' ? '0' : trimmed;
+}
+
+/**
+ * Formats an IOU amount that the ledger already stores in currency units.
+ *
+ * @param amount - Trust-line balance or limit.
+ * @returns Decimal string with at most {@link IOU_DECIMAL_PLACES} fractional digits.
+ */
+export function formatIouAmount(amount: BigNumber): string {
+  return removeTrailingZeros(amount.toFixed(IOU_DECIMAL_PLACES));
 }
 
 /**

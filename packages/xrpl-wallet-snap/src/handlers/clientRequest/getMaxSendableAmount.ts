@@ -8,7 +8,7 @@ import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverFeeException,
 } from '../../services/transaction/exceptions';
-import { isSlip44Id, removeTrailingZeros, toDisplayBalance } from '../../utils';
+import { isSlip44Id, toDisplayBalance, formatIouAmount } from '../../utils';
 import type {
   AccountResolver,
   ResolvedActivatedAccount,
@@ -131,7 +131,7 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
       return { amount: toDisplayBalance(amount, decimals) };
     }
 
-    return { amount: removeTrailingZeros(amount.toFixed()) };
+    return { amount: formatIouAmount(amount) };
   }
 
   /**
