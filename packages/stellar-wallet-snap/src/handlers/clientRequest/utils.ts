@@ -65,6 +65,22 @@ const MUXED_ERROR_KEYS = {
 >;
 
 /**
+ * Tells a missing trustline on the sender's own account apart from one on the destination.
+ *
+ * @param error - The trustline-not-found error.
+ * @param senderAddress - The sender account address.
+ * @returns The localized message key for the banner subtitle.
+ */
+function getTrustlineNotFoundKey(
+  error: TrustlineNotFoundException,
+  senderAddress: string,
+): LocalizedMessage {
+  return error.accountAddress === senderAddress
+    ? 'confirmation.txnError.trustlineNotFoundOnAccount'
+    : 'confirmation.txnError.trustlineNotFound';
+}
+
+/**
  * Maps a displayable transaction validation error to its confirmation banner copy.
  *
  * Shared by send and change-trust confirmations. Unmapped subclasses fall back
@@ -104,9 +120,7 @@ export function getTxnErrorMessageKey(
     return 'confirmation.txnError.trustlineNotAuthorized';
   }
   if (error instanceof TrustlineNotFoundException) {
-    return error.accountAddress === senderAddress
-      ? 'confirmation.txnError.trustlineNotFoundOnAccount'
-      : 'confirmation.txnError.trustlineNotFound';
+    return getTrustlineNotFoundKey(error, senderAddress);
   }
   if (error instanceof TrustlineExceedLimitException) {
     return 'confirmation.txnError.trustlineExceedLimit';
