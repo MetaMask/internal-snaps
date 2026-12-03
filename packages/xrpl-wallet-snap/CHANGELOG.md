@@ -7,9 +7,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- feat(xrpl): add client request handlers [PlaceHolder] ([#734](https://github.com/MetaMask/internal-snaps/pull/734))
-- feat(xrpl): add ui controller and cronjob handler [PlaceHolder] ([#728](https://github.com/MetaMask/internal-snaps/pull/728))
-
 [Unreleased]: https://github.com/MetaMask/internal-snaps/
