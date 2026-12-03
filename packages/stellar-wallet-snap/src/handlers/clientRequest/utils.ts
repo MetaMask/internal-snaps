@@ -18,6 +18,7 @@ import {
   TrustlineExceedLimitException,
   TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
+  UnsupportedMuxedDestinationException,
   UpdateTrustlineException,
   resolveStellarMemo,
 } from '../../services/transaction';
@@ -53,6 +54,15 @@ export function assertRefreshedTransactionFeeWithinBuffer(params: {
     );
   }
 }
+
+const MUXED_ERROR_KEYS = {
+  memo: 'confirmation.txnError.muxedMemo',
+  sep41: 'confirmation.txnError.muxedSep41',
+  unfundedAccount: 'confirmation.txnError.muxedUnfundedAccount',
+} as const satisfies Record<
+  UnsupportedMuxedDestinationException['reason'],
+  LocalizedMessage
+>;
 
 /**
  * Maps a displayable transaction validation error to its confirmation banner copy.
@@ -109,6 +119,9 @@ export function getTxnErrorMessageKey(
   }
   if (error instanceof TransactionExpireException) {
     return 'confirmation.txnError.expired';
+  }
+  if (error instanceof UnsupportedMuxedDestinationException) {
+    return MUXED_ERROR_KEYS[error.reason];
   }
   return 'confirmation.txnError.generic';
 }

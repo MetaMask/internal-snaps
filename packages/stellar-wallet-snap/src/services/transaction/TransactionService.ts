@@ -192,7 +192,7 @@ export class TransactionService {
     // A memo and a muxed id both route the payment, and SEP-41 transfers do not support muxed.
     if (isMuxed && (memo?.trim() || isSep41)) {
       throw new UnsupportedMuxedDestinationException(
-        isSep41 ? 'SEP-41 tokens' : 'memo',
+        isSep41 ? 'sep41' : 'memo',
       );
     }
 
@@ -209,7 +209,7 @@ export class TransactionService {
 
     // `createAccount` cannot carry the muxed id, so the deposit would be unattributable.
     if (isMuxed && destinationAccount === null) {
-      throw new UnsupportedMuxedDestinationException('unfunded account');
+      throw new UnsupportedMuxedDestinationException('unfundedAccount');
     }
 
     // If it is SEP-41, run SEP-41 transfer flow to build and validate the transaction
@@ -281,17 +281,15 @@ export class TransactionService {
     let requiresMemoRecovery = false;
     // SEP-29 / SEP-37 apply to inbound payments from other accounts; skip self-payments.
     // Dest was loaded during the draft build; useCache avoids a second Horizon round-trip.
-    // Muxed destinations are exempt from SEP-29: the muxed id already routes the payment.
-    if (
-      onChainAccount.accountId !== destination &&
-      toBaseAddress(destination) === destination
-    ) {
+    const baseDestination = toBaseAddress(destination);
+    if (onChainAccount.accountId !== baseDestination) {
       const destinationAccount = await this.#loadActivatedAccountOrNull(
-        destination,
+        baseDestination,
         scope,
         true,
       );
-      if (destinationAccount !== null) {
+      // Muxed destinations are exempt from SEP-29: the muxed id already routes the payment.
+      if (destinationAccount !== null && baseDestination === destination) {
         try {
           assertMemoWhenDestinationRequires(
             transaction,

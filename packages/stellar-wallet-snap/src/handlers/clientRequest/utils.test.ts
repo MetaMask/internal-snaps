@@ -18,6 +18,7 @@ import {
   TrustlineExceedLimitException,
   TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
+  UnsupportedMuxedDestinationException,
   UpdateTrustlineException,
 } from '../../services/transaction';
 import { buildMockClassicTransaction } from '../../services/transaction/__mocks__/transaction.fixtures';
@@ -122,6 +123,18 @@ describe('getTxnErrorMessageKey', () => {
     {
       error: new InvalidAssetForCreateAccountException(assetId),
       message: 'confirmation.txnError.invalidCreateAccountAsset',
+    },
+    {
+      error: new UnsupportedMuxedDestinationException('memo'),
+      message: 'confirmation.txnError.muxedMemo',
+    },
+    {
+      error: new UnsupportedMuxedDestinationException('sep41'),
+      message: 'confirmation.txnError.muxedSep41',
+    },
+    {
+      error: new UnsupportedMuxedDestinationException('unfundedAccount'),
+      message: 'confirmation.txnError.muxedUnfundedAccount',
     },
     {
       error: new TrustlineNotAuthorizedException(assetId, destinationAddress),

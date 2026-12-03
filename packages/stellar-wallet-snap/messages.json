@@ -215,6 +215,15 @@
   "confirmation.txnError.expired": {
     "message": "This transaction has expired. Close this request and try again."
   },
+  "confirmation.txnError.muxedMemo": {
+    "message": "A memo cannot be used with a muxed address."
+  },
+  "confirmation.txnError.muxedSep41": {
+    "message": "Muxed addresses are not supported for this token."
+  },
+  "confirmation.txnError.muxedUnfundedAccount": {
+    "message": "This account is not activated yet and cannot receive this payment."
+  },
   "confirmation.validationScanErrorTitle": {
     "message": "Security check unavailable"
   },

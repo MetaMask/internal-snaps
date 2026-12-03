@@ -556,9 +556,10 @@ describe('TransactionService', () => {
      * Builds a service, a funded source and a muxed destination whose base account is `destActivated`.
      *
      * @param destActivated - Whether the base destination account exists on-chain.
+     * @param requiresMemo - Whether the base destination account is flagged memo-required (SEP-29).
      * @returns Service, source account, muxed address, base address and the account load spy.
      */
-    function setup(destActivated: boolean): MuxedSetup {
+    function setup(destActivated: boolean, requiresMemo = false): MuxedSetup {
       const { transactionService } = createMockTransactionService();
       const baseAddress = getTestWallet().address;
       const muxed = new MuxedAccount(new Account(baseAddress, '0'), '1234');
@@ -582,11 +583,14 @@ describe('TransactionService', () => {
           if (!destActivated) {
             throw new AccountNotActivatedException(baseAddress, scope);
           }
-          return new OnChainAccount(
-            destAcc,
-            scope,
-            horizonSource(destAcc, scope),
-          );
+          return requiresMemo
+            ? OnChainAccount.fromHorizon(
+                mockHorizonAccountResponse(destAcc, {
+                  [MEMO_REQUIRED_KEY]: ACCOUNT_REQUIRES_MEMO,
+                }),
+                scope,
+              )
+            : new OnChainAccount(destAcc, scope, horizonSource(destAcc, scope));
         });
       vi.spyOn(NetworkService.prototype, 'getBaseFee').mockResolvedValue(
         new BigNumber('100'),
@@ -622,6 +626,98 @@ describe('TransactionService', () => {
         destination: muxedAddress,
       });
       expect(loadSpy).toHaveBeenCalledWith(baseAddress, scope);
+    });
+
+    it('treats a plain or muxed address of the sender as a self-payment', async () => {
+      const { transactionService, onChainAccount, loadSpy } = setup(true);
+      const ownMuxed = new MuxedAccount(
+        new Account(onChainAccount.accountId, '0'),
+        '1',
+      ).accountId();
+
+      for (const destination of [onChainAccount.accountId, ownMuxed]) {
+        const tx = await transactionService.createValidatedSendTransaction({
+          onChainAccount,
+          amount: new BigNumber('1000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination,
+        });
+        expect(tx.transactionOperations[0]?.type).toBe('payment');
+      }
+      expect(loadSpy).not.toHaveBeenCalled();
+    });
+
+    it('draft: skips memo recovery for a muxed destination whose base account requires a memo', async () => {
+      const {
+        transactionService,
+        onChainAccount,
+        muxedAddress,
+        baseAddress,
+        loadSpy,
+      } = setup(true, true);
+
+      const result =
+        await transactionService.createDraftSendTransactionForConfirm({
+          onChainAccount,
+          amount: new BigNumber('1000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination: muxedAddress,
+        });
+
+      expect(result.requiresMemoRecovery).toBe(false);
+      expect(loadSpy).toHaveBeenCalledWith(baseAddress, scope);
+    });
+
+    it('draft: still requires memo recovery for a plain destination that requires a memo', async () => {
+      const { transactionService, onChainAccount, baseAddress } = setup(
+        true,
+        true,
+      );
+
+      const result =
+        await transactionService.createDraftSendTransactionForConfirm({
+          onChainAccount,
+          amount: new BigNumber('1000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination: baseAddress,
+        });
+
+      expect(result.requiresMemoRecovery).toBe(true);
+    });
+
+    it('draft: skips the destination lookup for a self-payment', async () => {
+      const { transactionService, onChainAccount, loadSpy } = setup(true);
+
+      const result =
+        await transactionService.createDraftSendTransactionForConfirm({
+          onChainAccount,
+          amount: new BigNumber('1000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination: onChainAccount.accountId,
+        });
+
+      expect(result.requiresMemoRecovery).toBe(false);
+      expect(loadSpy).not.toHaveBeenCalled();
+    });
+
+    it('draft: allows an unfunded plain destination without memo recovery', async () => {
+      const { transactionService, onChainAccount, baseAddress } = setup(false);
+
+      const result =
+        await transactionService.createDraftSendTransactionForConfirm({
+          onChainAccount,
+          amount: new BigNumber('20000000'),
+          scope,
+          assetId: getSlip44AssetId(scope),
+          destination: baseAddress,
+        });
+
+      expect(result.requiresMemoRecovery).toBe(false);
+      expect(result.transaction.hasCreateAccount).toBe(true);
     });
 
     it('rejects a memo', async () => {

@@ -237,8 +237,15 @@ export class InvalidMemoException extends TransactionValidationException {
 
 /** Thrown when a muxed (`M...`) destination is used in an unsupported way. */
 export class UnsupportedMuxedDestinationException extends TransactionValidationException {
-  constructor(reason: string) {
+  /** Why the muxed destination cannot be used. */
+  readonly reason: 'memo' | 'sep41' | 'unfundedAccount';
+
+  /**
+   * @param reason - Why the muxed destination cannot be used.
+   */
+  constructor(reason: 'memo' | 'sep41' | 'unfundedAccount') {
     super(`Muxed destination is not supported: ${reason}`);
+    this.reason = reason;
   }
 }
 
