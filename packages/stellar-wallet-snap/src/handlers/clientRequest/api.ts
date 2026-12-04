@@ -36,6 +36,7 @@ import {
   KnownCaip19Sep41AssetStruct,
   KnownCaip19Slip44IdStruct,
   StellarAddressStruct,
+  StellarDestinationAddressStruct,
   ValidAmountStruct,
   ValidStellarAmountStruct,
   SwapTransactionXdrStruct,
@@ -219,7 +220,7 @@ export const OnAddressInputJsonRpcRequestStruct = assign(
   object({
     method: literal(ClientRequestMethod.OnAddressInput),
     params: object({
-      value: StellarAddressStruct,
+      value: StellarDestinationAddressStruct,
     }),
   }),
 );
@@ -244,7 +245,7 @@ const OnAmountInputParamsWireStruct = object({
     KnownCaip19Slip44IdStruct,
   ]),
   value: nonempty(string()),
-  toAddress: optional(StellarAddressStruct),
+  toAddress: optional(StellarDestinationAddressStruct),
 });
 
 const OnAmountInputParamsStruct = assign(
@@ -315,7 +316,7 @@ const GetMaxSendableAmountParamsWireStruct = object({
     KnownCaip19Sep41AssetStruct,
     KnownCaip19Slip44IdStruct,
   ]),
-  toAddress: optional(StellarAddressStruct),
+  toAddress: optional(StellarDestinationAddressStruct),
 });
 
 const GetMaxSendableAmountParamsStruct = assign(
@@ -365,7 +366,7 @@ export const GetMaxSendableAmountJsonRpcResponseStruct = object({
 
 const ConfirmSendParamsStruct = object({
   fromAccountId: UuidStruct,
-  toAddress: StellarAddressStruct,
+  toAddress: StellarDestinationAddressStruct,
   assetId: union([
     KnownCaip19ClassicAssetStruct,
     KnownCaip19Sep41AssetStruct,

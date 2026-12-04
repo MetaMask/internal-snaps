@@ -1,9 +1,12 @@
 import { assert, StructError } from '@metamask/superstruct';
+import { Account, MuxedAccount } from '@stellar/stellar-sdk';
 
 import {
   StellarAddressOrContractStruct,
   StellarAddressStruct,
+  StellarDestinationAddressStruct,
   StellarSecretKeyStruct,
+  toBaseAddress,
 } from './address';
 
 describe('StellarAddressStruct', () => {
@@ -64,5 +67,27 @@ describe('StellarAddressOrContractStruct', () => {
     expect(() =>
       assert('invalid-address', StellarAddressOrContractStruct),
     ).toThrow(StructError);
+  });
+});
+
+describe('StellarDestinationAddressStruct', () => {
+  const base = 'GA7UCNSASSOPQYTRGJ2NC7TDBSXHMWK6JHS7AO6X2ZQAIQSTB5ELNFSO';
+  const muxed = new MuxedAccount(new Account(base, '0'), '1234').accountId();
+
+  it('accepts G and M addresses but keeps StellarAddressStruct G-only', () => {
+    expect(() => assert(base, StellarDestinationAddressStruct)).not.toThrow();
+    expect(() => assert(muxed, StellarDestinationAddressStruct)).not.toThrow();
+    expect(() => assert(muxed, StellarAddressStruct)).toThrow(StructError);
+  });
+
+  it('rejects an invalid address', () => {
+    expect(() => assert('invalid', StellarDestinationAddressStruct)).toThrow(
+      StructError,
+    );
+  });
+
+  it('resolves a muxed address to its base account', () => {
+    expect(toBaseAddress(muxed)).toBe(base);
+    expect(toBaseAddress(base)).toBe(base);
   });
 });
