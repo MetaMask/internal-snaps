@@ -422,17 +422,17 @@ export class SolanaKeyring implements KeyringSnapRpc {
 
       const account = await this.getAccountOrThrow(accountId);
 
-      const assetEntities =
+      const assets =
         await this.#assetsService.fetchAccountAssetsFromRpc(account);
 
-      const result = assetEntities
+      const result = assets
         // Remove token assets with zero balance
         .filter(
           (asset) =>
-            asset.assetType.endsWith(SolanaCaip19Tokens.SOL) ||
-            Number(asset.rawAmount) > 0,
+            asset.id.endsWith(SolanaCaip19Tokens.SOL) ||
+            Number(asset.balance.amount) > 0,
         )
-        .map((asset) => asset.assetType);
+        .map((asset) => asset.id);
 
       validateResponse(result, ListAccountAssetsResponseStruct);
       return result;
@@ -464,19 +464,19 @@ export class SolanaKeyring implements KeyringSnapRpc {
         await this.#assetsService.fetchAccountAssetsFromRpc(account);
 
       const assetsToUse = assetsList
-        .filter((asset) => assets.includes(asset.assetType))
+        .filter((asset) => assets.includes(asset.id))
         // Remove token assets with zero balance
         .filter(
           (asset) =>
-            asset.assetType.endsWith(SolanaCaip19Tokens.SOL) ||
-            Number(asset.rawAmount) > 0,
+            asset.id.endsWith(SolanaCaip19Tokens.SOL) ||
+            Number(asset.balance.amount) > 0,
         );
 
       const result = assetsToUse.reduce<Record<CaipAssetType, Balance>>(
         (acc, asset) => {
-          acc[asset.assetType] = {
-            unit: asset.symbol,
-            amount: asset.uiAmount,
+          acc[asset.id] = {
+            unit: asset.metadata.symbol,
+            amount: asset.balance.amount,
           };
           return acc;
         },

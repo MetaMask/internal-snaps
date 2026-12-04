@@ -1,3 +1,4 @@
+import type { AssetMetadata } from '@metamask/assets-controller';
 import { assert } from '@metamask/utils';
 import { address as asAddress, lamports } from '@solana/kit';
 import type { Mocked } from 'vitest';
@@ -25,7 +26,6 @@ import * as Errors from '../../utils/errors';
 import { trackError } from '../../utils/errors';
 import logger from '../../utils/logger';
 import type { AssetsService, TokenHelper } from '../assets';
-import type { AssetMetadata } from '../assets/types';
 import { TransactionMapper } from './TransactionMapper';
 
 type WithTransactionMapperCallback<ReturnValue> = (payload: {
@@ -1794,9 +1794,8 @@ describe('TransactionMapper', () => {
       it('maps transactions with assets metadata', async () => {
         const assetsMetadata: Record<string, AssetMetadata | null> = {
           [KnownCaip19Id.UsdcDevnet]: {
-            fungible: true,
-            iconUrl: '',
-            units: [{ decimals: 6, symbol: 'USDC', name: 'USDC' }],
+            type: 'spl',
+            decimals: 6,
             symbol: 'USDC',
             name: 'USDC',
           },
@@ -1832,9 +1831,8 @@ describe('TransactionMapper', () => {
       it('maps transactions with assets metadata fetched from the assets service', async () => {
         vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({
           [KnownCaip19Id.UsdcDevnet]: {
-            fungible: true,
-            iconUrl: '',
-            units: [{ decimals: 6, symbol: 'USDC', name: 'USDC' }],
+            type: 'spl',
+            decimals: 6,
             symbol: 'USDC',
             name: 'USDC',
           },
