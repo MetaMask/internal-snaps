@@ -3,7 +3,6 @@ import type {
   Amount,
   FeeRate,
   Network,
-  OutPoint,
   Psbt,
   Recipient,
   ScriptBuf,
@@ -26,7 +25,6 @@ const setupTest = (): {
   builder.fee_rate.mockReturnValue(builder);
   builder.drain_wallet.mockReturnValue(builder);
   builder.drain_to.mockReturnValue(builder);
-  builder.unspendable.mockReturnValue(builder);
   builder.ordering.mockReturnValue(builder);
 
   const network: Network = 'bitcoin';
@@ -192,29 +190,6 @@ describe('BdkTxBuilderAdapter', () => {
 
       expect(adapter.drainToByScript(scriptPubkey)).toBe(adapter);
       expect(builder.drain_to).toHaveBeenCalledWith(scriptPubkey);
-    });
-  });
-
-  describe('unspendable', () => {
-    it('does not call BDK when the list is empty', () => {
-      const { adapter, builder } = setupTest();
-
-      expect(adapter.unspendable([])).toBe(adapter);
-      expect(builder.unspendable).not.toHaveBeenCalled();
-    });
-
-    it('parses and forwards the unspendable outpoints', () => {
-      const { adapter, builder } = setupTest();
-      const outpoints = [mock<OutPoint>(), mock<OutPoint>()] as const;
-      const fromStringSpy = vi
-        .spyOn(BitcoinDevKit.OutPoint, 'from_string')
-        .mockReturnValueOnce(outpoints[0])
-        .mockReturnValueOnce(outpoints[1]);
-
-      expect(adapter.unspendable(['txid-1:0', 'txid-2:1'])).toBe(adapter);
-      expect(fromStringSpy).toHaveBeenNthCalledWith(1, 'txid-1:0');
-      expect(fromStringSpy).toHaveBeenNthCalledWith(2, 'txid-2:1');
-      expect(builder.unspendable).toHaveBeenCalledWith(outpoints);
     });
   });
 

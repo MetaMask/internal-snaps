@@ -150,10 +150,8 @@ describe('SendFlowUseCases', () => {
 
     beforeEach(() => {
       mockChain.getFeeEstimates.mockResolvedValue(mockFeeEstimates);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue(['outpoint:0']);
       probeAccount.buildTx.mockReturnValue(probeTxBuilder);
       probeTxBuilder.feeRate.mockReturnThis();
-      probeTxBuilder.unspendable.mockReturnThis();
       probeTxBuilder.addRecipient.mockReturnThis();
       probeTxBuilder.drainWallet.mockReturnThis();
       probeTxBuilder.drainTo.mockReturnThis();
@@ -178,11 +176,7 @@ describe('SendFlowUseCases', () => {
       expect(mockFeeEstimates.get).toHaveBeenCalledWith(
         targetBlocksConfirmation,
       );
-      expect(mockAccountRepository.getFrozenUTXOs).toHaveBeenCalledWith(
-        'acc-id',
-      );
       expect(probeTxBuilder.feeRate).toHaveBeenCalledWith(7);
-      expect(probeTxBuilder.unspendable).toHaveBeenCalledWith(['outpoint:0']);
       expect(probeTxBuilder.addRecipient).toHaveBeenCalledWith(
         '1000',
         'recipientAddress',
@@ -273,7 +267,6 @@ describe('SendFlowUseCases', () => {
   });
 
   describe('onChangeForm', () => {
-    const mockOutPoint = 'txid:vout';
     const mockContext: SendFormContext = {
       account: { id: 'account-id', address: 'myAddress' },
       amount: '1000',
@@ -303,7 +296,6 @@ describe('SendFlowUseCases', () => {
       drainTo: vi.fn(),
       drainWallet: vi.fn(),
       finish: vi.fn(),
-      unspendable: vi.fn(),
     });
 
     beforeEach(() => {
@@ -314,7 +306,6 @@ describe('SendFlowUseCases', () => {
       mockTxBuilder.drainTo.mockReturnThis();
       mockTxBuilder.drainWallet.mockReturnThis();
       mockTxBuilder.finish.mockReturnValue(mockPsbt);
-      mockTxBuilder.unspendable.mockReturnThis();
     });
 
     it('throws error unrecognized event', async () => {
@@ -407,7 +398,6 @@ describe('SendFlowUseCases', () => {
 
     it('updates interface to the drain transaction review on Confirm', async () => {
       mockAccountRepository.get.mockResolvedValue(mockAccount);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue([mockOutPoint]);
       mockPsbt.toString.mockReturnValue('psbtBase64');
       const expectedReviewContext: ReviewTransactionContext = {
         from: mockContext.account.address,
@@ -428,14 +418,10 @@ describe('SendFlowUseCases', () => {
       });
 
       expect(mockAccountRepository.get).toHaveBeenCalledWith('account-id');
-      expect(mockAccountRepository.getFrozenUTXOs).toHaveBeenCalledWith(
-        'account-id',
-      );
       expect(mockAccount.buildTx).toHaveBeenCalled();
       expect(mockTxBuilder.feeRate).toHaveBeenCalledWith(mockContext.feeRate);
       expect(mockTxBuilder.drainWallet).toHaveBeenCalled();
       expect(mockTxBuilder.drainTo).toHaveBeenCalledWith(mockContext.recipient);
-      expect(mockTxBuilder.unspendable).toHaveBeenCalledWith([mockOutPoint]);
       expect(mockSendFlowRepository.updateReview).toHaveBeenCalledWith(
         'interface-id',
         expectedReviewContext,
@@ -444,7 +430,6 @@ describe('SendFlowUseCases', () => {
 
     it('updates interface to the transaction review on Confirm', async () => {
       mockAccountRepository.get.mockResolvedValue(mockAccount);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue([mockOutPoint]);
       mockPsbt.toString.mockReturnValue('psbtBase64');
       const expectedReviewContext: ReviewTransactionContext = {
         from: mockContext.account.address,
@@ -466,16 +451,12 @@ describe('SendFlowUseCases', () => {
       );
 
       expect(mockAccountRepository.get).toHaveBeenCalledWith('account-id');
-      expect(mockAccountRepository.getFrozenUTXOs).toHaveBeenCalledWith(
-        'account-id',
-      );
       expect(mockAccount.buildTx).toHaveBeenCalled();
       expect(mockTxBuilder.feeRate).toHaveBeenCalledWith(mockContext.feeRate);
       expect(mockTxBuilder.addRecipient).toHaveBeenCalledWith(
         mockContext.amount,
         mockContext.recipient,
       );
-      expect(mockTxBuilder.unspendable).toHaveBeenCalledWith([mockOutPoint]);
       expect(mockSendFlowRepository.updateReview).toHaveBeenCalledWith(
         'interface-id',
         expectedReviewContext,
@@ -485,7 +466,6 @@ describe('SendFlowUseCases', () => {
     it('falls back to updateForm with tx error when builder.finish throws on Confirm', async () => {
       const buildError = new Error('Insufficient funds');
       mockAccountRepository.get.mockResolvedValue(mockAccount);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue([mockOutPoint]);
       mockTxBuilder.finish.mockImplementation(() => {
         throw buildError;
       });
@@ -643,6 +623,70 @@ describe('SendFlowUseCases', () => {
       );
     });
 
+    it('populates amount errors when the amount cannot be parsed', async () => {
+      const amountError = new Error('invalid amount');
+      (Amount.from_btc as Mock).mockImplementation(() => {
+        throw amountError;
+      });
+      const testContext = { ...mockContext, recipient: undefined };
+
+      await useCases.onChangeForm(
+        'interface-id',
+        SendFormEvent.Amount,
+        testContext,
+        'not-a-number',
+      );
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Invalid amount. Error: %s',
+        amountError.message,
+      );
+      expect(mockSendFlowRepository.updateForm).toHaveBeenCalledWith(
+        'interface-id',
+        expect.objectContaining({
+          errors: expect.objectContaining({ amount: amountError }),
+        }),
+      );
+    });
+
+    it('throws when the account is removed while confirming', async () => {
+      mockAccountRepository.get.mockResolvedValue(null);
+
+      await expect(
+        useCases.onChangeForm(
+          'interface-id',
+          SendFormEvent.Confirm,
+          mockContext,
+        ),
+      ).rejects.toThrow('Account removed while confirming send flow');
+    });
+
+    it('populates tx errors when the fee cannot be computed', async () => {
+      const buildError = new Error('Insufficient funds');
+      mockAccountRepository.get.mockResolvedValue(mockAccount);
+      mockTxBuilder.finish.mockImplementation(() => {
+        throw buildError;
+      });
+
+      await useCases.onChangeForm(
+        'interface-id',
+        SendFormEvent.Amount,
+        mockContext,
+        '2000',
+      );
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to build PSBT. Error: %s',
+        buildError.message,
+      );
+      expect(mockSendFlowRepository.updateForm).toHaveBeenCalledWith(
+        'interface-id',
+        expect.objectContaining({
+          errors: expect.objectContaining({ tx: buildError }),
+        }),
+      );
+    });
+
     it('sets amount on Amount: switched currencies', async () => {
       (Amount.from_sat as Mock).mockReturnValue({
         to_sat: () => BigInt('22222'),
@@ -689,7 +733,6 @@ describe('SendFlowUseCases', () => {
         to_sat: () => BigInt(10),
       } as unknown as Amount);
       mockAccountRepository.get.mockResolvedValue(mockAccount);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue(['txid:vout']);
 
       const expectedContext = {
         ...mockContext,
@@ -706,10 +749,6 @@ describe('SendFlowUseCases', () => {
       );
 
       expect(mockAccountRepository.get).toHaveBeenCalledWith('account-id');
-      expect(mockAccountRepository.getFrozenUTXOs).toHaveBeenCalledWith(
-        'account-id',
-      );
-      expect(mockTxBuilder.unspendable).toHaveBeenCalledWith(['txid:vout']);
       expect(mockTxBuilder.feeRate).toHaveBeenCalledWith(
         expectedContext.feeRate,
       );
@@ -729,7 +768,6 @@ describe('SendFlowUseCases', () => {
         to_sat: () => BigInt(10),
       } as unknown as Amount);
       mockAccountRepository.get.mockResolvedValue(mockAccount);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue([]);
 
       const expectedContext = {
         ...mockContext,
@@ -744,9 +782,7 @@ describe('SendFlowUseCases', () => {
       );
 
       expect(mockAccountRepository.get).toHaveBeenCalled();
-      expect(mockAccountRepository.getFrozenUTXOs).toHaveBeenCalled();
       expect(mockTxBuilder.feeRate).toHaveBeenCalled();
-      expect(mockTxBuilder.unspendable).toHaveBeenCalled();
       expect(mockTxBuilder.addRecipient).toHaveBeenCalledWith(
         mockContext.amount,
         'newAddressValidated',
@@ -1097,9 +1133,7 @@ describe('SendFlowUseCases', () => {
       mockTxBuilder.addRecipient.mockReturnThis();
       mockTxBuilder.drainWallet.mockReturnThis();
       mockTxBuilder.drainTo.mockReturnThis();
-      mockTxBuilder.unspendable.mockReturnThis();
       mockTxBuilder.finish.mockReturnValue(mockTemplatePsbt);
-      mockAccountRepository.getFrozenUTXOs.mockResolvedValue(['txid:vout']);
       mockSnapClient.getPreferences.mockResolvedValue(mockPreferences);
       mockFeeEstimates.get.mockReturnValue(2.5);
       mockChain.getFeeEstimates.mockResolvedValue(mockFeeEstimates);
@@ -1126,10 +1160,6 @@ describe('SendFlowUseCases', () => {
 
       expect(Amount.from_btc).toHaveBeenCalledWith(Number(amount));
       expect(mockAccount.buildTx).toHaveBeenCalled();
-      expect(mockAccountRepository.getFrozenUTXOs).toHaveBeenCalledWith(
-        mockAccount.id,
-      );
-      expect(mockTxBuilder.unspendable).toHaveBeenCalledWith(['txid:vout']);
       expect(mockTxBuilder.feeRate).toHaveBeenCalledWith(2.5);
       expect(mockTxBuilder.addRecipient).toHaveBeenCalledWith(
         '10000',
