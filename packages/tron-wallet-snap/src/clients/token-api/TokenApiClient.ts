@@ -11,7 +11,7 @@ import { array, assert } from '@metamask/superstruct';
 import type { Infer } from '@metamask/superstruct';
 import { CaipAssetTypeStruct } from '@metamask/utils';
 
-import { Network, SNAP_OWNED_ASSETS } from '../../constants';
+import { Network } from '../../constants';
 import type { TokenCaipAssetType } from '../../services/assets/types';
 import { TokenCaipAssetTypeStruct } from '../../services/assets/types';
 import type { ConfigProvider } from '../../services/config';
@@ -105,19 +105,16 @@ export class TokenApiClient {
       assert(assetTypes, array(CaipAssetTypeStruct));
 
       /**
-       * Exclude TRON resource tokens (energy and bandwidth), staked tokens, and tokens not from supported networks.
+       * Exclude tokens not from supported networks.
        */
       const supportedAssetTypes = assetTypes.filter((assetType) => {
-        if (SNAP_OWNED_ASSETS.includes(assetType)) {
-          return false;
-        }
         const { chainId } = parseTronCaipAssetType(assetType);
         return TokenApiClient.supportedNetworks.includes(chainId);
       });
 
       if (supportedAssetTypes.length !== assetTypes.length) {
         this.#logger.warn(
-          `[TokenApiClient] Received some asset types that are either not supported by the Token API or are excluded resource/staked tokens. They will be ignored. Supported networks: ${TokenApiClient.supportedNetworks.join(', ')}`,
+          `[TokenApiClient] Received some asset types that are not supported by the Token API. They will be ignored. Supported networks: ${TokenApiClient.supportedNetworks.join(', ')}`,
         );
       }
 

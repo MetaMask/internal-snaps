@@ -1,4 +1,4 @@
-import type { FeeType } from '@metamask/keyring-api';
+import { FeeType } from '@metamask/keyring-api';
 import { bytesToBase64, bytesToHex, stringToBytes } from '@metamask/utils';
 import type { Types as TronwebTypes } from 'tronweb';
 import type { Mocked, Mock } from 'vitest';
@@ -83,23 +83,25 @@ const mockScanResult: TransactionScanResult = {
   validationError: null,
 };
 
-const mockAssets: AssetEntity[] = [
-  { rawAmount: '100000000', uiAmount: '100' } as AssetEntity, // TRX
-  { rawAmount: '1000000', uiAmount: '1000000' } as AssetEntity, // bandwidth
-  { rawAmount: '50000', uiAmount: '50000' } as AssetEntity, // energy
-];
+const mockNativeAsset = {
+  rawAmount: '100000000',
+  uiAmount: '100',
+} as AssetEntity;
 
-const mockComputeFeeResult: ComputeFeeResult = [
-  {
-    type: 'base' as FeeType,
-    asset: {
-      unit: 'TRX',
-      type: 'tron:728126428/slip44:195',
-      amount: '0.02',
-      fungible: true,
-    } as FeeAsset,
-  },
-];
+const mockComputeFeeResult: ComputeFeeResult = {
+  fees: [
+    {
+      type: FeeType.Base,
+      asset: {
+        unit: 'TRX',
+        type: 'tron:728126428/slip44:195',
+        amount: '0.02',
+        fungible: true,
+      } as FeeAsset,
+    },
+  ],
+  resources: { energy: '130000', bandwidth: '266' },
+};
 
 const mockAccount: TronKeyringAccount = {
   id: '123e4567-e89b-42d3-a456-426614174000',
@@ -114,7 +116,7 @@ const mockAccount: TronKeyringAccount = {
   entropySource: 'entropy-source-1' as any,
   derivationPath: "m/44'/195'/0'/0/0",
   index: 0,
-} as TronKeyringAccount;
+};
 
 type WithSnapContextCallback<ReturnValue> = (payload: {
   snapContext: SnapExecutionContext;
@@ -136,7 +138,7 @@ type WithSnapContextCallback<ReturnValue> = (payload: {
     isTransactionExpired: Mock;
   };
   mockState: { setKey: Mock };
-  mockAssetsService: Mocked<Pick<AssetsService, 'getAccountAssetsByIDs'>>;
+  mockAssetsService: Mocked<Pick<AssetsService, 'getAccountAssetByID'>>;
   mockFeeCalculatorService: Mocked<Pick<FeeCalculatorService, 'computeFee'>>;
   mockPriceApiClient: { getMultipleSpotPrices: Mock };
 }) => Promise<ReturnValue> | ReturnValue;
@@ -153,11 +155,10 @@ type WithSnapContextCallback<ReturnValue> = (payload: {
 async function withSnapContext<ReturnValue>(
   testFunction: WithSnapContextCallback<ReturnValue>,
 ): Promise<ReturnValue> {
-  const mockAssetsService: Mocked<
-    Pick<AssetsService, 'getAccountAssetsByIDs'>
-  > = {
-    getAccountAssetsByIDs: vi.fn().mockResolvedValue(mockAssets),
-  };
+  const mockAssetsService: Mocked<Pick<AssetsService, 'getAccountAssetByID'>> =
+    {
+      getAccountAssetByID: vi.fn().mockResolvedValue(mockNativeAsset),
+    };
 
   const mockFeeCalculatorService: Mocked<
     Pick<FeeCalculatorService, 'computeFee'>
@@ -289,21 +290,18 @@ describe('ConfirmSignTransaction render', () => {
     {
       blocker: 'expiry',
       isTransactionExpired: true,
-      accountAssets: mockAssets,
+      accountAsset: mockNativeAsset,
       expectedContext: { scan: { error: { type: 'TransactionTaposExpired' } } },
     },
     {
       blocker: 'insufficient balance',
       isTransactionExpired: false,
-      accountAssets: [
-        { ...mockAssets[0], rawAmount: '0' } as AssetEntity,
-        ...mockAssets.slice(1),
-      ],
+      accountAsset: { ...mockNativeAsset, rawAmount: '0' },
       expectedContext: { isInsufficientBalance: true },
     },
   ])(
     'keeps local $blocker blocking on the initial screen with scans disabled',
-    async ({ isTransactionExpired, accountAssets, expectedContext }) => {
+    async ({ isTransactionExpired, accountAsset, expectedContext }) => {
       await withSnapContext(
         async ({
           mockSnapClient,
@@ -318,9 +316,7 @@ describe('ConfirmSignTransaction render', () => {
           mockTransactionExpirationRefresherService.isTransactionExpired.mockResolvedValue(
             isTransactionExpired,
           );
-          mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(
-            accountAssets,
-          );
+          mockAssetsService.getAccountAssetByID.mockResolvedValue(accountAsset);
           mockSnapClient.createInterface.mockImplementation(
             async (ui, context) => {
               expect(context).toMatchObject({
@@ -455,7 +451,10 @@ describe('ConfirmSignTransaction render', () => {
   it('handles missing transaction scan service gracefully', async () => {
     await withSnapContext(
       async ({ snapContext, mockSnapClient, mockFeeCalculatorService }) => {
-        mockFeeCalculatorService.computeFee.mockResolvedValue([]);
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [],
+          resources: { energy: '0', bandwidth: '0' },
+        });
 
         const request: TronWalletKeyringRequest = {
           id: '00000000-0000-4000-8000-000000000002',
@@ -1040,10 +1039,10 @@ describe('ConfirmSignTransaction render', () => {
 
   it('sets isInsufficientBalance when the TRX balance cannot cover the transaction and fee', async () => {
     await withSnapContext(async ({ mockSnapClient, mockAssetsService }) => {
-      mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-        { rawAmount: '50000', uiAmount: '0.05' } as AssetEntity, // TRX
-        ...mockAssets.slice(1),
-      ]);
+      mockAssetsService.getAccountAssetByID.mockResolvedValue({
+        rawAmount: '50000',
+        uiAmount: '0.05',
+      } as AssetEntity);
 
       const request: TronWalletKeyringRequest = {
         id: '00000000-0000-4000-8000-000000000012',

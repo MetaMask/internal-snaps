@@ -27,11 +27,7 @@ import {
   TRACK_TX_INTERVAL,
   ZERO,
 } from '../../constants';
-import type {
-  AssetEntity,
-  NativeAsset,
-  ResourceAsset,
-} from '../../entities/assets';
+import type { AssetEntity } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
@@ -659,7 +655,6 @@ describe('ClientRequestHandler', () => {
           const { handler, ...mocks } = setup;
           const {
             mockAccountsService,
-            mockAssetsService,
             mockFeeCalculatorService,
             mockTronWeb,
             mockTronWebFactory,
@@ -743,34 +738,22 @@ describe('ClientRequestHandler', () => {
           };
           mockTronWeb.trx.sign.mockResolvedValue(signedTransaction);
 
-          // Mock available resources
-          mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-            { rawAmount: '5000' }, // Bandwidth
-            { rawAmount: '100000' }, // Energy
-          ]);
-
           // Mock fee calculation result
-          const feeResult = [
+          const fees = [
             {
               type: FeeType.Base,
               asset: {
-                unit: Networks[scope].energy.symbol,
-                type: Networks[scope].energy.id,
-                amount: '65000',
-                fungible: true as const,
-              },
-            },
-            {
-              type: FeeType.Base,
-              asset: {
-                unit: Networks[scope].bandwidth.symbol,
-                type: Networks[scope].bandwidth.id,
-                amount: '345',
+                unit: Networks[scope].nativeToken.symbol,
+                type: Networks[scope].nativeToken.id,
+                amount: '0',
                 fungible: true as const,
               },
             },
           ];
-          mockFeeCalculatorService.computeFee.mockResolvedValue(feeResult);
+          mockFeeCalculatorService.computeFee.mockResolvedValue({
+            fees,
+            resources: { energy: '65000', bandwidth: '345' },
+          });
 
           // Execute
           const result = await handler.handle(request);
@@ -787,10 +770,6 @@ describe('ClientRequestHandler', () => {
           ).toHaveBeenCalledWith('TriggerSmartContract', expect.any(String));
           // trx.sign is NOT called - fee computation uses unsigned transactions
           expect(mockTronWeb.trx.sign).not.toHaveBeenCalled();
-          expect(mockAssetsService.getAccountAssetsByIDs).toHaveBeenCalledWith(
-            TEST_ACCOUNT_ID,
-            [Networks[scope].bandwidth.id, Networks[scope].energy.id],
-          );
           // computeFee receives unsigned transaction (no signature field)
           expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
             scope,
@@ -802,22 +781,16 @@ describe('ClientRequestHandler', () => {
               raw_data_hex: expect.any(String),
               visible: false,
             }),
-            availableEnergy: BigNumber('100000'),
-            availableBandwidth: BigNumber('5000'),
             feeLimit: FALLBACK_FEE,
           });
-          expect(result).toStrictEqual(feeResult);
+          expect(result).toStrictEqual(fees);
         }));
 
       it('computes fee for native TRX transfer', async () =>
         withComputeFeeHandler(async (setup) => {
           const { handler, ...mocks } = setup;
-          const {
-            mockAccountsService,
-            mockAssetsService,
-            mockFeeCalculatorService,
-            mockTronWeb,
-          } = mocks;
+          const { mockAccountsService, mockFeeCalculatorService, mockTronWeb } =
+            mocks;
           const scope = Network.Mainnet;
           const request = {
             jsonrpc: '2.0' as const,
@@ -890,28 +863,26 @@ describe('ClientRequestHandler', () => {
           };
           mockTronWeb.trx.sign.mockResolvedValue(signedTransaction);
 
-          mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-            { rawAmount: '1000' }, // Bandwidth
-            { rawAmount: '0' }, // Energy (not needed for native transfer)
-          ]);
-
           // Native transfer only uses bandwidth
-          const feeResult = [
+          const fees = [
             {
               type: FeeType.Base,
               asset: {
-                unit: Networks[scope].bandwidth.symbol,
-                type: Networks[scope].bandwidth.id,
-                amount: '268',
+                unit: Networks[scope].nativeToken.symbol,
+                type: Networks[scope].nativeToken.id,
+                amount: '0',
                 fungible: true as const,
               },
             },
           ];
-          mockFeeCalculatorService.computeFee.mockResolvedValue(feeResult);
+          mockFeeCalculatorService.computeFee.mockResolvedValue({
+            fees,
+            resources: { energy: '0', bandwidth: '268' },
+          });
 
           const result = await handler.handle(request);
 
-          expect(result).toStrictEqual(feeResult);
+          expect(result).toStrictEqual(fees);
           // computeFee receives unsigned transaction (no signature field)
           expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
             scope,
@@ -922,8 +893,6 @@ describe('ClientRequestHandler', () => {
 
               raw_data_hex: expect.any(String),
             }),
-            availableEnergy: BigNumber('0'),
-            availableBandwidth: BigNumber('1000'),
             feeLimit: FALLBACK_FEE,
           });
         }));
@@ -931,12 +900,8 @@ describe('ClientRequestHandler', () => {
       it('handles account with no available resources', async () =>
         withComputeFeeHandler(async (setup) => {
           const { handler, ...mocks } = setup;
-          const {
-            mockAccountsService,
-            mockAssetsService,
-            mockFeeCalculatorService,
-            mockTronWeb,
-          } = mocks;
+          const { mockAccountsService, mockFeeCalculatorService, mockTronWeb } =
+            mocks;
           const scope = Network.Nile;
           const request = {
             jsonrpc: '2.0' as const,
@@ -993,14 +958,7 @@ describe('ClientRequestHandler', () => {
             signature: [],
           });
 
-          // No resources available
-          mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-            undefined, // No bandwidth asset
-            undefined, // No energy asset
-          ]);
-
-          // When no resources available, user pays in TRX
-          const feeResult = [
+          const fees = [
             {
               type: FeeType.Base,
               asset: {
@@ -1011,16 +969,17 @@ describe('ClientRequestHandler', () => {
               },
             },
           ];
-          mockFeeCalculatorService.computeFee.mockResolvedValue(feeResult);
+          mockFeeCalculatorService.computeFee.mockResolvedValue({
+            fees,
+            resources: { energy: '0', bandwidth: '0' },
+          });
 
           const result = await handler.handle(request);
 
-          expect(result).toStrictEqual(feeResult);
+          expect(result).toStrictEqual(fees);
           expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
             scope,
             transaction: expect.any(Object),
-            availableEnergy: BigNumber('0'),
-            availableBandwidth: BigNumber('0'),
             feeLimit: FALLBACK_FEE,
           });
         }));
@@ -2247,7 +2206,7 @@ describe('ClientRequestHandler - onAmountInput', () => {
   const createNativeAsset = (
     uiAmount: string,
     rawAmount: string,
-  ): NativeAsset => ({
+  ): AssetEntity => ({
     assetType: nativeTokenId,
     keyringAccountId: TEST_ACCOUNT_ID,
     network: scope,
@@ -2278,27 +2237,6 @@ describe('ClientRequestHandler - onAmountInput', () => {
     rawAmount: trxToSun(uiAmount),
     uiAmount,
     iconUrl: '',
-  });
-
-  const createResourceAsset = (
-    assetType: ResourceAsset['assetType'],
-    uiAmount: string,
-    rawAmount: string,
-  ): ResourceAsset => ({
-    assetType,
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: scope,
-    symbol:
-      assetType === Networks[scope].bandwidth.id
-        ? Networks[scope].bandwidth.symbol
-        : Networks[scope].energy.symbol,
-    decimals: 0,
-    rawAmount,
-    uiAmount,
-    iconUrl:
-      assetType === Networks[scope].bandwidth.id
-        ? Networks[scope].bandwidth.iconUrl
-        : Networks[scope].energy.iconUrl,
   });
 
   const createMockTransferTransaction =
@@ -2353,29 +2291,22 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
-          mockAsset,
-          mockAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '5000', '5000'),
-          createResourceAsset(Networks[scope].energy.id, '100000', '100000'),
-        ];
+        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2432,28 +2363,21 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
-          mockAsset,
-          mockAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '5000', '5000'),
-          createResourceAsset(Networks[scope].energy.id, '100000', '100000'),
-        ];
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2511,28 +2435,21 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const mockAsset = createNativeAsset('10', '10000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
-          mockAsset,
-          mockAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '0', '0'),
-          createResourceAsset(Networks[scope].energy.id, '0', '0'),
-        ];
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2578,28 +2495,24 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const tokenAsset = createTokenAsset('50');
-        const mockAssets: [
-          AssetEntity,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
+        const mockAssets: [AssetEntity, AssetEntity] = [
           tokenAsset,
           createNativeAsset('10', '10000000'),
-          createResourceAsset(Networks[scope].bandwidth.id, '0', '0'),
-          createResourceAsset(Networks[scope].energy.id, '0', '0'),
         ];
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2640,33 +2553,30 @@ describe('ClientRequestHandler - onAmountInput', () => {
           method: ClientRequestMethod.OnAmountInput,
           params: {
             accountId: TEST_ACCOUNT_ID,
-            assetId: tokenAsset.assetType,
+            assetId:
+              tokenAsset.assetType as OnAmountInputRequest['params']['assetId'],
             value: '50',
           },
         };
 
-        const mockAssets: [
-          AssetEntity,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
+        const mockAssets: [AssetEntity, AssetEntity] = [
           tokenAsset,
           createNativeAsset('1', '1000000'),
-          createResourceAsset(Networks[scope].bandwidth.id, '0', '0'),
-          createResourceAsset(Networks[scope].energy.id, '0', '0'),
         ];
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0.5',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0.5',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2720,28 +2630,24 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAssets: [
-          AssetEntity,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
+        const mockAssets: [AssetEntity, AssetEntity] = [
           createTokenAsset('50'),
           createNativeAsset('0.5', '500000'),
-          createResourceAsset(Networks[scope].bandwidth.id, '0', '0'),
-          createResourceAsset(Networks[scope].energy.id, '0', '0'),
         ];
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2785,29 +2691,22 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
-          mockAsset,
-          mockAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '5000', '5000'),
-          createResourceAsset(Networks[scope].energy.id, '100000', '100000'),
-        ];
+        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2827,8 +2726,6 @@ describe('ClientRequestHandler - onAmountInput', () => {
         expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
           scope,
           transaction: builtTransaction,
-          availableEnergy: BigNumber('100000'),
-          availableBandwidth: BigNumber('5000'),
           feeLimit: FEE_LIMIT,
           skipAccountActivation: false,
         });
@@ -2858,29 +2755,22 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
-          mockAsset,
-          mockAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '5000', '5000'),
-          createResourceAsset(Networks[scope].energy.id, '100000', '100000'),
-        ];
+        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '0',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '0',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2922,16 +2812,9 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const lowBalanceAsset = createNativeAsset('5', '5000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
+        const mockAssets: [AssetEntity, AssetEntity] = [
           lowBalanceAsset,
           lowBalanceAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '5000', '5000'),
-          createResourceAsset(Networks[scope].energy.id, '100000', '100000'),
         ];
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
@@ -2971,29 +2854,22 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const mockAsset = createNativeAsset('10', '10000000');
-        const mockAssets: [
-          NativeAsset,
-          NativeAsset,
-          ResourceAsset,
-          ResourceAsset,
-        ] = [
-          mockAsset,
-          mockAsset,
-          createResourceAsset(Networks[scope].bandwidth.id, '0', '0'),
-          createResourceAsset(Networks[scope].energy.id, '0', '0'),
-        ];
+        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
-        const mockFees: ComputeFeeResult = [
-          {
-            type: FeeType.Base,
-            asset: {
-              unit: 'TRX',
-              type: nativeTokenId,
-              amount: '1',
-              fungible: true,
+        const mockFees: ComputeFeeResult = {
+          fees: [
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: nativeTokenId,
+                amount: '1',
+                fungible: true,
+              },
             },
-          },
-        ];
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        };
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -3085,27 +2961,26 @@ describe('ClientRequestHandler - computeStakeFee', () => {
         // Native TRX asset for mainnet
         const nativeAssetId = Networks[scope].nativeToken.id;
 
-        // Mock native balance and resources (local state reads)
+        // Mock native balance
         mockAssetsService.getAccountAssetByID.mockResolvedValue({
           uiAmount: '100',
         });
-        mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          { rawAmount: '5000' }, // Bandwidth
-          { rawAmount: '100000' }, // Energy
-        ]);
 
-        const feeResult = [
+        const fees = [
           {
             type: FeeType.Base,
             asset: {
-              unit: Networks[scope].energy.symbol,
-              type: Networks[scope].energy.id,
-              amount: '65000',
+              unit: Networks[scope].nativeToken.symbol,
+              type: Networks[scope].nativeToken.id,
+              amount: '0',
               fungible: true as const,
             },
           },
         ];
-        mockFeeCalculatorService.computeFee.mockResolvedValue(feeResult);
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees,
+          resources: { energy: '65000', bandwidth: '0' },
+        });
 
         const result = await handler.handle(request);
 
@@ -3126,18 +3001,12 @@ describe('ClientRequestHandler - computeStakeFee', () => {
           TEST_ACCOUNT_ID,
           nativeAssetId,
         );
-        expect(mockAssetsService.getAccountAssetsByIDs).toHaveBeenCalledWith(
-          TEST_ACCOUNT_ID,
-          [Networks[scope].bandwidth.id, Networks[scope].energy.id],
-        );
         // computeFee receives unsigned transaction (no signature field)
         expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
           scope,
           transaction: builtTransaction,
-          availableEnergy: BigNumber('100000'),
-          availableBandwidth: BigNumber('5000'),
         });
-        expect(result).toStrictEqual(feeResult);
+        expect(result).toStrictEqual(fees);
       },
     );
   });
@@ -3203,29 +3072,27 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
     iconUrl: '',
   });
 
-  const createUsdtAsset = (uiAmount: string): AssetEntity =>
-    ({
-      assetType: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
-      keyringAccountId: TEST_ACCOUNT_ID,
-      network: Network.Mainnet,
-      symbol: 'USDT',
-      decimals: 6,
-      rawAmount: trxToSun(uiAmount),
-      uiAmount,
-      iconUrl: '',
-    }) as unknown as AssetEntity;
+  const createUsdtAsset = (uiAmount: string): AssetEntity => ({
+    assetType: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    keyringAccountId: TEST_ACCOUNT_ID,
+    network: Network.Mainnet,
+    symbol: 'USDT',
+    decimals: 6,
+    rawAmount: trxToSun(uiAmount),
+    uiAmount,
+    iconUrl: '',
+  });
 
-  const createTrc10Asset = (uiAmount: string): AssetEntity =>
-    ({
-      assetType: 'tron:728126428/trc10:1002000',
-      keyringAccountId: TEST_ACCOUNT_ID,
-      network: Network.Mainnet,
-      symbol: 'TRC10',
-      decimals: 6,
-      rawAmount: trxToSun(uiAmount),
-      uiAmount,
-      iconUrl: '',
-    }) as unknown as AssetEntity;
+  const createTrc10Asset = (uiAmount: string): AssetEntity => ({
+    assetType: 'tron:728126428/trc10:1002000',
+    keyringAccountId: TEST_ACCOUNT_ID,
+    network: Network.Mainnet,
+    symbol: 'TRC10',
+    decimals: 6,
+    rawAmount: trxToSun(uiAmount),
+    uiAmount,
+    iconUrl: '',
+  });
 
   const createSendTransaction = ():
     | TronwebTypes.Transaction<TronwebTypes.TransferContract>
@@ -3240,26 +3107,20 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
       | TronwebTypes.Transaction<TronwebTypes.TransferAssetContract>
       | TronwebTypes.Transaction<TronwebTypes.TriggerSmartContract>;
 
-  const createSendFees = (trxFee: string): ComputeFeeResult => [
-    {
-      type: FeeType.Base,
-      asset: {
-        unit: 'TRX',
-        type: Networks[scope].nativeToken.id,
-        amount: trxFee,
-        fungible: true as const,
+  const createSendFees = (trxFee: string): ComputeFeeResult => ({
+    fees: [
+      {
+        type: FeeType.Base,
+        asset: {
+          unit: 'TRX',
+          type: Networks[scope].nativeToken.id,
+          amount: trxFee,
+          fungible: true as const,
+        },
       },
-    },
-    {
-      type: FeeType.Base,
-      asset: {
-        unit: 'BANDWIDTH',
-        type: Networks[scope].bandwidth.id,
-        amount: '266',
-        fungible: true as const,
-      },
-    },
-  ];
+    ],
+    resources: { energy: '0', bandwidth: '266' },
+  });
 
   const mockAccount = (mockAccountsService: {
     findByIdOrThrow: Mock;
@@ -3320,12 +3181,7 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
         // The balances come from the same source as onAmountInput.
         expect(mockAssetsService.getAccountAssetsByIDs).toHaveBeenCalledWith(
           TEST_ACCOUNT_ID,
-          [
-            Networks[scope].nativeToken.id,
-            Networks[scope].nativeToken.id,
-            Networks[scope].bandwidth.id,
-            Networks[scope].energy.id,
-          ],
+          [Networks[scope].nativeToken.id, Networks[scope].nativeToken.id],
         );
         // The probe transaction is built with the full balance as the amount.
         expect(mockSendService.buildTransaction).toHaveBeenCalledWith({
@@ -3938,10 +3794,8 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           decimals: 6,
           uiAmount: '100',
           rawAmount: '100000000',
-        } as NativeAsset;
-        mockAssetsService.fetchAccountAssetsByIDs.mockResolvedValue([
-          mockAsset,
-        ]);
+        } as AssetEntity;
+        mockAssetsService.fetchAccountAssetByID.mockResolvedValue(mockAsset);
 
         // validateSend returns insufficient balance
         mockSendService.validateSend.mockResolvedValue({
@@ -4009,10 +3863,8 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           decimals: 6,
           uiAmount: '100',
           rawAmount: '100000000',
-        } as NativeAsset;
-        mockAssetsService.fetchAccountAssetsByIDs.mockResolvedValue([
-          mockAsset,
-        ]);
+        } as AssetEntity;
+        mockAssetsService.fetchAccountAssetByID.mockResolvedValue(mockAsset);
 
         // validateSend returns insufficient balance to cover fee
         mockSendService.validateSend.mockResolvedValue({
@@ -4065,20 +3917,22 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           derivationPath: [],
           type: 'tron:basic',
         });
-        mockAssetsService.fetchAccountAssetsByIDs.mockResolvedValue([
-          {
-            assetType: Networks[scope].nativeToken.id,
-            symbol: 'TRX',
-            decimals: 6,
-            uiAmount: '100',
-            rawAmount: '100000000',
-          },
-          { rawAmount: '1000' },
-          { rawAmount: '50000' },
-        ]);
+        mockAssetsService.fetchAccountAssetByID.mockResolvedValue({
+          assetType: Networks[scope].nativeToken.id,
+          keyringAccountId: TEST_ACCOUNT_ID,
+          network: scope,
+          symbol: 'TRX',
+          decimals: 6,
+          uiAmount: '100',
+          rawAmount: '100000000',
+          iconUrl: '',
+        });
         mockSendService.validateSend.mockResolvedValue({ valid: true });
         mockSendService.buildTransaction.mockResolvedValue({});
-        mockFeeCalculatorService.computeFee.mockResolvedValue([]);
+        mockFeeCalculatorService.computeFee.mockResolvedValue({
+          fees: [],
+          resources: { energy: '0', bandwidth: '0' },
+        });
         mockTransactionExpirationRefresherService.ensureFreshRawData.mockResolvedValue(
           { expiration: 1_700_000_060_000 },
         );
@@ -4135,16 +3989,12 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           decimals: 6,
           uiAmount: '100',
           rawAmount: '100000000',
-        } as NativeAsset;
+        } as AssetEntity;
         // validateSend returns valid.
         mockSendService.validateSend.mockResolvedValue({ valid: true });
 
         // Mock the rest of the flow.
-        mockAssetsService.fetchAccountAssetsByIDs.mockResolvedValue([
-          mockAsset,
-          { rawAmount: '1000' }, // Bandwidth
-          { rawAmount: '50000' }, // Energy
-        ]);
+        mockAssetsService.fetchAccountAssetByID.mockResolvedValue(mockAsset);
 
         const mockTransaction = {
           txID: 'test-tx-id',
@@ -4159,17 +4009,20 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           freshTransactionRawData,
         );
 
-        const mockFees = [
-          {
-            type: 'base' as FeeType,
-            asset: {
-              unit: 'TRX',
-              type: Networks[scope].nativeToken.id,
-              amount: '0',
-              fungible: true as const,
+        const mockFees = {
+          fees: [
+            {
+              type: 'base' as FeeType,
+              asset: {
+                unit: 'TRX',
+                type: Networks[scope].nativeToken.id,
+                amount: '0',
+                fungible: true as const,
+              },
             },
-          },
-        ] as ComputeFeeResult;
+          ],
+          resources: { energy: '0', bandwidth: '0' },
+        } as ComputeFeeResult;
         mockFeeCalculatorService.computeFee.mockResolvedValue(mockFees);
 
         // User confirms, and the confirmation context is carried along.
@@ -4207,8 +4060,6 @@ describe('ClientRequestHandler - confirmSend validation', () => {
         expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith({
           scope,
           transaction: mockTransaction,
-          availableEnergy: BigNumber('50000'),
-          availableBandwidth: BigNumber('1000'),
           feeLimit: FEE_LIMIT,
         });
         expect(
@@ -4307,11 +4158,7 @@ describe('ClientRequestHandler - confirmSend validation', () => {
         });
 
         // Asset not found
-        mockAssetsService.fetchAccountAssetsByIDs.mockResolvedValue([
-          null,
-          null,
-          null,
-        ]);
+        mockAssetsService.fetchAccountAssetByID.mockResolvedValue(null);
 
         const result = await handler.handle(request);
 

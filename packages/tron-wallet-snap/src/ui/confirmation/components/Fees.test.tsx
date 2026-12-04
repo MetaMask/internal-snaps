@@ -1,7 +1,7 @@
 import { FeeType } from '@metamask/keyring-api';
 
 import { KnownCaip19Id } from '../../../constants';
-import type { ComputeFeeResult } from '../../../services/send/types';
+import type { Fee, ResourceUsage } from '../../../services/send/types';
 import { FetchStatus } from '../../../types/snap';
 import type { Preferences } from '../../../types/snap';
 import { formatFiat } from '../../../utils/formatFiat';
@@ -22,13 +22,9 @@ const trxFee = {
     fungible: true,
     iconUrl: 'https://icon.example/trx.png',
   },
-} as ComputeFeeResult[number];
+} as Fee;
 
-const resourceFee = (unit: string, type: string): ComputeFeeResult[number] =>
-  ({
-    type: FeeType.Base,
-    asset: { unit, type, amount: '100', fungible: true },
-  }) as ComputeFeeResult[number];
+const noResources: ResourceUsage = { energy: '0', bandwidth: '0' };
 
 const tokenPrices = {
   [KnownCaip19Id.TrxMainnet]: { price: 0.2 },
@@ -39,7 +35,12 @@ const fiat = formatFiat(tokenToFiat('1.5', 0.2), 'usd', 'en');
 describe('Fees', () => {
   it('renders the fiat value before the TRX fee with its icon', () => {
     const serialized = JSON.stringify(
-      Fees({ fees: [trxFee], preferences, tokenPrices }),
+      Fees({
+        fees: [trxFee],
+        resources: noResources,
+        preferences,
+        tokenPrices,
+      }),
     );
 
     expect(serialized).toContain('"children":"1.5 TRX"');
@@ -54,6 +55,7 @@ describe('Fees', () => {
     const serialized = JSON.stringify(
       Fees({
         fees: [trxFee],
+        resources: noResources,
         preferences,
         tokenPrices,
         tokenPricesFetchStatus: FetchStatus.Fetching,
@@ -65,21 +67,20 @@ describe('Fees', () => {
   });
 
   it('renders only the fee when there is no price', () => {
-    const serialized = JSON.stringify(Fees({ fees: [trxFee], preferences }));
+    const serialized = JSON.stringify(
+      Fees({ fees: [trxFee], resources: noResources, preferences }),
+    );
 
     expect(serialized).toContain('"children":"1.5 TRX"');
     expect(serialized).not.toContain(fiat);
     expect(serialized).not.toContain('"type":"Skeleton"');
   });
 
-  it('renders resource fees with their icons after the TRX fee', () => {
+  it('renders resource usage with their icons after the TRX fee', () => {
     const serialized = JSON.stringify(
       Fees({
-        fees: [
-          resourceFee('ENERGY', KnownCaip19Id.EnergyMainnet),
-          resourceFee('BANDWIDTH', KnownCaip19Id.BandwidthNile),
-          trxFee,
-        ],
+        fees: [trxFee],
+        resources: { energy: '100', bandwidth: '100' },
         preferences,
       }),
     );
@@ -93,5 +94,20 @@ describe('Fees', () => {
       serialized.indexOf('100 BANDWIDTH'),
     );
     expect(serialized.match(/"type":"Image"/gu)).toHaveLength(1);
+  });
+
+  it('hides resource rows whose amount is zero', () => {
+    const serialized = JSON.stringify(
+      Fees({
+        fees: [trxFee],
+        resources: { energy: '0', bandwidth: '100' },
+        preferences,
+      }),
+    );
+
+    expect(serialized).not.toContain('"name":"flash"');
+    expect(serialized).toContain('"name":"connect"');
+    expect(serialized).not.toContain('ENERGY');
+    expect(serialized).toContain('100 BANDWIDTH');
   });
 });
