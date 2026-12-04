@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read Solana assets and metadata from the `AssetsController`. The Snap no longer tracks or persists local asset state, checks the assets migration feature flag, or subscribes to balance WebSockets; transaction history sync reads controller assets and the signature WebSocket remains. The keyring asset methods (`getAccountAssets` and `getAccountBalances`) keep fetching live balances from the Solana RPC nodes as the fallback data source, using the Token API for token metadata. ([#736](https://github.com/MetaMask/internal-snaps/pull/736))
 - Show sponsored network fees as struck through with an "Included" label, replacing the "You pay" row. ([#664](https://github.com/MetaMask/internal-snaps/pull/664))
 
+### Fixed
+
+- Classify confirmed 0 SOL native transfers as `send` (with a `0` SOL movement) instead of `unknown`, so the activity list no longer shows them as a contract interaction ([#753](https://github.com/MetaMask/internal-snaps/pull/753))
+
 ## [7.5.0]
 
 ### Added

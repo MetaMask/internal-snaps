@@ -468,7 +468,95 @@ export class TransactionMapper {
       to.push(...nativeTransfersToSelf.to);
     }
 
+    /**
+     * Balance diffs can't see transfers of 0 SOL (nothing moves besides the fee),
+     * so we read those from the instructions. Otherwise the transaction would have
+     * no movements and be classified as `unknown`. We only do this when nothing else
+     * moved, to avoid altering the classification of other transactions.
+     */
+    if (from.length === 0 && to.length === 0) {
+      const zeroNativeTransfers = this.#parseTransactionZeroNativeTransfers({
+        scope,
+        transactionData,
+      });
+
+      from.push(...zeroNativeTransfers.from);
+      to.push(...zeroNativeTransfers.to);
+    }
+
     return { fees, from, to };
+  }
+
+  /**
+   * Parses native SOL transfers of exactly 0 SOL from the instructions of a transaction.
+   * Transfers to self are ignored, as they are handled separately.
+   *
+   * @param options0 - The options object.
+   * @param options0.scope - The network scope (e.g., Mainnet, Devnet).
+   * @param options0.transactionData - The raw transaction data.
+   * @returns Transaction transfer details.
+   */
+  #parseTransactionZeroNativeTransfers({
+    scope,
+    transactionData,
+  }: {
+    scope: Network;
+    transactionData: SolanaTransaction;
+  }): {
+    from: Transaction['from'];
+    to: Transaction['to'];
+  } {
+    const allAccountAddresses = [
+      ...transactionData.transaction.message.accountKeys,
+      ...(transactionData.meta?.loadedAddresses?.writable ?? []),
+      ...(transactionData.meta?.loadedAddresses?.readonly ?? []),
+    ];
+
+    const from: Transaction['from'] = [];
+    const to: Transaction['to'] = [];
+
+    transactionData.transaction.message.instructions.forEach((instruction) => {
+      const { accounts, data, programIdIndex } = instruction;
+
+      if (allAccountAddresses[programIdIndex] !== SYSTEM_PROGRAM_ADDRESS) {
+        return;
+      }
+
+      const [fromAccountIndex, toAccountIndex] = accounts;
+      const fromAddress =
+        fromAccountIndex === undefined
+          ? undefined
+          : allAccountAddresses[fromAccountIndex];
+      const toAddress =
+        toAccountIndex === undefined
+          ? undefined
+          : allAccountAddresses[toAccountIndex];
+
+      if (!fromAddress || !toAddress || fromAddress === toAddress) {
+        return;
+      }
+
+      const decodedData = bs58.decode(data);
+
+      if (
+        this.#decodeOpcode(decodedData) !== 2 ||
+        !this.#decodeNativeTransferAmount(decodedData).isZero()
+      ) {
+        return;
+      }
+
+      const asset = {
+        amount: '0',
+        fungible: true as const,
+        type: Networks[scope].nativeToken.caip19Id,
+        unit: Networks[scope].nativeToken.symbol,
+      };
+
+      from.push({ address: fromAddress, asset: { ...asset } });
+      to.push({ address: toAddress, asset: { ...asset } });
+    });
+
+    return { from, to };
   }
 
   /**
