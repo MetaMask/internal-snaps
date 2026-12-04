@@ -248,7 +248,7 @@
                 "properties": {
                   "code": {
                     "type": "string",
-                    "enum": ["Required", "Invalid"],
+                    "enum": ["Invalid"],
                     "description": "Error code."
                   }
                 }
@@ -309,7 +309,6 @@
                   "code": {
                     "type": "string",
                     "enum": [
-                      "Required",
                       "InsufficientBalanceToCoverFee",
                       "InsufficientBalance"
                     ],
