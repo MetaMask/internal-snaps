@@ -5,7 +5,10 @@ import type {
   Logger,
 } from '@metamask/snap-networks-utils';
 import type { CaipAssetType } from '@metamask/utils';
+import { COMPUTE_BUDGET_PROGRAM_ADDRESS } from '@solana-program/compute-budget';
 import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
+import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
+import { TOKEN_2022_PROGRAM_ADDRESS } from '@solana-program/token-2022';
 import { address as asAddress, lamports } from '@solana/kit';
 import type { Address } from '@solana/kit';
 import BigNumber from 'bignumber.js';
@@ -25,6 +28,17 @@ import { lamportsToSol } from '../../utils/conversion';
 import { trackError } from '../../utils/errors';
 import { tokenAddressToCaip19 } from '../../utils/tokenAddressToCaip19';
 import type { AssetMetadata } from '../assets/types';
+
+/**
+ * The movements of a zero-amount transfer, parsed from a single instruction.
+ */
+type ZeroAmountTransfer = {
+  from: Transaction['from'];
+  to: Transaction['to'];
+};
+
+type TransactionInstruction =
+  SolanaTransaction['transaction']['message']['instructions'][number];
 
 export class TransactionMapper {
   readonly #tokenHelper: TokenHelper;
@@ -161,20 +175,23 @@ export class TransactionMapper {
       let to = [...splTo, ...nativeTo];
 
       /**
-       * Balance diffs can't see transfers of 0 SOL (nothing moves besides the fee),
-       * so we read those from the instructions. Otherwise the transaction would have
-       * no movements and be classified as `unknown`. This runs only when no SOL or SPL
-       * movement was found, so a 0 SOL transfer never changes the classification of a
-       * real token transfer (e.g. turning a send into a swap, or a receive into spam).
+       * Balance diffs can't see transfers of 0 SOL or 0 tokens (nothing moves besides
+       * the fee), so we read those from the instructions. Otherwise the transaction would
+       * have no movements and be classified as `unknown`. This runs only when no SOL or
+       * SPL movement was found, and only when every instruction is a zero-amount transfer
+       * (or a compute budget instruction). Any other instruction may do something that
+       * isn't visible in the balances, so the transaction stays `unknown`.
        */
       if (from.length === 0 && to.length === 0) {
-        const zeroNativeTransfers = this.#parseTransactionZeroNativeTransfers({
+        const zeroTransfers = this.#parseTransactionZeroTransfers({
           scope,
           transactionData,
         });
 
-        from = zeroNativeTransfers.from;
-        to = zeroNativeTransfers.to;
+        if (zeroTransfers) {
+          from = zeroTransfers.from;
+          to = zeroTransfers.to;
+        }
       }
 
       const type = this.#evaluateTransactionType({
@@ -489,75 +506,208 @@ export class TransactionMapper {
   }
 
   /**
-   * Parses native SOL transfers of exactly 0 SOL from the instructions of a transaction.
-   * Transfers to self are ignored, as they are handled separately.
+   * Parses the transfers of exactly 0 SOL and 0 tokens from the instructions of a transaction.
+   *
+   * Compute budget instructions are ignored. Any other instruction that isn't a zero-amount
+   * transfer means the transaction does something that isn't visible in the balances (e.g.
+   * approving a delegate), so no transfers are returned and the transaction stays `unknown`.
    *
    * @param options0 - The options object.
    * @param options0.scope - The network scope (e.g., Mainnet, Devnet).
    * @param options0.transactionData - The raw transaction data.
-   * @returns Transaction transfer details.
+   * @returns The transfer details, or `null` if the transaction has other instructions.
    */
-  #parseTransactionZeroNativeTransfers({
+  #parseTransactionZeroTransfers({
     scope,
     transactionData,
   }: {
     scope: Network;
     transactionData: SolanaTransaction;
-  }): {
-    from: Transaction['from'];
-    to: Transaction['to'];
-  } {
+  }): ZeroAmountTransfer | null {
     const allAccountAddresses = [
       ...transactionData.transaction.message.accountKeys,
       ...(transactionData.meta?.loadedAddresses?.writable ?? []),
       ...(transactionData.meta?.loadedAddresses?.readonly ?? []),
     ];
 
-    const from: Transaction['from'] = [];
-    const to: Transaction['to'] = [];
+    const tokenBalances = [
+      ...(transactionData.meta?.preTokenBalances ?? []),
+      ...(transactionData.meta?.postTokenBalances ?? []),
+    ];
 
-    transactionData.transaction.message.instructions.forEach((instruction) => {
-      const { accounts, data, programIdIndex } = instruction;
+    const transfers = transactionData.transaction.message.instructions
+      .filter(
+        (instruction) =>
+          allAccountAddresses[instruction.programIdIndex] !==
+          COMPUTE_BUDGET_PROGRAM_ADDRESS,
+      )
+      .map((instruction) => {
+        const programAddress = allAccountAddresses[instruction.programIdIndex];
 
-      if (allAccountAddresses[programIdIndex] !== SYSTEM_PROGRAM_ADDRESS) {
-        return;
-      }
+        if (programAddress === SYSTEM_PROGRAM_ADDRESS) {
+          return this.#parseZeroNativeTransfer({
+            scope,
+            allAccountAddresses,
+            instruction,
+          });
+        }
 
-      const [fromAccountIndex, toAccountIndex] = accounts;
-      const fromAddress =
-        fromAccountIndex === undefined
-          ? undefined
-          : allAccountAddresses[fromAccountIndex];
-      const toAddress =
-        toAccountIndex === undefined
-          ? undefined
-          : allAccountAddresses[toAccountIndex];
+        if (
+          programAddress === TOKEN_PROGRAM_ADDRESS ||
+          programAddress === TOKEN_2022_PROGRAM_ADDRESS
+        ) {
+          return this.#parseZeroSplTransfer({
+            scope,
+            tokenBalances,
+            instruction,
+          });
+        }
 
-      if (!fromAddress || !toAddress || fromAddress === toAddress) {
-        return;
-      }
+        return null;
+      });
 
-      const decodedData = bs58.decode(data);
+    if (
+      !transfers.every(
+        (transfer): transfer is ZeroAmountTransfer => transfer !== null,
+      )
+    ) {
+      return null;
+    }
 
-      if (
-        this.#decodeOpcode(decodedData) !== 2 ||
-        !this.#decodeNativeTransferAmount(decodedData).isZero()
-      ) {
-        return;
-      }
+    return {
+      from: transfers.flatMap((transfer) => transfer.from),
+      to: transfers.flatMap((transfer) => transfer.to),
+    };
+  }
 
-      const asset = {
-        amount: '0',
-        fungible: true as const,
-        type: Networks[scope].nativeToken.caip19Id,
-        unit: Networks[scope].nativeToken.symbol,
-      };
+  /**
+   * Parses a native SOL transfer of exactly 0 SOL from a system program instruction.
+   * A transfer to the same account moves nothing, so it returns no movements.
+   *
+   * @param options0 - The options object.
+   * @param options0.scope - The network scope (e.g., Mainnet, Devnet).
+   * @param options0.allAccountAddresses - The account addresses, including loaded addresses.
+   * @param options0.instruction - The system program instruction.
+   * @returns The transfer details, or `null` if the instruction is not a 0 SOL transfer.
+   */
+  #parseZeroNativeTransfer({
+    scope,
+    allAccountAddresses,
+    instruction,
+  }: {
+    scope: Network;
+    allAccountAddresses: Address[];
+    instruction: TransactionInstruction;
+  }): ZeroAmountTransfer | null {
+    const { accounts, data } = instruction;
+    const decodedData = bs58.decode(data);
 
-      from.push({ address: fromAddress, asset: { ...asset } });
-      to.push({ address: toAddress, asset: { ...asset } });
-    });
+    if (
+      this.#decodeOpcode(decodedData) !== 2 ||
+      !this.#decodeNativeTransferAmount(decodedData).isZero()
+    ) {
+      return null;
+    }
 
-    return { from, to };
+    const [fromAddress, toAddress] = accounts.map(
+      (accountIndex) => allAccountAddresses[accountIndex],
+    );
+
+    if (!fromAddress || !toAddress) {
+      return null;
+    }
+
+    if (fromAddress === toAddress) {
+      return { from: [], to: [] };
+    }
+
+    const asset = {
+      amount: '0',
+      fungible: true as const,
+      type: Networks[scope].nativeToken.caip19Id,
+      unit: Networks[scope].nativeToken.symbol,
+    };
+
+    return {
+      from: [{ address: fromAddress, asset: { ...asset } }],
+      to: [{ address: toAddress, asset: { ...asset } }],
+    };
+  }
+
+  /**
+   * Parses an SPL token transfer of exactly 0 tokens from a Token or Token-2022 instruction.
+   *
+   * Only `Transfer` (opcode 3) and `TransferChecked` (opcode 12) are considered. The sender and
+   * recipient are the owners of the source and destination token accounts, taken from the
+   * token balances.
+   *
+   * @param options0 - The options object.
+   * @param options0.scope - The network scope (e.g., Mainnet, Devnet).
+   * @param options0.tokenBalances - The pre and post token balances of the transaction.
+   * @param options0.instruction - The token program instruction.
+   * @returns The transfer details, or `null` if the instruction is not a 0 token transfer.
+   */
+  #parseZeroSplTransfer({
+    scope,
+    tokenBalances,
+    instruction,
+  }: {
+    scope: Network;
+    tokenBalances: NonNullable<
+      NonNullable<SolanaTransaction['meta']>['preTokenBalances']
+    >;
+    instruction: TransactionInstruction;
+  }): ZeroAmountTransfer | null {
+    const { accounts, data } = instruction;
+    const decodedData = bs58.decode(data);
+    const opcode = decodedData[0];
+    const isTransfer = opcode === 3;
+    const isTransferChecked = opcode === 12;
+    // The amount is a u64 (little endian) right after the opcode.
+    const isZeroAmount =
+      decodedData.length >= 9 &&
+      decodedData.slice(1, 9).every((byte) => byte === 0);
+
+    if ((!isTransfer && !isTransferChecked) || !isZeroAmount) {
+      return null;
+    }
+
+    // `Transfer` is [source, destination, authority], `TransferChecked` adds the mint
+    // at index 1, so the destination moves to index 2.
+    const [sourceAccountIndex] = accounts;
+    const destinationAccountIndex = isTransferChecked
+      ? accounts[2]
+      : accounts[1];
+
+    if (
+      sourceAccountIndex === undefined ||
+      destinationAccountIndex === undefined
+    ) {
+      return null;
+    }
+
+    const sourceBalance = tokenBalances.find(
+      (balance) => balance.accountIndex === sourceAccountIndex,
+    );
+    const destinationBalance = tokenBalances.find(
+      (balance) => balance.accountIndex === destinationAccountIndex,
+    );
+
+    if (!sourceBalance?.owner || !destinationBalance?.owner) {
+      return null;
+    }
+
+    const asset = {
+      amount: '0',
+      fungible: true as const,
+      type: tokenAddressToCaip19(scope, sourceBalance.mint),
+      unit: '',
+    };
+
+    return {
+      from: [{ address: sourceBalance.owner, asset: { ...asset } }],
+      to: [{ address: destinationBalance.owner, asset: { ...asset } }],
+    };
   }
 
   /**

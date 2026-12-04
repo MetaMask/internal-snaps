@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Classify confirmed 0 SOL native transfers as `send` (with a `0` SOL movement) instead of `unknown`, so the activity list no longer shows them as a contract interaction ([#753](https://github.com/MetaMask/internal-snaps/pull/753))
+- Classify confirmed 0 SOL native and 0 SPL token transfers as `send` instead of `unknown`, so the activity list no longer shows them as a contract interaction ([#753](https://github.com/MetaMask/internal-snaps/pull/753))
 
 ## [7.5.0]
 
