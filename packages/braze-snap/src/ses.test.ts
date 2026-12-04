@@ -206,12 +206,46 @@ describe('SES Compartment runtime', () => {
             setInterval: attenuatedSetInterval,
             clearInterval: attenuatedClearInterval,
             fetch: harden(async (url, init) => {
+              const urlString = String(url);
+              const parsedBody = JSON.parse(String(init?.body ?? '{}'));
               requests.push({
-                url: String(url),
+                url: urlString,
                 method: init?.method,
-                body: JSON.parse(String(init?.body ?? '{}')),
+                body: parsedBody,
               });
-              return new Response('{}', { status: 200 });
+              if (urlString.endsWith('/api/v3/banners/sync')) {
+                return new Response(
+                  JSON.stringify({
+                    request_time: parsedBody.time_ms,
+                    banners: {
+                      'extension-wallet-home': {
+                        banner: {
+                          id: 'banner-ses',
+                          placement_id: 'extension-wallet-home',
+                          html: '<script>evil()</script>',
+                          is_test_send: false,
+                          is_control: false,
+                          expires_at: -1,
+                          stable_key: 'stable-ses',
+                          properties: {
+                            body: { type: 'string', value: 'SES banner' },
+                          },
+                        },
+                      },
+                    },
+                  }),
+                  { status: 200 },
+                );
+              }
+              return new Response(
+                JSON.stringify({
+                  config: {
+                    time: Math.floor(Date.now() / 1000),
+                    banners: { enabled: true, max_placements: 5 },
+                  },
+                }),
+                { status: 200 },
+              );
             }),
             snap: harden({
               request: async ({ method, params }) => {
@@ -274,6 +308,35 @@ describe('SES Compartment runtime', () => {
             }),
           );
           idleTeardown();
+          const banner = await onClientRequest({
+            request: {
+              jsonrpc: '2.0',
+              id: 4,
+              method: 'getBanner',
+              params: {
+                placementId: 'extension-wallet-home',
+                profileId: 'profile-ses',
+                config: params.config,
+              },
+            },
+          });
+          idleTeardown();
+          const impression = await onClientRequest({
+            request: {
+              jsonrpc: '2.0',
+              id: 5,
+              method: 'logBannerInteraction',
+              params: {
+                placementId: 'extension-wallet-home',
+                bannerId: banner?.id,
+                profileId: 'profile-ses',
+                interaction: 'impression',
+                config: params.config,
+              },
+            },
+          });
+          idleTeardown();
+          results.push(banner, impression);
         });
 
         process.stdout.write(
@@ -287,7 +350,7 @@ describe('SES Compartment runtime', () => {
 
       const stdout = await runInIsolatedNode(runnerScript, bundleCode);
       const output = JSON.parse(stdout) as {
-        results: { flushed: boolean }[];
+        results: unknown[];
         requests: {
           url: string;
           method: string;
@@ -308,11 +371,24 @@ describe('SES Compartment runtime', () => {
         { flushed: true },
         { flushed: true },
         { flushed: true },
+        {
+          id: 'banner-ses',
+          placementId: 'extension-wallet-home',
+          isControl: false,
+          title: null,
+          body: 'SES banner',
+          imageUrl: null,
+          ctaLabel: null,
+          deeplink: null,
+        },
+        { logged: true, flushed: true },
       ]);
-      expect(output.requests).toHaveLength(1);
-      expect(output.requests[0]?.url).toBe(
+      expect(output.requests).toHaveLength(3);
+      expect(output.requests.map((request) => request.url)).toStrictEqual([
         'https://sdk.iad-01.braze.com/api/v3/data/',
-      );
+        'https://sdk.iad-01.braze.com/api/v3/banners/sync',
+        'https://sdk.iad-01.braze.com/api/v3/data/',
+      ]);
       expect(
         output.requests[0]?.body.events?.map((event) => event.name),
       ).toContain('ss');

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add security fields to the "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized" events for in-app sends and dApp transactions ([#674](https://github.com/MetaMask/internal-snaps/pull/674))
   - Sign-only requests report only "Transaction Approved" and "Transaction Rejected", since nothing is submitted
 
+### Changed
+
+- Read Solana assets and metadata from the `AssetsController`. The Snap no longer tracks or persists local asset state, checks the assets migration feature flag, or subscribes to balance WebSockets; transaction history sync reads controller assets and the signature WebSocket remains. The keyring asset methods (`getAccountAssets` and `getAccountBalances`) keep fetching live balances from the Solana RPC nodes as the fallback data source, using the Token API for token metadata. ([#736](https://github.com/MetaMask/internal-snaps/pull/736))
+
 ## [7.5.0]
 
 ### Added

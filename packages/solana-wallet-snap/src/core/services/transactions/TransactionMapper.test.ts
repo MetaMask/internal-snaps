@@ -25,6 +25,7 @@ import * as Errors from '../../utils/errors';
 import { trackError } from '../../utils/errors';
 import logger from '../../utils/logger';
 import type { AssetsService, TokenHelper } from '../assets';
+import type { AssetMetadata } from '../assets/types';
 import { TransactionMapper } from './TransactionMapper';
 
 type WithTransactionMapperCallback<ReturnValue> = (payload: {
@@ -1791,7 +1792,7 @@ describe('TransactionMapper', () => {
   describe('enhancement with assets metadata', () => {
     describe('when assets metadata is provided as argument', () => {
       it('maps transactions with assets metadata', async () => {
-        const assetsMetadata = {
+        const assetsMetadata: Record<string, AssetMetadata | null> = {
           [KnownCaip19Id.UsdcDevnet]: {
             fungible: true,
             iconUrl: '',

@@ -290,8 +290,11 @@ export class RemoveMptWithNonZeroBalanceException extends TransactionValidationE
 }
 
 /**
- * Thrown when the account's spendable balance for an asset is below the amount required
- * by the transaction. Native amounts are drops; IOU amounts are issued-currency units.
+ * Thrown when the account cannot cover the requested send amount.
+ *
+ * `balance` is the largest amount that would still succeed at check time
+ * (native spendable after fee/reserve; IOU max delivery under TransferRate).
+ * `required` is the requested amount in the same units.
  */
 export class InsufficientBalanceException extends TransactionValidationException {
   readonly balance: string;
@@ -301,8 +304,8 @@ export class InsufficientBalanceException extends TransactionValidationException
   readonly assetId: string;
 
   /**
-   * @param balance - Available balance (drops for native; issued units for IOU).
-   * @param required - Required balance in the same units.
+   * @param balance - Largest amount that would succeed (drops / IOU delivery units).
+   * @param required - Requested amount in the same units.
    * @param assetId - Optional CAIP-19 / slip44 asset id.
    */
   constructor(balance: string, required: string, assetId?: string) {

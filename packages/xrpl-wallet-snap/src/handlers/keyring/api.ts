@@ -1,3 +1,4 @@
+import { KeyringRequestStruct } from '@metamask/keyring-api';
 import { UuidStruct } from '@metamask/snap-networks-utils';
 import {
   object,
@@ -11,6 +12,7 @@ import {
   number,
   union,
   nonempty,
+  assign,
   nullable,
   enums,
   defaulted,
@@ -23,9 +25,10 @@ import {
   KnownCaip19MptAssetStruct,
   KnownCaip19Slip44IdStruct,
   XrplTransactionHashStruct,
+  XrplTransactionStringStruct,
 } from '../../api';
 import { XrplAddressStruct } from '../../api/address';
-import { KnownCaip2ChainIdStruct } from '../../api/network';
+import { KnownCaip2ChainId, KnownCaip2ChainIdStruct } from '../../api/network';
 import { PRIVATE_KEY_EXPORT_ENCODING_HEXADECIMAL } from '../../constants';
 
 /** JSON-RPC methods this keyring handles. */
@@ -75,6 +78,24 @@ export const ResolveAccountAddressRequestStruct = object({
   request: ResolveAccountAddressJsonRpcRequestStruct,
   scope: KnownCaip2ChainIdStruct,
 });
+
+/**
+ * Keyring request to sign a transaction.
+ * `params.transaction` is a hex-encoded XRPL transaction.
+ */
+export const SignTransactionRequestStruct = assign(
+  KeyringRequestStruct,
+  object({
+    request: object({
+      method: literal(MultichainMethod.SignTransaction),
+      params: type({
+        transaction: XrplTransactionStringStruct,
+      }),
+    }),
+    scope: literal(KnownCaip2ChainId.Mainnet),
+    account: UuidStruct,
+  }),
+);
 
 /**
  * One page of transactions for an account.
@@ -162,6 +183,9 @@ export type DeleteAccountRequest = Infer<typeof DeleteAccountRequestStruct>;
 export type SetSelectedAccountsRequest = Infer<
   typeof SetSelectedAccountsRequestStruct
 >;
+
+/** Keyring request to sign a transaction. */
+export type SignTransactionRequest = Infer<typeof SignTransactionRequestStruct>;
 
 /** Signed transaction blob and its hash. */
 export type SignTransactionResponse = Infer<

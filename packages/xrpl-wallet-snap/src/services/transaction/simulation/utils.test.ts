@@ -11,6 +11,7 @@ import {
   createdAccount,
   getAccount,
   getSpendable,
+  maxDeliverableUnderTransferRate,
   shouldSkipValidationException,
 } from './utils';
 
@@ -81,5 +82,31 @@ describe('simulation utils', () => {
     expect(applyTransferRate(amount, 0).toString()).toBe('100');
     expect(applyTransferRate(amount, 1_000_000_000).toString()).toBe('100');
     expect(applyTransferRate(amount, 1_010_000_000).toString()).toBe('101');
+  });
+});
+
+describe('maxDeliverableUnderTransferRate', () => {
+  it('returns the balance when there is no transfer fee', () => {
+    expect(
+      maxDeliverableUnderTransferRate(new BigNumber('100'), 0).toString(),
+    ).toBe('100');
+  });
+
+  it('returns floor(balance / (1 + fee)) when that debit already fits', () => {
+    const balance = new BigNumber('100');
+    const max = maxDeliverableUnderTransferRate(balance, 1_010_000_000);
+
+    expect(max.toFixed(15)).toBe('99.009900990099009');
+    expect(applyTransferRate(max, 1_010_000_000).lte(balance)).toBe(true);
+  });
+
+  it('trims one unit when ROUND_UP on apply still exceeds a >15 dp balance', () => {
+    // 100.0000000000000005 / 1.01 → ROUND_DOWN → 99.009900990099010
+    // applyTransferRate → 100.000000000000001 > balance → minus 1e-15
+    const balance = new BigNumber('100.0000000000000005');
+    const max = maxDeliverableUnderTransferRate(balance, 1_010_000_000);
+
+    expect(max.toFixed(15)).toBe('99.009900990099009');
+    expect(applyTransferRate(max, 1_010_000_000).lte(balance)).toBe(true);
   });
 });

@@ -3,17 +3,38 @@ import { InvalidParamsError, MethodNotFoundError } from '@metamask/snaps-sdk';
 import type { Struct } from '@metamask/superstruct';
 import { validate } from '@metamask/superstruct';
 
-import { SESSION_TIMEOUT_SECONDS } from './constants';
+import type { RawBrazeBanner } from './banners';
+import {
+  getBannerEventProperties,
+  refreshBanners,
+  toRawBrazeBanner,
+} from './banners';
+import { BANNER_CUSTOM_EVENTS, SESSION_TIMEOUT_SECONDS } from './constants';
 import { withBraze } from './runtime';
 import { getAppliedLanguage, setAppliedLanguage } from './storage';
-import type { SyncUserParams } from './structs';
-import { SyncUserParamsStruct } from './structs';
+import type {
+  GetBannerParams,
+  LogBannerInteractionParams,
+  SyncUserParams,
+} from './structs';
+import {
+  GetBannerParamsStruct,
+  LogBannerInteractionParamsStruct,
+  SyncUserParamsStruct,
+} from './structs';
 
 export const BrazeMethod = {
   SyncUser: 'syncUser',
+  GetBanner: 'getBanner',
+  LogBannerInteraction: 'logBannerInteraction',
 } as const;
 
 export type SyncUserResult = {
+  flushed: boolean;
+};
+
+export type LogBannerInteractionResult = {
+  logged: boolean;
   flushed: boolean;
 };
 
@@ -101,10 +122,95 @@ async function syncUser({
   });
 }
 
+/**
+ * Refresh banners for `placementId` and return the plain fields for the
+ * active banner if the SDK is identified as `profileId`.
+ *
+ * @param params - The validated params.
+ * @param params.placementId - The banner placement ID.
+ * @param params.profileId - Expected canonical profile ID.
+ * @param params.config - The Braze config.
+ * @returns The sanitized banner, or `null`.
+ */
+async function getBanner({
+  placementId,
+  profileId,
+  config,
+}: GetBannerParams): Promise<RawBrazeBanner | null> {
+  return withBraze(config, async (sdk) => {
+    if ((sdk.getUser()?.getUserId() ?? null) !== profileId) {
+      return null;
+    }
+
+    await refreshBanners(sdk, placementId);
+    return toRawBrazeBanner(sdk.getBanner(placementId));
+  });
+}
+
+/**
+ * Log an impression, click, or dismissal on the active banner for
+ * `placementId`, emit the matching custom event for non-control banners when
+ * accepted by the SDK, and flush.
+ *
+ * @param params - The validated params.
+ * @param params.placementId - The banner placement ID.
+ * @param params.bannerId - Expected banner ID.
+ * @param params.profileId - Expected canonical profile ID.
+ * @param params.interaction - The banner interaction type.
+ * @param params.config - The Braze config.
+ * @returns Whether the interaction was logged and flushed.
+ */
+async function logBannerInteraction({
+  placementId,
+  bannerId,
+  profileId,
+  interaction,
+  config,
+}: LogBannerInteractionParams): Promise<LogBannerInteractionResult> {
+  return withBraze(config, async (sdk, flush) => {
+    if ((sdk.getUser()?.getUserId() ?? null) !== profileId) {
+      return { logged: false, flushed: false };
+    }
+
+    const banner = sdk.getBanner(placementId);
+    if (!banner || banner.id !== bannerId) {
+      return { logged: false, flushed: false };
+    }
+
+    let logged: boolean;
+    if (interaction === 'impression') {
+      logged = Boolean(sdk.logBannerImpressions([placementId]));
+    } else if (interaction === 'click') {
+      logged = Boolean(sdk.logBannerClick(banner));
+    } else {
+      logged = Boolean(sdk.dismissBanner(banner));
+    }
+
+    if (!logged) {
+      return { logged: false, flushed: false };
+    }
+
+    const eventProperties = getBannerEventProperties(banner);
+    if (eventProperties && !banner.isControl) {
+      sdk.logCustomEvent(BANNER_CUSTOM_EVENTS[interaction], eventProperties);
+    }
+
+    return { logged: true, flushed: await flush() };
+  });
+}
+
 export const onClientRequest: OnClientRequestHandler = async ({ request }) => {
   switch (request.method) {
     case BrazeMethod.SyncUser:
       return syncUser(validateParams(request.params, SyncUserParamsStruct));
+
+    case BrazeMethod.GetBanner:
+      return getBanner(validateParams(request.params, GetBannerParamsStruct));
+
+    case BrazeMethod.LogBannerInteraction:
+      return logBannerInteraction(
+        validateParams(request.params, LogBannerInteractionParamsStruct),
+      );
 
     default:
       throw new MethodNotFoundError() as Error;

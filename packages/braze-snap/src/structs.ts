@@ -1,6 +1,7 @@
 import type { Infer } from '@metamask/superstruct';
 import {
   boolean,
+  enums,
   nonempty,
   object,
   optional,
@@ -37,3 +38,31 @@ export const SyncUserParamsStruct = object({
 });
 
 export type SyncUserParams = Infer<typeof SyncUserParamsStruct>;
+
+export const GetBannerParamsStruct = object({
+  placementId: nonempty(string()),
+  profileId: nonempty(string()),
+  config: BrazeConfigStruct,
+});
+
+export type GetBannerParams = Infer<typeof GetBannerParamsStruct>;
+
+export const BannerInteractionStruct = enums([
+  'impression',
+  'click',
+  'dismiss',
+]);
+
+export type BannerInteraction = Infer<typeof BannerInteractionStruct>;
+
+export const LogBannerInteractionParamsStruct = object({
+  placementId: nonempty(string()),
+  bannerId: nonempty(string()),
+  profileId: nonempty(string()),
+  interaction: BannerInteractionStruct,
+  config: BrazeConfigStruct,
+});
+
+export type LogBannerInteractionParams = Infer<
+  typeof LogBannerInteractionParamsStruct
+>;

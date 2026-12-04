@@ -1,7 +1,7 @@
 import { BigNumber } from 'bignumber.js';
 
 import type { KnownCaip19AssetIdOrSlip44Id } from '../api/asset';
-import { XRPL_DECIMAL_PLACES } from '../constants';
+import { IOU_DECIMAL_PLACES, XRPL_DECIMAL_PLACES } from '../constants';
 import { isIouAssetId } from './caip';
 
 /**
@@ -30,6 +30,8 @@ export function toSmallestUnit(
  * @param amount - Amount in display units.
  * @param decimals - Native or MPT decimal places. Ignored for IOU.
  * @returns Ledger amount.
+ * @throws {Error} If a non-IOU amount is not an integer number of smallest units
+ * after scaling (too many display decimal places for `decimals`).
  */
 export function toLedgerSendAmount(
   assetId: KnownCaip19AssetIdOrSlip44Id,
@@ -39,7 +41,14 @@ export function toLedgerSendAmount(
   if (isIouAssetId(assetId)) {
     return amount;
   }
-  return toSmallestUnit(amount, decimals);
+
+  const ledgerAmount = toSmallestUnit(amount, decimals);
+  if (hasDecimals(ledgerAmount)) {
+    throw new Error(
+      `Amount ${amount.toFixed()} is not an integer number of smallest units at ${decimals} decimals`,
+    );
+  }
+  return ledgerAmount;
 }
 
 /**
@@ -104,6 +113,21 @@ export function removeTrailingZeros(amount: string): string {
   }
   const trimmed = amount.replace(/0+$/u, '').replace(/\.$/u, '');
   return trimmed === '' ? '0' : trimmed;
+}
+
+/**
+ * Formats an IOU amount that the ledger already stores in currency units.
+ *
+ * Rounds **down** so keyring / Max never overstate a balance that confirmSend
+ * would reject after reloading the trust line.
+ *
+ * @param amount - Trust-line balance or limit.
+ * @returns Decimal string with at most {@link IOU_DECIMAL_PLACES} fractional digits.
+ */
+export function formatIouAmount(amount: BigNumber): string {
+  return removeTrailingZeros(
+    amount.toFixed(IOU_DECIMAL_PLACES, BigNumber.ROUND_DOWN),
+  );
 }
 
 /**

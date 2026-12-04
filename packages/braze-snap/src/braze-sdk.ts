@@ -1,5 +1,9 @@
 import type * as Braze from '@braze/web-sdk';
 
+export type BrazeSdkBanner = Braze.Banner;
+
+export type BrazeSdkBannersEvent = Braze.BannersEvent;
+
 /**
  * The parts of the Braze Web SDK the snap uses.
  */
@@ -8,10 +12,18 @@ export type BrazeSdk = Pick<
   | 'DeviceProperties'
   | 'changeUser'
   | 'destroy'
+  | 'dismissBanner'
+  | 'getBanner'
   | 'getUser'
   | 'initialize'
   | 'isInitialized'
+  | 'logBannerClick'
+  | 'logBannerImpressions'
+  | 'logCustomEvent'
+  | 'removeSubscription'
+  | 'requestBannersRefresh'
   | 'requestImmediateDataFlush'
+  | 'subscribeToBannersEvents'
 >;
 
 export const brazeSdkLoader = {

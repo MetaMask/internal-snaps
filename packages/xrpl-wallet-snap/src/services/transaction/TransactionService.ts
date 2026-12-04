@@ -2,6 +2,7 @@ import type { Transaction as KeyringTransaction } from '@metamask/keyring-api';
 import type { Logger } from '@metamask/snap-networks-utils';
 import { pushToMapSet } from '@metamask/snap-networks-utils';
 import { assert } from '@metamask/superstruct';
+import { BigNumber } from 'bignumber.js';
 import type { Transaction as XrplTransaction } from 'xrpl';
 
 import type {
@@ -22,10 +23,14 @@ import {
 import type { NetworkService } from '../network';
 import { AccountNotActivatedException } from '../network';
 import type { OnChainAccountService } from '../on-chain-account';
+import { OnChainAssetType } from '../on-chain-account';
 import type { OnChainAccount } from '../on-chain-account/OnChainAccount';
 import {
+  InsufficientBalanceException,
+  InsufficientBalanceToCoverFeeException,
   TransactionBuilderException,
   TransactionDeserializationException,
+  TransactionValidationException,
 } from './exceptions';
 import type { KeyringTransactionRequest } from './KeyringTransactionBuilder';
 import { KeyringTransactionBuilder } from './KeyringTransactionBuilder';
@@ -61,6 +66,8 @@ export class TransactionService {
 
   readonly #transactionAutofiller: TransactionAutofiller;
 
+  readonly #transactionFeeEstimator: TransactionFeeEstimator;
+
   readonly #transactionSimulator: TransactionSimulator;
 
   readonly #onChainAccountService: OnChainAccountService;
@@ -82,12 +89,12 @@ export class TransactionService {
     this.#transactionBuilder = new TransactionBuilder();
     this.#onChainAccountService = onChainAccountService;
     this.#keyringTransactionBuilder = new KeyringTransactionBuilder();
-    const transactionFeeEstimator = new TransactionFeeEstimator({
+    this.#transactionFeeEstimator = new TransactionFeeEstimator({
       networkService,
     });
     this.#transactionAutofiller = new TransactionAutofiller({
       networkService,
-      transactionFeeEstimator,
+      transactionFeeEstimator: this.#transactionFeeEstimator,
     });
     this.#transactionSimulator = new TransactionSimulator({
       networkService,
@@ -171,11 +178,81 @@ export class TransactionService {
   }
 
   /**
+   * Minimum validation for spendable amount of the asset.
+   * It does not cover IOU TransferRate, IOU freeze, IOU RequireAuth, or destination validation.
+   *
+   * @param params - Sender snapshot, asset, and ledger amount.
+   * @param params.onChainAccount - The on-chain account.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.assetId - The CAIP-19 asset ID.
+   * @param params.amount - The amount to check.
+   * @param params.useCache - When true, reuse cached network reads.
+   * @throws {InsufficientBalanceToCoverFeeException} When spendable XRP cannot cover the fee.
+   * @throws {InsufficientBalanceException} When the asset balance cannot cover the amount.
+   * @throws {TransactionValidationException} When the asset type is unsupported.
+   */
+  async assertSenderCanCoverSendAmount(params: {
+    onChainAccount: OnChainAccount;
+    scope: KnownCaip2ChainId;
+    assetId: KnownCaip19AssetIdOrSlip44Id;
+    amount: BigNumber;
+    useCache?: boolean;
+  }): Promise<void> {
+    const { onChainAccount, scope, assetId, amount, useCache = false } = params;
+    assertAccountScopeMatch(onChainAccount, scope);
+
+    const fee = await this.#transactionFeeEstimator.getBaseFee(
+      onChainAccount.scope,
+      {
+        useCache,
+      },
+    );
+    const spendableXrp = onChainAccount.nativeSpendableBalance;
+    if (spendableXrp.isLessThan(fee)) {
+      throw new InsufficientBalanceToCoverFeeException(
+        spendableXrp.toFixed(0),
+        fee.toFixed(0),
+      );
+    }
+
+    if (isSlip44Id(assetId)) {
+      const spendableAfterFee = spendableXrp.minus(fee);
+      if (spendableAfterFee.isLessThan(amount)) {
+        throw new InsufficientBalanceException(
+          spendableAfterFee.toFixed(0),
+          amount.toFixed(0),
+          assetId,
+        );
+      }
+      return;
+    }
+
+    if (isIouAssetId(assetId)) {
+      const entry = onChainAccount.getAsset(assetId);
+      const balance =
+        entry?.type === OnChainAssetType.Iou ? entry.balance : new BigNumber(0);
+      if (balance.isLessThan(amount)) {
+        throw new InsufficientBalanceException(
+          balance.toString(),
+          amount.toString(),
+          assetId,
+        );
+      }
+      return;
+    }
+
+    throw new TransactionValidationException(
+      `Unsupported asset for amount-input balance check: ${assetId}`,
+    );
+  }
+
+  /**
    * Creates a validated send transaction (native or IOU).
    *
    * When `skipExceptions` includes {@link RequiresDestinationTagException} or
    * {@link TrustlineExceedLimitException}, those checks are suppressed during
-   * simulation (e.g. amount-input self-sends, confirm-send dest-tag drafts).
+   * simulation (e.g. confirm-send dest-tag drafts). RequireAuth is always
+   * enforced.
    *
    * IOU payments cannot fund a new account: after preload omits an unactivated
    * destination, simulation throws {@link InvalidAssetForCreateAccountException}.
@@ -202,7 +279,10 @@ export class TransactionService {
     skipExceptions?: readonly AnyErrorConstructor[];
     useCache?: boolean;
     autoFill?: TransactionAutofillerOptions;
-  }): Promise<Transaction> {
+  }): Promise<{
+    transaction: Transaction;
+    invokedAccounts: OnChainAccount[];
+  }> {
     const {
       onChainAccount,
       scope,
@@ -245,7 +325,7 @@ export class TransactionService {
       destinationTag,
       transferRate,
     });
-    return this.#autoFillAndValidate(
+    const transaction = await this.#autoFillAndValidate(
       draft,
       scope,
       onChainAccount,
@@ -256,6 +336,10 @@ export class TransactionService {
         autoFill,
       },
     );
+    return {
+      transaction,
+      invokedAccounts: accountsToBeLoaded,
+    };
   }
 
   /**
@@ -520,9 +604,6 @@ export class TransactionService {
    * trust lines / MPT holdings each one needs for validation.
    *
    * Accounts that are not funded are omitted. Other fetch errors propagate.
-   * Caching is unnecessary here: the only `useCache` callers (for example
-   * `onAmountInput`) probe the source against itself as destination, so the
-   * source is already loaded and no other party needs a cached read.
    *
    * @param source - Source account, already loaded (provides the scope).
    * @param addressAssetIdsPairs - Addresses and asset ids to bind.
@@ -623,5 +704,12 @@ export class TransactionService {
     return new Transaction(txJson, scope, {
       status: statusFromTxResponse(response),
     });
+  }
+
+  async synchronize(
+    _activatedAccountPairs: unknown,
+    _scope: unknown,
+  ): Promise<void> {
+    // TODO: Implement this.
   }
 }

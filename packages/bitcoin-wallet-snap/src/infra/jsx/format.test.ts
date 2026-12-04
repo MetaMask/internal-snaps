@@ -1,8 +1,21 @@
+import type { Network } from '@metamask/bitcoindevkit';
 import { BdkErrorCode } from '@metamask/bitcoindevkit';
 
 import enMessages from '../../../locales/en.json';
+import type { CurrencyRate } from '../../entities';
 import { CurrencyUnit } from '../../entities';
-import { displayAmount, displayOrigin, errorCodeToLabel } from './format';
+import {
+  displayAmount,
+  displayCaip10,
+  displayExchangeAmount,
+  displayExplorerUrl,
+  displayNetwork,
+  displayOrigin,
+  errorCodeToLabel,
+  exchangeAmount,
+  isValidSnapLinkProtocol,
+  translate,
+} from './format';
 
 describe('errorCodeToLabel', () => {
   it('lowercases the first letter of the BdkErrorCode name', () => {
@@ -71,5 +84,102 @@ describe('displayOrigin', () => {
   it('returns an empty string for an invalid origin', () => {
     expect(displayOrigin('not a url')).toBe('');
     expect(displayOrigin('')).toBe('');
+  });
+});
+
+describe('exchangeAmount', () => {
+  const rate: CurrencyRate = {
+    conversionRate: 50_000,
+    conversionDate: 1,
+    currency: 'USD',
+  };
+
+  it('returns an empty string without an exchange rate', () => {
+    expect(exchangeAmount(100_000_000n)).toBe('');
+  });
+
+  it('converts satoshis to a fiat amount', () => {
+    expect(exchangeAmount(100_000_000n, rate)).toBe('50000.00');
+  });
+
+  it('rounds the converted amount to two decimals', () => {
+    expect(exchangeAmount(1n, rate)).toBe('0.00');
+  });
+});
+
+describe('displayExchangeAmount', () => {
+  const rate: CurrencyRate = {
+    conversionRate: 50_000,
+    conversionDate: 1,
+    currency: 'USD',
+  };
+
+  it('returns an empty string without an exchange rate', () => {
+    expect(displayExchangeAmount(100_000_000n)).toBe('');
+  });
+
+  it('appends the exchange currency', () => {
+    expect(displayExchangeAmount(100_000_000n, rate)).toBe('50000.00 USD');
+  });
+});
+
+describe('translate', () => {
+  it('returns the message for a known key', () => {
+    const translateMessage = translate({ from: { message: 'From' } });
+
+    expect(translateMessage('from')).toBe('From');
+  });
+
+  it('returns the key in braces for an unknown key', () => {
+    const translateMessage = translate({});
+
+    expect(translateMessage('missing')).toBe('{missing}');
+  });
+
+  it('keeps an empty translated message', () => {
+    const translateMessage = translate({ empty: { message: '' } });
+
+    expect(translateMessage('empty')).toBe('');
+  });
+});
+
+describe('displayExplorerUrl', () => {
+  it('builds the explorer address URL', () => {
+    expect(displayExplorerUrl('https://explorer.example', 'bc1qaddress')).toBe(
+      'https://explorer.example/address/bc1qaddress',
+    );
+  });
+});
+
+describe('isValidSnapLinkProtocol', () => {
+  it.each([
+    ['https://example.com', true],
+    ['mailto:support@example.com', true],
+    ['metamask://dapp/example.com', true],
+    ['http://example.com', false],
+    ['ftp://example.com', false],
+    ['not a url', false],
+  ])('validates %s', (url, expected) => {
+    expect(isValidSnapLinkProtocol(url)).toBe(expected);
+  });
+});
+
+describe('displayCaip10', () => {
+  it('builds a CAIP-10 account id', () => {
+    expect(displayCaip10('bitcoin', 'bc1qaddress')).toBe(
+      'bip122:000000000019d6689c085ae165831e93:bc1qaddress',
+    );
+  });
+});
+
+describe('displayNetwork', () => {
+  const networks: [Network, string][] = [
+    ['bitcoin', 'Bitcoin'],
+    ['testnet', 'Testnet'],
+    ['regtest', 'Regtest'],
+  ];
+
+  it.each(networks)('capitalizes %s', (network, expected) => {
+    expect(displayNetwork(network)).toBe(expected);
   });
 });

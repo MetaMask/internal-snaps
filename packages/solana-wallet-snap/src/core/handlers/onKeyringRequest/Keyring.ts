@@ -51,8 +51,8 @@ import snapManifest from '../../../../snap.manifest.json';
 import { SolanaCaip19Tokens } from '../../constants/solana';
 import type { Network } from '../../constants/solana';
 import type {
+  AccountsSynchronizer,
   AssetsService,
-  KeyringAccountMonitor,
   TransactionsService,
 } from '../../services';
 import type { ConfirmationHandler } from '../../services/confirmation/ConfirmationHandler';
@@ -117,7 +117,7 @@ export class SolanaKeyring implements KeyringSnapRpc {
 
   readonly #confirmationHandler: ConfirmationHandler;
 
-  readonly #keyringAccountMonitor: KeyringAccountMonitor;
+  readonly #accountsSynchronizer: AccountsSynchronizer;
 
   readonly #traceNameBatch: string = 'Create Solana Account Batch';
 
@@ -128,7 +128,7 @@ export class SolanaKeyring implements KeyringSnapRpc {
     assetsService,
     walletService,
     confirmationHandler,
-    keyringAccountMonitor,
+    accountsSynchronizer,
   }: {
     state: IStateManager<UnencryptedStateValue>;
     logger: Logger;
@@ -136,7 +136,7 @@ export class SolanaKeyring implements KeyringSnapRpc {
     assetsService: AssetsService;
     walletService: WalletService;
     confirmationHandler: ConfirmationHandler;
-    keyringAccountMonitor: KeyringAccountMonitor;
+    accountsSynchronizer: AccountsSynchronizer;
   }) {
     this.#state = state;
     this.#logger = logger.withPrefix('[🔑 Keyring]');
@@ -144,7 +144,7 @@ export class SolanaKeyring implements KeyringSnapRpc {
     this.#assetsService = assetsService;
     this.#walletService = walletService;
     this.#confirmationHandler = confirmationHandler;
-    this.#keyringAccountMonitor = keyringAccountMonitor;
+    this.#accountsSynchronizer = accountsSynchronizer;
   }
 
   async #listAccounts(): Promise<ExtendedKeyringAccount[]> {
@@ -394,7 +394,6 @@ export class SolanaKeyring implements KeyringSnapRpc {
     await this.#state.deleteKeys([
       `keyringAccounts.${accountId}`,
       `transactions.${accountId}`,
-      `assetEntities.${accountId}`,
     ]);
   }
 
@@ -411,6 +410,8 @@ export class SolanaKeyring implements KeyringSnapRpc {
 
   /**
    * Returns the list of assets for the given account in all Solana networks.
+   * Fetches live data from the RPC nodes: it is the fallback path used when
+   * the AssetsController cannot serve the client.
    *
    * @param accountId - The id of the account.
    * @returns CAIP-19 assets ids.
@@ -443,6 +444,8 @@ export class SolanaKeyring implements KeyringSnapRpc {
 
   /**
    * Returns the balances and metadata of the given account for the given assets.
+   * Fetches live data from the RPC nodes: it is the fallback path used when
+   * the AssetsController cannot serve the client.
    *
    * @param accountId - The id of the account.
    * @param assets - The assets to get the balances for (CAIP-19 ids).
@@ -733,16 +736,22 @@ export class SolanaKeyring implements KeyringSnapRpc {
   async setSelectedAccounts(accountIds: string[]): Promise<void> {
     validateRequest(accountIds, array(UuidStruct));
 
-    const existingIds = new Set(
-      (await this.#listAccounts()).map((account) => account.id),
-    );
+    const accounts = await this.#listAccounts();
+    const existingIds = new Set(accounts.map((account) => account.id));
     if (!accountIds.every((id) => existingIds.has(id))) {
       throw new InvalidParamsError(
         'Account IDs were not part of existing accounts.',
       );
     }
 
-    await this.#keyringAccountMonitor.setMonitoredAccounts(accountIds);
+    try {
+      await this.#accountsSynchronizer.synchronize(
+        accounts.filter((account) => accountIds.includes(account.id)),
+      );
+    } catch (error) {
+      // Sync runs in the background: its failure must not fail the selection.
+      this.#logger.error({ error }, 'Error synchronizing selected accounts');
+    }
   }
 
   /**
