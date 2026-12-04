@@ -16,16 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Read Solana assets and metadata from the `AssetsController`. The Snap no longer tracks or persists local asset state, checks the assets migration feature flag, or subscribes to balance WebSockets; transaction history sync reads controller assets and the signature WebSocket remains. The keyring asset methods (`getAccountAssets` and `getAccountBalances`) keep fetching live balances from the Solana RPC nodes as the fallback data source, using the Token API for token metadata. ([#736](https://github.com/MetaMask/internal-snaps/pull/736))
+- Show sponsored network fees as struck through with an "Included" label, replacing the "You pay" row. ([#664](https://github.com/MetaMask/internal-snaps/pull/664))
 
 ## [7.5.0]
 
 ### Added
 
 - Require risk acknowledgement before confirming Solana transactions flagged as malicious. Confirm opens a danger-styled acknowledgement screen, and proceeding requires checking the risk checkbox. ([#615](https://github.com/MetaMask/internal-snaps/pull/615))
-
-### Changed
-
-- Rework how sponsored network fees are shown on transaction confirmations: whenever another account pays the network fee, the fee row shows the fee amount struck through with an "Included" label, and "Sponsored by" is the only added row. The "You pay", "Account rent" and "Paid to sponsor" rows are removed: other costs now appear only in the estimated changes. ([#664](https://github.com/MetaMask/internal-snaps/pull/664))
 
 ## [7.4.0]
 
