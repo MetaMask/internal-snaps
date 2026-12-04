@@ -160,6 +160,23 @@ export class TransactionMapper {
       let from = [...splFrom, ...nativeFrom];
       let to = [...splTo, ...nativeTo];
 
+      /**
+       * Balance diffs can't see transfers of 0 SOL (nothing moves besides the fee),
+       * so we read those from the instructions. Otherwise the transaction would have
+       * no movements and be classified as `unknown`. This runs only when no SOL or SPL
+       * movement was found, so a 0 SOL transfer never changes the classification of a
+       * real token transfer (e.g. turning a send into a swap, or a receive into spam).
+       */
+      if (from.length === 0 && to.length === 0) {
+        const zeroNativeTransfers = this.#parseTransactionZeroNativeTransfers({
+          scope,
+          transactionData,
+        });
+
+        from = zeroNativeTransfers.from;
+        to = zeroNativeTransfers.to;
+      }
+
       const type = this.#evaluateTransactionType({
         address: asAddress(address),
         status,
@@ -466,22 +483,6 @@ export class TransactionMapper {
 
     if (nativeTransfersToSelf.to.length > 0) {
       to.push(...nativeTransfersToSelf.to);
-    }
-
-    /**
-     * Balance diffs can't see transfers of 0 SOL (nothing moves besides the fee),
-     * so we read those from the instructions. Otherwise the transaction would have
-     * no movements and be classified as `unknown`. We only do this when nothing else
-     * moved, to avoid altering the classification of other transactions.
-     */
-    if (from.length === 0 && to.length === 0) {
-      const zeroNativeTransfers = this.#parseTransactionZeroNativeTransfers({
-        scope,
-        transactionData,
-      });
-
-      from.push(...zeroNativeTransfers.from);
-      to.push(...zeroNativeTransfers.to);
     }
 
     return { fees, from, to };

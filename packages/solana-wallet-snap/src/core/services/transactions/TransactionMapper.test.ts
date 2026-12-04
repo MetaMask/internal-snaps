@@ -30,6 +30,7 @@ import { trackError } from '../../utils/errors';
 import logger from '../../utils/logger';
 import type { AssetsService, TokenHelper } from '../assets';
 import { TransactionMapper } from './TransactionMapper';
+import { isSpam } from './utils/isSpam';
 
 type WithTransactionMapperCallback<ReturnValue> = (payload: {
   transactionMapper: TransactionMapper;
@@ -1897,6 +1898,78 @@ describe('TransactionMapper', () => {
       expect(result?.type).toBe('unknown');
       expect(result?.from).toStrictEqual([]);
       expect(result?.to).toStrictEqual([]);
+    });
+
+    describe('alongside SPL transfers', () => {
+      const RECEIVER = 'BXT1K8kzYXWMi6ihg7m9UqiHW4iJbJ69zumELHE9oBLe';
+
+      /**
+       * Builds a USDC send from SENDER to RECEIVER, with an extra 0 SOL system
+       * transfer between the two accounts.
+       *
+       * @param accounts - The [from, to] account indexes of the 0 SOL transfer.
+       * @returns The transaction.
+       */
+      const buildUsdcWithZeroSol = (
+        accounts: [number, number],
+      ): SolanaTransaction => {
+        const base = EXPECTED_SEND_USDC_TRANSFER_DATA;
+        const { message } = base.transaction;
+
+        return {
+          ...base,
+          transaction: {
+            ...base.transaction,
+            message: {
+              ...message,
+              accountKeys: [
+                ...message.accountKeys,
+                asAddress(RECEIVER),
+                SYSTEM_PROGRAM_ADDRESS,
+              ],
+              instructions: [
+                ...message.instructions,
+                {
+                  accounts,
+                  data: encodeInstructionData(2),
+                  programIdIndex: 5,
+                  stackHeight: null,
+                },
+              ],
+            },
+          },
+        };
+      };
+
+      it('keeps a token send as a send when the counterparty sends 0 SOL back', async () => {
+        const result = await transactionMapper.mapRpcTransaction(
+          buildUsdcWithZeroSol([4, 0]),
+          { ...mockAccount, address: asAddress(SENDER) },
+          Network.Devnet,
+        );
+
+        assert(result);
+        expect(result.type).toBe('send');
+        expect(result.from).toStrictEqual([
+          expect.objectContaining({ address: SENDER }),
+        ]);
+        expect(result.to).toStrictEqual([
+          expect.objectContaining({ address: RECEIVER }),
+        ]);
+      });
+
+      it('does not flag a token receive as spam when the sender also sends 0 SOL', async () => {
+        const account = { ...mockAccount, address: asAddress(RECEIVER) };
+        const result = await transactionMapper.mapRpcTransaction(
+          buildUsdcWithZeroSol([0, 4]),
+          account,
+          Network.Devnet,
+        );
+
+        assert(result);
+        expect(result.type).toBe('receive');
+        expect(isSpam(result, account)).toBe(false);
+      });
     });
   });
 
