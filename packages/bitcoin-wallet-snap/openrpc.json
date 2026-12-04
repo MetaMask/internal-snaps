@@ -309,6 +309,7 @@
                   "code": {
                     "type": "string",
                     "enum": [
+                      "Invalid",
                       "InsufficientBalanceToCoverFee",
                       "InsufficientBalance"
                     ],
