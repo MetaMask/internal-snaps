@@ -1,4 +1,9 @@
 import type {
+  Asset,
+  AssetMetadata,
+  Caip19AssetId,
+} from '@metamask/assets-controller';
+import type {
   AssetsProvider,
   ExtendedKeyringAccount,
   ICache,
@@ -13,17 +18,14 @@ import type { Address } from '@solana/kit';
 import { address as asAddress } from '@solana/kit';
 import { BigNumber } from 'bignumber.js';
 
-import type { AssetEntity, NativeAsset, TokenAsset } from '../../../entities';
 import type { TokenApiClient } from '../../clients/token-api-client/TokenApiClient';
 import type { Network } from '../../constants/solana';
-import { SolanaCaip19Tokens } from '../../constants/solana';
+import { Networks, SolanaCaip19Tokens } from '../../constants/solana';
 import { useCache } from '../../utils/caching';
 import { fromTokenUnits } from '../../utils/fromTokenUnit';
 import { tokenAddressToCaip19 } from '../../utils/tokenAddressToCaip19';
 import type { ConfigProvider } from '../config';
 import type { SolanaConnection } from '../connection';
-import type { AssetMetadata } from './types';
-import { mapControllerAsset } from './utils/mapControllerAsset';
 
 /**
  * The fields of a token account that the service uses, kept serializable so
@@ -82,47 +84,36 @@ export class AssetsService {
    *
    * @param accountId - Keyring account ID.
    * @param assetId - CAIP-19 asset ID.
-   * @returns The mapped asset, or `null` when missing.
+   * @returns The controller asset, or `null` when missing.
    */
   async getAccountAssetByID(
     accountId: string,
     assetId: CaipAssetType,
-  ): Promise<AssetEntity | null> {
+  ): Promise<Asset | null> {
     const asset = await this.#assetsProvider.getAccountAssetByID(
       accountId,
       assetId,
     );
 
-    return asset ? mapControllerAsset(accountId, asset) : null;
+    return asset ?? null;
   }
 
   /**
    * Returns account assets for the given CAIP-19 IDs, keyed by asset ID.
-   * Missing assets are `null`.
    *
    * @param accountId - Keyring account ID.
    * @param assetIds - CAIP-19 asset IDs to resolve.
-   * @returns Assets keyed by CAIP-19 ID, `null` when missing.
+   * @returns Controller assets keyed by CAIP-19 ID.
    */
   async getAccountAssetsByIDs(
     accountId: string,
     assetIds: CaipAssetType[],
-  ): Promise<Record<CaipAssetType, AssetEntity | null>> {
+  ): Promise<Partial<Record<Caip19AssetId, Asset>>> {
     if (assetIds.length === 0) {
       return {};
     }
 
-    const assets = await this.#assetsProvider.getAccountAssetsByIDs(
-      accountId,
-      assetIds,
-    );
-
-    return Object.fromEntries(
-      assetIds.map((assetId) => {
-        const asset = assets[assetId];
-        return [assetId, asset ? mapControllerAsset(accountId, asset) : null];
-      }),
-    );
+    return this.#assetsProvider.getAccountAssetsByIDs(accountId, assetIds);
   }
 
   /**
@@ -135,15 +126,13 @@ export class AssetsService {
   async getAccountAssetsByScope(
     scope: CaipChainId,
     accountId: string,
-  ): Promise<AssetEntity[]> {
+  ): Promise<Asset[]> {
     const assets = await this.#assetsProvider.getAccountAssetsByScope(
       scope,
       accountId,
     );
 
-    return Object.values(assets).map((asset) =>
-      mapControllerAsset(accountId, asset),
-    );
+    return Object.values(assets);
   }
 
   /**
@@ -152,7 +141,7 @@ export class AssetsService {
    * @param accountId - Keyring account ID.
    * @returns The account assets across active networks.
    */
-  async getAccountAssets(accountId: string): Promise<AssetEntity[]> {
+  async getAccountAssets(accountId: string): Promise<Asset[]> {
     const scopes = await this.#configProvider.getActiveNetworks();
     const assets = await Promise.all(
       scopes.map(async (scope) =>
@@ -179,26 +168,7 @@ export class AssetsService {
           const metadata =
             await this.#assetsProvider.getAssetMetadata(assetType);
 
-          if (!metadata) {
-            return [assetType, null] as const;
-          }
-
-          return [
-            assetType,
-            {
-              name: metadata.name,
-              symbol: metadata.symbol,
-              fungible: true,
-              iconUrl: metadata.image ?? '',
-              units: [
-                {
-                  name: metadata.name,
-                  symbol: metadata.symbol,
-                  decimals: metadata.decimals,
-                },
-              ],
-            } satisfies FungibleAssetMetadata,
-          ] as const;
+          return [assetType, metadata ?? null] as const;
         } catch {
           return [assetType, null] as const;
         }
@@ -216,11 +186,11 @@ export class AssetsService {
    * never mistaken for the real balances.
    *
    * @param account - The account to fetch live assets for.
-   * @returns The live assets and balances of the account.
+   * @returns The live assets and balances of the account in controller format.
    */
   async fetchAccountAssetsFromRpc(
     account: ExtendedKeyringAccount,
-  ): Promise<AssetEntity[]> {
+  ): Promise<Asset[]> {
     const scopes = await this.#configProvider.getActiveNetworks();
 
     const [nativeAssets, tokenAccounts] = await Promise.all([
@@ -240,7 +210,7 @@ export class AssetsService {
       // is unavailable.
     }
 
-    const tokenAssetsByKey = new Map<string, TokenAsset>();
+    const tokenAssetsByKey = new Map<string, Asset>();
 
     for (const {
       assetType,
@@ -255,24 +225,36 @@ export class AssetsService {
       const uiAmount = uiAmountString ?? fromTokenUnits(amount, decimals);
 
       if (existingAsset) {
-        existingAsset.rawAmount = (
-          BigInt(existingAsset.rawAmount) + BigInt(amount)
-        ).toString();
-        existingAsset.uiAmount = new BigNumber(existingAsset.uiAmount)
+        existingAsset.balance.amount = new BigNumber(
+          existingAsset.balance.amount,
+        )
           .plus(uiAmount)
           .toFixed();
         continue;
       }
 
+      const metadata = tokenMetadata[assetType];
+
       tokenAssetsByKey.set(key, {
-        assetType,
-        keyringAccountId: account.id,
-        network: scope,
-        mint,
-        symbol: tokenMetadata[assetType]?.symbol ?? 'UNKNOWN',
-        decimals,
-        rawAmount: amount,
-        uiAmount,
+        id: assetType,
+        chainId: scope,
+        balance: {
+          amount: uiAmount,
+        },
+        metadata: {
+          type: 'spl',
+          name: metadata?.name ?? 'UNKNOWN',
+          symbol: metadata?.symbol ?? 'UNKNOWN',
+          decimals,
+          ...(metadata?.iconUrl ? { image: metadata.iconUrl } : {}),
+        },
+        price: {
+          assetPriceType: 'fungible',
+          price: 0,
+          lastUpdated: 0,
+          usdPrice: 0,
+        },
+        fiatValue: 0,
       });
     }
 
@@ -282,21 +264,33 @@ export class AssetsService {
   async #fetchNativeAsset(
     account: ExtendedKeyringAccount,
     scope: Network,
-  ): Promise<NativeAsset> {
+  ): Promise<Asset> {
     const { value } = await this.#connection
       .getRpc(scope)
       .getBalance(asAddress(account.address))
       .send();
 
+    const { symbol, decimals } = Networks[scope].nativeToken;
+
     return {
-      assetType: `${scope}/${SolanaCaip19Tokens.SOL}`,
-      keyringAccountId: account.id,
-      network: scope,
-      address: account.address,
-      symbol: 'SOL',
-      decimals: 9,
-      rawAmount: value.toString(),
-      uiAmount: fromTokenUnits(value, 9),
+      id: `${scope}/${SolanaCaip19Tokens.SOL}`,
+      chainId: scope,
+      balance: {
+        amount: fromTokenUnits(value, decimals),
+      },
+      metadata: {
+        type: 'native',
+        symbol,
+        name: 'Solana',
+        decimals,
+      },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
     };
   }
 

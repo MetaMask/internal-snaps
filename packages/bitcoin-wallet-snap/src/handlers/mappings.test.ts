@@ -5,6 +5,7 @@ import type {
   Amount,
   Txid,
   WalletTx,
+  LocalOutput,
 } from '@metamask/bitcoindevkit';
 import { Address } from '@metamask/bitcoindevkit';
 import {
@@ -22,6 +23,7 @@ import {
   mapPsbtToTransaction,
   mapToTransaction,
   mapToTransactionFees,
+  mapToUtxo,
 } from './mappings';
 
 /* eslint-disable @typescript-eslint/naming-convention */
@@ -652,5 +654,47 @@ describe('mapToTransaction', () => {
     } as unknown as WalletTx);
 
     expect(result.from).toStrictEqual([]);
+  });
+});
+
+describe('mapToUtxo', () => {
+  const createUtxo = (): LocalOutput =>
+    mock<LocalOutput>({
+      derivation_index: 3,
+      outpoint: { toString: () => 'txid:0' },
+      txout: {
+        value: { to_sat: () => 5000n },
+        script_pubkey: {
+          to_asm_string: () => 'asm-script',
+          to_hex_string: () => 'deadbeef',
+        },
+      },
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('maps a wallet UTXO to a keyring UTXO', () => {
+    vi.spyOn(Address, 'from_script').mockReturnValue({
+      toString: () => 'bc1qaddress',
+    } as unknown as Address);
+
+    expect(mapToUtxo(createUtxo(), 'bitcoin')).toStrictEqual({
+      derivationIndex: 3,
+      outpoint: 'txid:0',
+      value: '5000',
+      scriptPubkey: 'asm-script',
+      scriptPubkeyHex: 'deadbeef',
+      address: 'bc1qaddress',
+    });
+  });
+
+  it('leaves the address undefined when the script cannot be decoded', () => {
+    vi.spyOn(Address, 'from_script').mockImplementation(() => {
+      throw new Error('invalid script');
+    });
+
+    expect(mapToUtxo(createUtxo(), 'bitcoin').address).toBeUndefined();
   });
 });

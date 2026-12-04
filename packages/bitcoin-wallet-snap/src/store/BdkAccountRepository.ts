@@ -18,7 +18,6 @@ import type {
   BitcoinAccountRepository,
   BitcoinAccount,
   SnapClient,
-  Inscription,
   AccountState,
   AccountMetadata,
   SnapState,
@@ -70,7 +69,6 @@ function getAccountState(
 ): AccountState {
   return {
     wallet: walletData.to_json(),
-    inscriptions: [],
     derivationPath: account.derivationPath,
     metadata: getAccountMetadata(account),
   };
@@ -419,10 +417,7 @@ export class BdkAccountRepository implements BitcoinAccountRepository {
     return accounts;
   }
 
-  async update(
-    account: BitcoinAccount,
-    inscriptions?: Inscription[],
-  ): Promise<void> {
+  async update(account: BitcoinAccount): Promise<void> {
     const { id } = account;
 
     const newWalletData = account.takeStaged();
@@ -444,14 +439,6 @@ export class BdkAccountRepository implements BitcoinAccountRepository {
         return newWalletData.to_json();
       },
     );
-
-    // Inscriptions are overwritten and not merged
-    if (inscriptions) {
-      await this.#encryptedState.setKey(
-        `accounts.${id}.inscriptions`,
-        inscriptions,
-      );
-    }
   }
 
   async delete(id: string): Promise<void> {
@@ -468,32 +455,6 @@ export class BdkAccountRepository implements BitcoinAccountRepository {
       this.#unencryptedState.setKey(`derivationPaths.${derivationPath}`, null),
       this.#encryptedState.setKey(`accounts.${id}`, null),
     ]);
-  }
-
-  async fetchInscriptions(id: string): Promise<Inscription[] | null> {
-    const inscriptions = await this.#encryptedState.getKey<Inscription[]>(
-      `accounts.${id}.inscriptions`,
-    );
-    if (!inscriptions) {
-      return null;
-    }
-
-    return inscriptions;
-  }
-
-  async getFrozenUTXOs(id: string): Promise<string[]> {
-    const inscriptions = await this.#encryptedState.getKey<Inscription[]>(
-      `accounts.${id}.inscriptions`,
-    );
-    if (!inscriptions) {
-      return [];
-    }
-
-    return inscriptions.map((inscription) => {
-      // format: <txid>:<vout>:<offset>
-      const [txid, vout] = inscription.location.split(':');
-      return `${txid}:${vout}`;
-    });
   }
 
   #loadAccount(id: string, account: AccountState): BitcoinAccount {

@@ -47,9 +47,15 @@ export class AccountsSynchronizer {
       this.#logger.info('Synchronizing accounts', accountsToSync);
 
       const responses = await Promise.allSettled(
-        accountsToSync.map(async (account) =>
-          this.#assetsService.getAccountAssets(account.id),
-        ),
+        accountsToSync.map(async (account) => {
+          const accountAssets = await this.#assetsService.getAccountAssets(
+            account.id,
+          );
+          return accountAssets.map((asset) => ({
+            accountId: account.id,
+            asset,
+          }));
+        }),
       );
 
       const assets = responses.flatMap((item) =>

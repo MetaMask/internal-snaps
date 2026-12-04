@@ -30,5 +30,15 @@
    * them, so these must be root-relative globs rather than `./dist`-style paths. Also note
    * that a child configuration defining its own `exclude` replaces this one entirely.
    */
-  "exclude": ["**/dist", "**/coverage"]
+  "exclude": ["**/dist", "**/coverage"],
+  /**
+   * Ambient image module declarations, which `@metamask/snaps-sdk` stopped
+   * providing globally in v13. Every package needs them because `paths` pulls
+   * `@metamask/snap-networks-utils` source (and its `.svg` imports) into each
+   * program.
+   *
+   * NOTE: An inherited `files` makes `include` default to `[]`, so every
+   * package config must declare its own `include`.
+   */
+  "files": ["./types/images.d.ts"]
 }

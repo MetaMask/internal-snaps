@@ -539,11 +539,6 @@
       "count": 8
     }
   },
-  "packages/solana-wallet-snap/src/core/services/assets/utils/mapControllerAsset.ts": {
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/solana-wallet-snap/src/core/services/config/ConfigProvider.test.ts": {
     "vitest/no-conditional-in-test": {
       "count": 1
@@ -814,11 +809,6 @@
       "count": 4
     }
   },
-  "packages/solana-wallet-snap/src/core/services/transactions/TransactionsService.ts": {
-    "internal-snaps/no-in-operator": {
-      "count": 2
-    }
-  },
   "packages/solana-wallet-snap/src/core/services/transactions/utils/isSpam.test.ts": {
     "vitest/no-conditional-in-test": {
       "count": 2
@@ -1067,7 +1057,7 @@
   },
   "packages/solana-wallet-snap/src/features/confirmation/components/TransactionDetails/TransactionDetails.tsx": {
     "typescript/no-unsafe-return": {
-      "count": 8
+      "count": 3
     }
   },
   "packages/solana-wallet-snap/src/features/confirmation/utils/analyzeFeePayment.ts": {

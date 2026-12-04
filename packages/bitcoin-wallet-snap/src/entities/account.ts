@@ -16,7 +16,6 @@ import type {
   Address,
 } from '@metamask/bitcoindevkit';
 
-import type { Inscription } from './meta-protocols';
 import type { TransactionBuilder } from './transaction';
 
 /**
@@ -376,9 +375,8 @@ export type BitcoinAccountRepository = {
    * Update an account.
    *
    * @param account - Bitcoin account.
-   * @param inscriptions - List of inscriptions.
    */
-  update(account: BitcoinAccount, inscriptions?: Inscription[]): Promise<void>;
+  update(account: BitcoinAccount): Promise<void>;
 
   /**
    * Delete an account.
@@ -387,14 +385,6 @@ export type BitcoinAccountRepository = {
    * @returns true if the account has been deleted.
    */
   delete(id: string): Promise<void>;
-
-  /**
-   * Get the list of frozen UTXO outpoints of an account.
-   *
-   * @param id - Account ID.
-   * @returns the frozen UTXO outpoints.
-   */
-  getFrozenUTXOs(id: string): Promise<string[]>;
 };
 
 const Purpose = {

@@ -156,7 +156,7 @@ function mockSuccessfulRpc(connection: SolanaConnection): void {
 
 describe('AssetsService', () => {
   describe('getAssetsMetadata', () => {
-    it('maps controller metadata to the fungible metadata shape', async () => {
+    it('returns controller metadata directly', async () => {
       const { assetsService, mockAssetsProvider } =
         createAssetsServiceContext();
       const controllerMetadata: CoreAssetMetadata = {
@@ -175,30 +175,7 @@ describe('AssetsService', () => {
       expect(mockAssetsProvider.getAssetMetadata).toHaveBeenCalledWith(
         USDC_MAINNET_ASSET_ID,
       );
-      expect(metadata[USDC_MAINNET_ASSET_ID]).toStrictEqual({
-        name: 'USD Coin',
-        symbol: 'USDC',
-        fungible: true,
-        iconUrl: 'https://example.com/usdc.png',
-        units: [{ name: 'USD Coin', symbol: 'USDC', decimals: 6 }],
-      });
-    });
-
-    it('uses an empty icon when the controller metadata has no image', async () => {
-      const { assetsService, mockAssetsProvider } =
-        createAssetsServiceContext();
-      mockAssetsProvider.getAssetMetadata.mockResolvedValue({
-        type: 'spl',
-        name: 'USD Coin',
-        symbol: 'USDC',
-        decimals: 6,
-      });
-
-      const metadata = await assetsService.getAssetsMetadata([
-        USDC_MAINNET_ASSET_ID,
-      ]);
-
-      expect(metadata[USDC_MAINNET_ASSET_ID]?.iconUrl).toBe('');
+      expect(metadata[USDC_MAINNET_ASSET_ID]).toStrictEqual(controllerMetadata);
     });
 
     it('returns null for assets the controller cannot resolve', async () => {
@@ -227,12 +204,13 @@ describe('AssetsService', () => {
   });
 
   describe('getAccountAssetByID', () => {
-    it('maps a controller asset to an AssetEntity', async () => {
+    it('returns the controller asset directly', async () => {
       const { assetsService, mockAssetsProvider } =
         createAssetsServiceContext();
-      mockAssetsProvider.getAccountAssetByID.mockResolvedValue(
-        createControllerAsset({ id: SOL_MAINNET_ASSET_ID }),
-      );
+      const controllerAsset = createControllerAsset({
+        id: SOL_MAINNET_ASSET_ID,
+      });
+      mockAssetsProvider.getAccountAssetByID.mockResolvedValue(controllerAsset);
 
       const asset = await assetsService.getAccountAssetByID(
         ACCOUNT_ID,
@@ -243,16 +221,7 @@ describe('AssetsService', () => {
         ACCOUNT_ID,
         SOL_MAINNET_ASSET_ID,
       );
-      expect(asset).toStrictEqual({
-        assetType: SOL_MAINNET_ASSET_ID,
-        keyringAccountId: ACCOUNT_ID,
-        network: Network.Mainnet,
-        address: '',
-        symbol: 'SOL',
-        decimals: 9,
-        rawAmount: '1000000000',
-        uiAmount: '1',
-      });
+      expect(asset).toStrictEqual(controllerAsset);
     });
 
     it('returns null when the controller has no matching asset', async () => {
@@ -268,13 +237,12 @@ describe('AssetsService', () => {
   });
 
   describe('getAccountAssetsByIDs', () => {
-    it('returns mapped assets keyed by ID, with null for missing IDs', async () => {
+    it('returns controller assets keyed by ID', async () => {
       const { assetsService, mockAssetsProvider } =
         createAssetsServiceContext();
+      const solAsset = createControllerAsset({ id: SOL_MAINNET_ASSET_ID });
       mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({
-        [SOL_MAINNET_ASSET_ID]: createControllerAsset({
-          id: SOL_MAINNET_ASSET_ID,
-        }),
+        [SOL_MAINNET_ASSET_ID]: solAsset,
       });
 
       const assets = await assetsService.getAccountAssetsByIDs(ACCOUNT_ID, [
@@ -286,8 +254,9 @@ describe('AssetsService', () => {
         ACCOUNT_ID,
         [SOL_MAINNET_ASSET_ID, USDC_MAINNET_ASSET_ID],
       );
-      expect(assets[SOL_MAINNET_ASSET_ID]?.uiAmount).toBe('1');
-      expect(assets[USDC_MAINNET_ASSET_ID]).toBeNull();
+      expect(assets).toStrictEqual({
+        [SOL_MAINNET_ASSET_ID]: solAsset,
+      });
     });
 
     it('returns an empty record without reading the controller for an empty request', async () => {
@@ -302,19 +271,19 @@ describe('AssetsService', () => {
   });
 
   describe('getAccountAssetsByScope', () => {
-    it('maps every controller asset for the requested scope', async () => {
+    it('returns controller assets for the requested scope', async () => {
       const { assetsService, mockAssetsProvider } =
         createAssetsServiceContext();
+      const solAsset = createControllerAsset({ id: SOL_MAINNET_ASSET_ID });
+      const usdcAsset = createControllerAsset({
+        id: USDC_MAINNET_ASSET_ID,
+        symbol: 'USDC',
+        decimals: 6,
+        amount: '123.456789',
+      });
       mockAssetsProvider.getAccountAssetsByScope.mockResolvedValue({
-        [SOL_MAINNET_ASSET_ID]: createControllerAsset({
-          id: SOL_MAINNET_ASSET_ID,
-        }),
-        [USDC_MAINNET_ASSET_ID]: createControllerAsset({
-          id: USDC_MAINNET_ASSET_ID,
-          symbol: 'USDC',
-          decimals: 6,
-          amount: '123.456789',
-        }),
+        [SOL_MAINNET_ASSET_ID]: solAsset,
+        [USDC_MAINNET_ASSET_ID]: usdcAsset,
       });
 
       const assets = await assetsService.getAccountAssetsByScope(
@@ -326,12 +295,7 @@ describe('AssetsService', () => {
         Network.Mainnet,
         ACCOUNT_ID,
       );
-      expect(assets.map((asset) => asset.assetType).sort()).toStrictEqual(
-        [SOL_MAINNET_ASSET_ID, USDC_MAINNET_ASSET_ID].sort(),
-      );
-      expect(
-        assets.every((asset) => asset.keyringAccountId === ACCOUNT_ID),
-      ).toBe(true);
+      expect(assets).toStrictEqual([solAsset, usdcAsset]);
     });
   });
 
@@ -339,17 +303,19 @@ describe('AssetsService', () => {
     it('concatenates assets from the active networks', async () => {
       const { assetsService, mockAssetsProvider, mockConfigProvider } =
         createAssetsServiceContext();
+      const solMainnetAsset = createControllerAsset({
+        id: SOL_MAINNET_ASSET_ID,
+      });
+      const solDevnetAsset = createControllerAsset({
+        id: SOL_DEVNET_ASSET_ID,
+        chainId: Network.Devnet,
+      });
       const assetsByScope = {
         [Network.Mainnet]: {
-          [SOL_MAINNET_ASSET_ID]: createControllerAsset({
-            id: SOL_MAINNET_ASSET_ID,
-          }),
+          [SOL_MAINNET_ASSET_ID]: solMainnetAsset,
         },
         [Network.Devnet]: {
-          [SOL_DEVNET_ASSET_ID]: createControllerAsset({
-            id: SOL_DEVNET_ASSET_ID,
-            chainId: Network.Devnet,
-          }),
+          [SOL_DEVNET_ASSET_ID]: solDevnetAsset,
         },
       };
       mockAssetsProvider.getAccountAssetsByScope.mockImplementation(
@@ -371,10 +337,7 @@ describe('AssetsService', () => {
         Network.Devnet,
         ACCOUNT_ID,
       );
-      expect(assets.map((asset) => asset.assetType)).toStrictEqual([
-        SOL_MAINNET_ASSET_ID,
-        SOL_DEVNET_ASSET_ID,
-      ]);
+      expect(assets).toStrictEqual([solMainnetAsset, solDevnetAsset]);
     });
 
     it('rejects when any active scope read fails', async () => {
@@ -391,7 +354,7 @@ describe('AssetsService', () => {
   });
 
   describe('fetchAccountAssetsFromRpc', () => {
-    it('fetches the native and token assets of the active networks', async () => {
+    it('fetches the native and token assets of the active networks in controller format', async () => {
       const {
         assetsService,
         mockConfigProvider,
@@ -401,11 +364,11 @@ describe('AssetsService', () => {
       mockConfigProvider.getActiveNetworks.mockResolvedValue([Network.Mainnet]);
       mockTokenApiClient.getTokensMetadata.mockResolvedValue({
         [KnownCaip19Id.UsdcMainnet]: {
-          name: 'USDC',
+          name: 'USD Coin',
           symbol: 'USDC',
           fungible: true,
-          iconUrl: '',
-          units: [{ name: 'USDC', symbol: 'USDC', decimals: 6 }],
+          iconUrl: 'https://example.com/usdc.png',
+          units: [{ name: 'USD Coin', symbol: 'USDC', decimals: 6 }],
         },
       });
       mockSuccessfulRpc(mockConnection);
@@ -421,34 +384,65 @@ describe('AssetsService', () => {
       ]);
       expect(assets).toStrictEqual([
         {
-          assetType: KnownCaip19Id.SolMainnet,
-          keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          network: Network.Mainnet,
-          address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address,
-          symbol: 'SOL',
-          decimals: 9,
-          rawAmount: '123456789',
-          uiAmount: '0.123456789',
+          id: KnownCaip19Id.SolMainnet,
+          chainId: Network.Mainnet,
+          balance: {
+            amount: '0.123456789',
+          },
+          metadata: {
+            type: 'native',
+            symbol: 'SOL',
+            name: 'Solana',
+            decimals: 9,
+          },
+          price: {
+            assetPriceType: 'fungible',
+            price: 0,
+            lastUpdated: 0,
+            usdPrice: 0,
+          },
+          fiatValue: 0,
         },
         {
-          assetType: KnownCaip19Id.UsdcMainnet,
-          keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          network: Network.Mainnet,
-          mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-          symbol: 'USDC',
-          decimals: 6,
-          rawAmount: '123456789',
-          uiAmount: '123.456789',
+          id: KnownCaip19Id.UsdcMainnet,
+          chainId: Network.Mainnet,
+          balance: {
+            amount: '123.456789',
+          },
+          metadata: {
+            type: 'spl',
+            name: 'USD Coin',
+            symbol: 'USDC',
+            decimals: 6,
+            image: 'https://example.com/usdc.png',
+          },
+          price: {
+            assetPriceType: 'fungible',
+            price: 0,
+            lastUpdated: 0,
+            usdPrice: 0,
+          },
+          fiatValue: 0,
         },
         {
-          assetType: KnownCaip19Id.Ai16zMainnet,
-          keyringAccountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-          network: Network.Mainnet,
-          mint: 'HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC',
-          symbol: 'UNKNOWN',
-          decimals: 9,
-          rawAmount: '987654321',
-          uiAmount: '987.654321',
+          id: KnownCaip19Id.Ai16zMainnet,
+          chainId: Network.Mainnet,
+          balance: {
+            amount: '987.654321',
+          },
+          metadata: {
+            type: 'spl',
+            name: 'UNKNOWN',
+            symbol: 'UNKNOWN',
+            decimals: 9,
+          },
+          price: {
+            assetPriceType: 'fungible',
+            price: 0,
+            lastUpdated: 0,
+            usdPrice: 0,
+          },
+          fiatValue: 0,
         },
       ]);
     });
@@ -492,9 +486,8 @@ describe('AssetsService', () => {
 
       expect(assets).toContainEqual(
         expect.objectContaining({
-          mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-          rawAmount: '124456789',
-          uiAmount: '124.456789',
+          id: KnownCaip19Id.UsdcMainnet,
+          balance: { amount: '124.456789' },
         }),
       );
     });
@@ -518,9 +511,11 @@ describe('AssetsService', () => {
 
       expect(assets).toContainEqual(
         expect.objectContaining({
-          assetType: KnownCaip19Id.UsdcMainnet,
-          symbol: 'UNKNOWN',
-          rawAmount: '123456789',
+          id: KnownCaip19Id.UsdcMainnet,
+          balance: { amount: '123.456789' },
+          metadata: expect.objectContaining({
+            symbol: 'UNKNOWN',
+          }),
         }),
       );
     });

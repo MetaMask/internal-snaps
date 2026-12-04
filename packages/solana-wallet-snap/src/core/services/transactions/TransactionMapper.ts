@@ -1,3 +1,4 @@
+import type { AssetMetadata } from '@metamask/assets-controller';
 import type { Transaction } from '@metamask/keyring-api';
 import { TransactionStatus, TransactionType } from '@metamask/keyring-api';
 import type {
@@ -24,7 +25,6 @@ import type { SolanaTransaction } from '../../types/solana';
 import { lamportsToSol } from '../../utils/conversion';
 import { trackError } from '../../utils/errors';
 import { tokenAddressToCaip19 } from '../../utils/tokenAddressToCaip19';
-import type { AssetMetadata } from '../assets/types';
 
 export class TransactionMapper {
   readonly #tokenHelper: TokenHelper;

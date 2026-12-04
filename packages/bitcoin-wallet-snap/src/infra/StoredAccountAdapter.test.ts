@@ -24,7 +24,6 @@ describe('StoredAccountAdapter', () => {
   const mockAccountState: AccountState & { metadata: AccountMetadata } = {
     derivationPath: ['entropy', "84'", "0'", "0'"],
     wallet: '{"mywallet":"data"}',
-    inscriptions: [],
     metadata: mockMetadata,
   };
 
@@ -40,7 +39,6 @@ describe('StoredAccountAdapter', () => {
       const accountWithoutMetadata: AccountState = {
         derivationPath: mockAccountState.derivationPath,
         wallet: mockAccountState.wallet,
-        inscriptions: [],
       };
 
       expect(StoredAccountAdapter.canLoad(accountWithoutMetadata)).toBe(false);
