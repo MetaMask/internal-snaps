@@ -56,6 +56,33 @@ const isSolAmountLowerThanThreshold: SpamDetector = (
 };
 
 /**
+ * Spam Detector #2: It categorizes receive transactions that only receive zero amounts (of any fungible asset) as spam.
+ *
+ * @param transaction - The transaction to evaluate.
+ * @param account - The account associated with the transaction.
+ * @returns Whether the transaction only receives zero amounts to the account (true = spam).
+ */
+const isZeroAmountReceive: SpamDetector = (transaction, account): boolean => {
+  const { to, type } = transaction;
+  const { address } = account;
+
+  if (type !== TransactionType.Receive) {
+    return false;
+  }
+
+  const receivedItems = to.filter((toItem) => toItem.address === address);
+
+  return (
+    receivedItems.length > 0 &&
+    receivedItems.every(
+      (toItem) =>
+        toItem.asset?.fungible === true &&
+        new BigNumber(toItem.asset.amount).isZero(),
+    )
+  );
+};
+
+/**
  * Evaluates the legitimacy of a transaction based on various detectors.
  *
  * @param transaction - The transaction to evaluate.
@@ -68,6 +95,7 @@ export function isSpam(
 ): boolean {
   const detectors: SpamDetector[] = [
     isSolAmountLowerThanThreshold,
+    isZeroAmountReceive,
     // Register more detectors here.
   ];
 
