@@ -6,7 +6,6 @@ import type {
 } from '@metamask/bitcoindevkit';
 import {
   TxOrdering,
-  OutPoint,
   Address,
   Amount,
   FeeRate,
@@ -80,18 +79,6 @@ export class BdkTxBuilderAdapter implements TransactionBuilder {
 
   drainToByScript(scriptPubKey: ScriptBuf): BdkTxBuilderAdapter {
     this.#builder = this.#builder.drain_to(scriptPubKey);
-    return this;
-  }
-
-  unspendable(unspendable: string[]): BdkTxBuilderAdapter {
-    // Avoid calling WASM if there are no unspendable UTXOs
-    if (unspendable.length) {
-      const outpoints = unspendable.map((outpoint) =>
-        OutPoint.from_string(outpoint),
-      );
-      this.#builder = this.#builder.unspendable(outpoints);
-    }
-
     return this;
   }
 

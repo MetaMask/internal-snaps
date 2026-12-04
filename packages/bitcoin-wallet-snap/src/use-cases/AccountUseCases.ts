@@ -24,7 +24,6 @@ import type {
   BlockchainClient,
   ConfirmationRepository,
   Logger,
-  MetaProtocolsClient,
   SnapClient,
   SyncResult,
 } from '../entities';
@@ -236,8 +235,6 @@ export class AccountUseCases {
 
   readonly #chain: BlockchainClient;
 
-  readonly #metaProtocols: MetaProtocolsClient | undefined;
-
   readonly #fallbackFeeRate: number;
 
   readonly #targetBlocksConfirmation: number;
@@ -254,7 +251,6 @@ export class AccountUseCases {
     chain: BlockchainClient,
     fallbackFeeRate: number,
     targetBlocksConfirmation: number,
-    metaProtocols?: MetaProtocolsClient,
   ) {
     this.#logger = logger;
     this.#snapClient = snapClient;
@@ -263,7 +259,6 @@ export class AccountUseCases {
     this.#chain = chain;
     this.#fallbackFeeRate = fallbackFeeRate;
     this.#targetBlocksConfirmation = targetBlocksConfirmation;
-    this.#metaProtocols = metaProtocols;
   }
 
   async list(): Promise<BitcoinAccount[]> {
@@ -504,15 +499,7 @@ export class AccountUseCases {
     await this.#chain.sync(account);
     const txsAfterSync = account.listTransactions();
 
-    // If new transactions appeared, fetch inscriptions; otherwise, just update.
-    if (txsAfterSync.length > txsBeforeSync.length) {
-      const inscriptions = this.#metaProtocols
-        ? await this.#metaProtocols.fetchInscriptions(account)
-        : [];
-      await this.#repository.update(account, inscriptions);
-    } else {
-      await this.#repository.update(account);
-    }
+    await this.#repository.update(account);
 
     // Create a map for quick lookup of transactions before sync
     const txMapBefore = new Map<string, WalletTx>();
@@ -593,10 +580,7 @@ export class AccountUseCases {
 
     await this.#chain.fullScan(account);
 
-    const inscriptions = this.#metaProtocols
-      ? await this.#metaProtocols.fetchInscriptions(account)
-      : [];
-    await this.#repository.update(account, inscriptions);
+    await this.#repository.update(account);
 
     const transactionsToNotify = account.listTransactions();
 
@@ -786,14 +770,12 @@ export class AccountUseCases {
     }
     this.#checkCapability(account, AccountCapability.SendTransfer);
 
-    const frozenUTXOs = await this.#repository.getFrozenUTXOs(account.id);
     const feeRateToUse = feeRate ?? (await this.getFallbackFeeRate(account));
 
     // Build PSBT with the recipient as output
     const psbt = account
       .buildTx()
       .feeRate(feeRateToUse)
-      .unspendable(frozenUTXOs)
       .addRecipient(recipient.amount, recipient.address)
       .finish();
 
@@ -1015,10 +997,6 @@ export class AccountUseCases {
     }
   }
 
-  async getFrozenUTXOs(accountId: string): Promise<string[]> {
-    return this.#repository.getFrozenUTXOs(accountId);
-  }
-
   async getFallbackFeeRate(account: BitcoinAccount): Promise<number> {
     const feeEstimates = await this.#chain.getFeeEstimates(account.network);
     return resolveFeeRate(
@@ -1032,7 +1010,6 @@ export class AccountUseCases {
     templatePsbt: Psbt,
     feeRate?: number,
   ): Promise<Psbt> {
-    const frozenUTXOs = await this.#repository.getFrozenUTXOs(account.id);
     const feeRateToUse = feeRate ?? (await this.getFallbackFeeRate(account));
 
     const templateOutputs = templatePsbt.unsigned_tx.output;
@@ -1046,11 +1023,7 @@ export class AccountUseCases {
     let drainConfigured = drainOutput !== undefined;
     let builtPsbt: Psbt;
     try {
-      let builder = account
-        .buildTx()
-        .feeRate(feeRateToUse)
-        .unspendable(frozenUTXOs)
-        .untouchedOrdering(); // we need to strictly adhere to the template output order. Many protocols use the order (e.g: 1: deposit, 2: OP_RETURN, 3: change)
+      let builder = account.buildTx().feeRate(feeRateToUse).untouchedOrdering(); // we need to strictly adhere to the template output order. Many protocols use the order (e.g: 1: deposit, 2: OP_RETURN, 3: change)
 
       for (const txout of templateOutputs) {
         if (txout === drainOutput) {
@@ -1067,11 +1040,7 @@ export class AccountUseCases {
       if (builtPsbt.unsigned_tx.output.length < templateOutputs.length) {
         // Second attempt: use fixed recipients for all outputs, so no drain is configured
         drainConfigured = false;
-        builder = account
-          .buildTx()
-          .feeRate(feeRateToUse)
-          .unspendable(frozenUTXOs)
-          .untouchedOrdering();
+        builder = account.buildTx().feeRate(feeRateToUse).untouchedOrdering();
 
         for (const txout of templateOutputs) {
           builder = builder.addRecipientByScript(

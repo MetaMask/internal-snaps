@@ -25,9 +25,7 @@ import type {
   BitcoinAccountRepository,
   BlockchainClient,
   ConfirmationRepository,
-  Inscription,
   Logger,
-  MetaProtocolsClient,
   SnapClient,
   TransactionBuilder,
 } from '../entities';
@@ -53,7 +51,6 @@ describe('AccountUseCases', () => {
   const mockRepository = mock<BitcoinAccountRepository>();
   const mockConfirmationRepository = mock<ConfirmationRepository>();
   const mockChain = mock<BlockchainClient>();
-  const mockMetaProtocols = mock<MetaProtocolsClient>();
   const fallbackFeeRate = 5.0;
   const targetBlocksConfirmation = 3;
 
@@ -65,7 +62,6 @@ describe('AccountUseCases', () => {
     mockChain,
     fallbackFeeRate,
     targetBlocksConfirmation,
-    mockMetaProtocols,
   );
 
   /**
@@ -499,24 +495,16 @@ describe('AccountUseCases', () => {
     });
 
     it('synchronizes with new transactions', async () => {
-      const mockInscriptions = mock<Inscription[]>();
       const mockTransaction = mock<WalletTx>();
       mockAccount.listTransactions
         .mockReturnValueOnce([])
         .mockReturnValueOnce([mockTransaction]);
-      mockMetaProtocols.fetchInscriptions.mockResolvedValue(mockInscriptions);
 
       const result = await useCases.synchronize(mockAccount, 'test');
 
       expect(mockChain.sync).toHaveBeenCalledWith(mockAccount);
       expect(mockAccount.listTransactions).toHaveBeenCalledTimes(2);
-      expect(mockMetaProtocols.fetchInscriptions).toHaveBeenCalledWith(
-        mockAccount,
-      );
-      expect(mockRepository.update).toHaveBeenCalledWith(
-        mockAccount,
-        mockInscriptions,
-      );
+      expect(mockRepository.update).toHaveBeenCalledWith(mockAccount);
       expect(mockSnapClient.emitTrackingEvent).toHaveBeenCalledWith(
         TrackingSnapEvent.TransactionReceived,
         mockAccount,
@@ -653,21 +641,13 @@ describe('AccountUseCases', () => {
       mockAccount.listTransactions
         .mockReturnValueOnce([mockTxPending, mockTxPreviouslyConfirmed])
         .mockReturnValueOnce([mockTxConfirmed, mockTxNew, mockTxReorged]);
-      const mockInscriptions = mock<Inscription[]>();
-      mockMetaProtocols.fetchInscriptions.mockResolvedValue(mockInscriptions);
       const origin = 'test';
 
       const result = await useCases.synchronize(mockAccount, origin);
 
       expect(mockChain.sync).toHaveBeenCalledWith(mockAccount);
       expect(mockAccount.listTransactions).toHaveBeenCalledTimes(2);
-      expect(mockMetaProtocols.fetchInscriptions).toHaveBeenCalledWith(
-        mockAccount,
-      );
-      expect(mockRepository.update).toHaveBeenCalledWith(
-        mockAccount,
-        mockInscriptions,
-      );
+      expect(mockRepository.update).toHaveBeenCalledWith(mockAccount);
 
       // Check for TransactionFinalized event for confirmed transaction
       expect(mockSnapClient.emitTrackingEvent).toHaveBeenCalledWith(
@@ -758,36 +738,13 @@ describe('AccountUseCases', () => {
       expect(mockRepository.update).toHaveBeenCalled();
     });
 
-    it('does not synchronize assets if utxo protection is disabled', async () => {
-      const testUseCases = new AccountUseCases(
-        mockLogger,
-        mockSnapClient,
-        mockRepository,
-        mockConfirmationRepository,
-        mockChain,
-        fallbackFeeRate,
-        targetBlocksConfirmation,
-        undefined,
-      );
-      const mockTransaction = mock<WalletTx>();
-      mockAccount.listTransactions
-        .mockReturnValueOnce([])
-        .mockReturnValueOnce([mockTransaction]);
-
-      await testUseCases.synchronize(mockAccount, 'test');
-
-      expect(mockMetaProtocols.fetchInscriptions).not.toHaveBeenCalled();
-    });
-
     it('continues synchronization when tracking events fail', async () => {
       const mockTransaction = mock<WalletTx>();
-      const mockInscriptions = mock<Inscription[]>();
       const trackingError = new Error('Tracking service unavailable');
 
       mockAccount.listTransactions
         .mockReturnValueOnce([])
         .mockReturnValueOnce([mockTransaction]);
-      mockMetaProtocols.fetchInscriptions.mockResolvedValue(mockInscriptions);
       mockSnapClient.emitTrackingEvent.mockImplementation(async () => {
         mockLogger.error(
           `Failed to track event: ${TrackingSnapEvent.TransactionReceived}`,
@@ -800,13 +757,7 @@ describe('AccountUseCases', () => {
       // core synchronization functionality should still work
       expect(mockChain.sync).toHaveBeenCalledWith(mockAccount);
       expect(mockAccount.listTransactions).toHaveBeenCalledTimes(2);
-      expect(mockMetaProtocols.fetchInscriptions).toHaveBeenCalledWith(
-        mockAccount,
-      );
-      expect(mockRepository.update).toHaveBeenCalledWith(
-        mockAccount,
-        mockInscriptions,
-      );
+      expect(mockRepository.update).toHaveBeenCalledWith(mockAccount);
 
       // tracking should have been attempted
       expect(mockSnapClient.emitTrackingEvent).toHaveBeenCalledWith(
@@ -835,7 +786,6 @@ describe('AccountUseCases', () => {
     const mockAccount = mock<BitcoinAccount>({
       id: 'some-id',
     });
-    const mockInscriptions = mock<Inscription[]>();
     const mockTransactions: WalletTx[] = [mock<WalletTx>()];
 
     beforeEach(() => {
@@ -850,19 +800,12 @@ describe('AccountUseCases', () => {
 
     it('performs a full scan', async () => {
       mockAccount.listTransactions.mockReturnValue(mockTransactions);
-      mockMetaProtocols.fetchInscriptions.mockResolvedValue(mockInscriptions);
       mockChain.getTransactionSenders.mockResolvedValue([]);
 
       const result = await useCases.fullScan(mockAccount);
 
       expect(mockChain.fullScan).toHaveBeenCalledWith(mockAccount);
-      expect(mockMetaProtocols.fetchInscriptions).toHaveBeenCalledWith(
-        mockAccount,
-      );
-      expect(mockRepository.update).toHaveBeenCalledWith(
-        mockAccount,
-        mockInscriptions,
-      );
+      expect(mockRepository.update).toHaveBeenCalledWith(mockAccount);
       expect(result).toStrictEqual({
         account: mockAccount,
         transactionsToNotify: mockTransactions,
@@ -879,45 +822,15 @@ describe('AccountUseCases', () => {
       expect(mockChain.fullScan).toHaveBeenCalled();
     });
 
-    it('propagates an error if fetchInscriptions fails', async () => {
-      mockChain.fullScan.mockResolvedValue();
-      const error = new Error('fetchInscriptions failed');
-      mockMetaProtocols.fetchInscriptions.mockRejectedValue(error);
-
-      await expect(useCases.fullScan(mockAccount)).rejects.toBe(error);
-
-      expect(mockChain.fullScan).toHaveBeenCalled();
-      expect(mockMetaProtocols.fetchInscriptions).toHaveBeenCalled();
-    });
-
     it('propagates an error if the repository update fails', async () => {
       mockChain.fullScan.mockResolvedValue();
-      mockMetaProtocols.fetchInscriptions.mockResolvedValue(mockInscriptions);
       const error = new Error('Update failed');
       mockRepository.update.mockRejectedValue(error);
 
       await expect(useCases.fullScan(mockAccount)).rejects.toBe(error);
 
       expect(mockChain.fullScan).toHaveBeenCalled();
-      expect(mockMetaProtocols.fetchInscriptions).toHaveBeenCalled();
       expect(mockRepository.update).toHaveBeenCalled();
-    });
-
-    it('does not scan for assets if utxo protection is disabled', async () => {
-      const testUseCases = new AccountUseCases(
-        mockLogger,
-        mockSnapClient,
-        mockRepository,
-        mockConfirmationRepository,
-        mockChain,
-        fallbackFeeRate,
-        targetBlocksConfirmation,
-        undefined,
-      );
-
-      await testUseCases.fullScan(mockAccount);
-
-      expect(mockMetaProtocols.fetchInscriptions).not.toHaveBeenCalled();
     });
 
     it('resolves senders for the scanned transactions', async () => {
@@ -925,7 +838,6 @@ describe('AccountUseCases', () => {
         txid: { toString: () => 'txid-receive' },
       });
       mockAccount.listTransactions.mockReturnValue([scannedTx]);
-      mockMetaProtocols.fetchInscriptions.mockResolvedValue(mockInscriptions);
       mockChain.getTransactionSenders.mockResolvedValue(['bc1qsender']);
 
       const result = await useCases.fullScan(mockAccount);
@@ -1238,7 +1150,6 @@ describe('AccountUseCases', () => {
       drainToByScript: vi.fn(),
       drainWallet: vi.fn(),
       finish: vi.fn(),
-      unspendable: vi.fn(),
     });
 
     beforeEach(() => {
@@ -1253,7 +1164,6 @@ describe('AccountUseCases', () => {
       mockTxBuilder.drainToByScript.mockReturnThis();
       mockTxBuilder.untouchedOrdering.mockReturnThis();
       mockTxBuilder.finish.mockReturnValue(mockFilledPsbt);
-      mockTxBuilder.unspendable.mockReturnThis();
       mockChain.getFeeEstimates.mockResolvedValue(mockFeeEstimates);
       stubSentAmount(mockAccount);
     });
@@ -1604,7 +1514,6 @@ describe('AccountUseCases', () => {
     const mockFeeEstimates = mock<FeeEstimates>({
       get: () => mockFeeRate,
     });
-    const mockFrozenUTXOs = ['utxo1', 'utxo2'];
     const mockFilledPsbt = mock<Psbt>({
       unsigned_tx: {
         output: [mockOutput],
@@ -1616,19 +1525,16 @@ describe('AccountUseCases', () => {
       drainToByScript: vi.fn(),
       drainWallet: vi.fn(),
       finish: vi.fn(),
-      unspendable: vi.fn(),
     });
 
     beforeEach(() => {
       mockRepository.get.mockResolvedValue(mockAccount);
-      mockRepository.getFrozenUTXOs.mockResolvedValue(mockFrozenUTXOs);
       mockAccount.buildTx.mockReturnValue(mockTxBuilder);
       mockTxBuilder.addRecipientByScript.mockReturnThis();
       mockTxBuilder.feeRate.mockReturnThis();
       mockTxBuilder.drainToByScript.mockReturnThis();
       mockTxBuilder.untouchedOrdering.mockReturnThis();
       mockTxBuilder.finish.mockReturnValue(mockFilledPsbt);
-      mockTxBuilder.unspendable.mockReturnThis();
       mockChain.getFeeEstimates.mockResolvedValue(mockFeeEstimates);
     });
 
@@ -1644,13 +1550,9 @@ describe('AccountUseCases', () => {
       const psbt = await useCases.fillPsbt('account-id', mockTemplatePsbt);
 
       expect(mockRepository.get).toHaveBeenCalledWith('account-id');
-      expect(mockRepository.getFrozenUTXOs).toHaveBeenCalledWith(
-        mockAccount.id,
-      );
       expect(mockChain.getFeeEstimates).toHaveBeenCalledWith(
         mockAccount.network,
       );
-      expect(mockTxBuilder.unspendable).toHaveBeenCalledWith(mockFrozenUTXOs);
       expect(mockTxBuilder.addRecipientByScript).toHaveBeenCalledWith(
         mockOutput.value,
         mockOutput.script_pubkey,
@@ -2142,7 +2044,6 @@ describe('AccountUseCases', () => {
     const mockFeeEstimates = mock<FeeEstimates>({
       get: () => mockFeeRate,
     });
-    const mockFrozenUTXOs = ['utxo1', 'utxo2'];
     const mockFilledPsbt = mock<Psbt>({
       unsigned_tx: {
         output: [mockOutput],
@@ -2153,19 +2054,16 @@ describe('AccountUseCases', () => {
       feeRate: vi.fn(),
       drainToByScript: vi.fn(),
       finish: vi.fn(),
-      unspendable: vi.fn(),
     });
 
     beforeEach(() => {
       mockRepository.get.mockResolvedValue(mockAccount);
-      mockRepository.getFrozenUTXOs.mockResolvedValue(mockFrozenUTXOs);
       mockAccount.buildTx.mockReturnValue(mockTxBuilder);
       mockTxBuilder.addRecipientByScript.mockReturnThis();
       mockTxBuilder.feeRate.mockReturnThis();
       mockTxBuilder.drainToByScript.mockReturnThis();
       mockTxBuilder.untouchedOrdering.mockReturnThis();
       mockTxBuilder.finish.mockReturnValue(mockFilledPsbt);
-      mockTxBuilder.unspendable.mockReturnThis();
       mockFilledPsbt.fee.mockReturnValue(mockFee);
       mockChain.getFeeEstimates.mockResolvedValue(mockFeeEstimates);
     });
@@ -2182,9 +2080,7 @@ describe('AccountUseCases', () => {
       const fee = await useCases.computeFee('account-id', mockTemplatePsbt);
 
       expect(mockRepository.get).toHaveBeenCalledWith('account-id');
-      expect(mockRepository.getFrozenUTXOs).toHaveBeenCalledWith('account-id');
       expect(mockChain.getFeeEstimates).toHaveBeenCalledWith('bitcoin');
-      expect(mockTxBuilder.unspendable).toHaveBeenCalledWith(mockFrozenUTXOs);
       expect(mockTxBuilder.addRecipientByScript).toHaveBeenCalledWith(
         mockOutput.value,
         mockOutput.script_pubkey,
@@ -2296,7 +2192,6 @@ describe('AccountUseCases', () => {
       drainToByScript: vi.fn(),
       drainWallet: vi.fn(),
       finish: vi.fn(),
-      unspendable: vi.fn(),
     });
 
     beforeEach(() => {
@@ -2312,9 +2207,7 @@ describe('AccountUseCases', () => {
       mockTxBuilder.drainToByScript.mockReturnThis();
       mockTxBuilder.untouchedOrdering.mockReturnThis();
       mockTxBuilder.finish.mockReturnValue(mockFilledPsbt);
-      mockTxBuilder.unspendable.mockReturnThis();
       mockChain.getFeeEstimates.mockResolvedValue(mockFeeEstimates);
-      mockRepository.getFrozenUTXOs.mockResolvedValue([]);
       stubSentAmount(mockAccount);
     });
 
@@ -2504,17 +2397,6 @@ describe('AccountUseCases', () => {
 
       expect(result.txid).toBe(mockTxid);
       expect(result.canBeMalleable).toBe(true);
-    });
-  });
-
-  describe('getFrozenUTXOs', () => {
-    it('delegates to repository', async () => {
-      mockRepository.getFrozenUTXOs.mockResolvedValue(['txid:0', 'txid:1']);
-
-      const result = await useCases.getFrozenUTXOs('account-id');
-
-      expect(mockRepository.getFrozenUTXOs).toHaveBeenCalledWith('account-id');
-      expect(result).toStrictEqual(['txid:0', 'txid:1']);
     });
   });
 

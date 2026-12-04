@@ -59,7 +59,7 @@ export type TransactionBuilder = {
   feeRate(feeRate: number): TransactionBuilder;
 
   /**
-   * Spend all the available inputs. This respects filters like `unspendable` and the change policy.
+   * Spend all the available inputs. This respects the change policy.
    */
   drainWallet(): TransactionBuilder;
 
@@ -84,13 +84,6 @@ export type TransactionBuilder = {
    * @param scriptPubKey - The recipient script
    */
   drainToByScript(scriptPubKey: ScriptBuf): TransactionBuilder;
-
-  /**
-   * Set the list of unspendable UTXOs. These outpoints won't be selected by the coin selection algorithm.
-   *
-   * @param unspendable - The list of unspendable UTXO outpoints.
-   */
-  unspendable(unspendable: string[]): TransactionBuilder;
 
   /**
    * Set the ordering for inputs and outputs of the transaction to untouched.

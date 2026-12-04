@@ -9,7 +9,6 @@ import type {
 import type { Json } from '@metamask/utils';
 
 import type { BitcoinAccount } from './account';
-import type { Inscription } from './meta-protocols';
 
 export type SnapState = {
   // accountId -> account state. This is the main state of the snap.
@@ -29,8 +28,6 @@ export type AccountState = {
   derivationPath: string[];
   // Wallet data.
   wallet: string;
-  // Wallet inscriptions for meta protocols (ordinals, etc.)
-  inscriptions: Inscription[];
   // Metadata used by keyring account responses without loading the BDK wallet.
   metadata?: AccountMetadata;
 };

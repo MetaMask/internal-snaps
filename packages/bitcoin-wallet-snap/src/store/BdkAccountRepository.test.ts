@@ -28,7 +28,6 @@ import { mock } from 'vitest-mock-extended';
 import type {
   AccountState,
   BitcoinAccount,
-  Inscription,
   SnapClient,
   SnapState,
 } from '../entities';
@@ -616,6 +615,22 @@ describe('BdkAccountRepository', () => {
         "m/84'/0'/1'": 'some-id-1',
       });
     });
+
+    it('returns an empty array without reading state when there are no derivation paths', async () => {
+      const result = await repo.getByDerivationPaths([]);
+
+      expect(result).toStrictEqual([]);
+      expect(mockState.getKey).not.toHaveBeenCalled();
+    });
+
+    it('returns null when no stored account matches the derivation path', async () => {
+      mockState.getKey.mockResolvedValueOnce({}).mockResolvedValueOnce({});
+
+      const result = await repo.getByDerivationPaths([derivationPath1]);
+
+      expect(result).toStrictEqual([null]);
+      expect(mockState.setKey).not.toHaveBeenCalled();
+    });
   });
 
   describe('getWithSigner', () => {
@@ -757,7 +772,6 @@ describe('BdkAccountRepository', () => {
       );
       expect(mockState.setKey).toHaveBeenLastCalledWith('accounts.some-id', {
         wallet: mockWalletData,
-        inscriptions: [],
         derivationPath: mockDerivationPath,
         metadata: {
           address: 'bc1qaddress...',
@@ -776,6 +790,16 @@ describe('BdkAccountRepository', () => {
       expect(result).toStrictEqual([]);
       expect(mockState.getKey).not.toHaveBeenCalled();
       expect(mockState.setKey).not.toHaveBeenCalled();
+    });
+
+    it('inserts a single account through insert', async () => {
+      const result = await repo.insertMany([mockAccount]);
+
+      expect(result).toStrictEqual([mockAccount]);
+      expect(mockState.setKey).toHaveBeenCalledWith(
+        'accounts.some-id',
+        expect.objectContaining({ derivationPath: mockDerivationPath }),
+      );
     });
 
     it('throws an error if any account has no wallet data', async () => {
@@ -827,7 +851,6 @@ describe('BdkAccountRepository', () => {
     it('inserts multiple accounts with one accounts write and one derivation path write', async () => {
       const existingAccountState: AccountState = {
         wallet: mockWalletData,
-        inscriptions: [],
         derivationPath: mockDerivationPath,
       };
       const account1 = mock<BitcoinAccount>();
@@ -863,7 +886,6 @@ describe('BdkAccountRepository', () => {
         'existing-id': existingAccountState,
         'some-id-1': {
           wallet: mockWalletData,
-          inscriptions: [],
           derivationPath: ['m', "84'", "0'", "1'"],
           metadata: {
             address: 'bc1qaddress...',
@@ -874,7 +896,6 @@ describe('BdkAccountRepository', () => {
         },
         'some-id-2': {
           wallet: mockWalletData,
-          inscriptions: [],
           derivationPath: ['m', "84'", "0'", "2'"],
           metadata: {
             address: 'bc1qaddress...',
@@ -894,7 +915,6 @@ describe('BdkAccountRepository', () => {
     it('merges the latest account and derivation-path maps', async () => {
       const staleExistingAccountState: AccountState = {
         wallet: mockWalletData,
-        inscriptions: [],
         derivationPath: mockDerivationPath,
       };
       const freshExistingAccountState: AccountState = {
@@ -975,23 +995,16 @@ describe('BdkAccountRepository', () => {
       );
     });
 
-    it('updates the account and inscriptions', async () => {
-      const mockInscription = mock<Inscription>();
-
+    it('updates the account', async () => {
       mockState.getKey.mockResolvedValue(mockWalletData);
 
-      await repo.update(mockAccount, [mockInscription]);
+      await repo.update(mockAccount);
 
       expect(mockChangeSet.merge).toHaveBeenCalled();
       expect(mockState.getKey).toHaveBeenCalledWith('accounts.some-id.wallet');
-      expect(mockState.setKey).toHaveBeenNthCalledWith(
-        1,
+      expect(mockState.setKey).toHaveBeenCalledWith(
         'accounts.some-id.wallet',
         mockWalletData,
-      );
-      expect(mockState.setKey).toHaveBeenLastCalledWith(
-        'accounts.some-id.inscriptions',
-        [mockInscription],
       );
     });
   });
@@ -1089,7 +1102,6 @@ describe('BdkAccountRepository', () => {
           accounts: {
             'existing-id': {
               wallet: '["base"]',
-              inscriptions: [],
               derivationPath: mockDerivationPath,
             },
           },
@@ -1121,7 +1133,6 @@ describe('BdkAccountRepository', () => {
           accounts: {
             'existing-id': {
               wallet: '["base"]',
-              inscriptions: [],
               derivationPath: mockDerivationPath,
             },
           },
@@ -1155,7 +1166,6 @@ describe('BdkAccountRepository', () => {
             accounts: {
               'existing-id': {
                 wallet: mockWalletData,
-                inscriptions: [],
                 derivationPath: mockDerivationPath,
               },
             },
@@ -1171,83 +1181,6 @@ describe('BdkAccountRepository', () => {
         concurrent: 'other-id',
         "m/84'/0'/0'": 'existing-id',
       });
-    });
-  });
-
-  describe('fetchInscriptions', () => {
-    it('returns null if inscriptions are not found', async () => {
-      mockState.getKey.mockResolvedValue(null);
-
-      const result = await repo.fetchInscriptions('non-existent-id');
-
-      expect(mockState.getKey).toHaveBeenCalledWith(
-        'accounts.non-existent-id.inscriptions',
-      );
-      expect(result).toBeNull();
-    });
-
-    it('returns inscriptions when found', async () => {
-      const mockInscriptions: Inscription[] = [
-        {
-          id: 'ins1',
-          number: 1,
-          contentLength: 100,
-          contentType: 'image/png',
-          satNumber: 1000,
-          satRarity: 'common',
-          location: 'txid1:vout:offset',
-        },
-        {
-          id: 'ins2',
-          number: 2,
-          contentLength: 200,
-          contentType: 'text/plain',
-          satNumber: 2000,
-          satRarity: 'uncommon',
-          location: 'txid2:vout:offset',
-        },
-      ];
-
-      mockState.getKey.mockResolvedValue(mockInscriptions);
-
-      const result = await repo.fetchInscriptions('some-id');
-
-      expect(mockState.getKey).toHaveBeenCalledWith(
-        'accounts.some-id.inscriptions',
-      );
-      expect(result).toStrictEqual(mockInscriptions);
-    });
-  });
-
-  describe('getFrozenUTXOs', () => {
-    it('returns empty array if inscriptions is not found', async () => {
-      mockState.getKey.mockResolvedValue(null);
-
-      const result = await repo.getFrozenUTXOs('non-existent-id');
-      expect(result).toStrictEqual([]);
-    });
-
-    it('returns empty array if inscriptions is empty', async () => {
-      mockState.getKey.mockResolvedValue([]);
-
-      const result = await repo.getFrozenUTXOs('some-id');
-      expect(result).toStrictEqual([]);
-    });
-
-    it('returns the list of frozen UTXO outpoints', async () => {
-      const mockInscriptions = [
-        { location: 'txid1:vout:offset' },
-        { location: 'txid2:vout:offset' },
-      ] as Inscription[];
-
-      mockState.getKey.mockResolvedValue(mockInscriptions);
-
-      const result = await repo.getFrozenUTXOs('some-id');
-
-      expect(mockState.getKey).toHaveBeenCalledWith(
-        'accounts.some-id.inscriptions',
-      );
-      expect(result).toStrictEqual(['txid1:vout', 'txid2:vout']);
     });
   });
 });
