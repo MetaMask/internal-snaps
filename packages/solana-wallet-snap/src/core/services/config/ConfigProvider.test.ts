@@ -214,4 +214,44 @@ describe('ConfigProvider', () => {
 
     expect(networks).toStrictEqual([Network.Mainnet, Network.Localnet]);
   });
+
+  it('includes devnet when the client is Flask', async () => {
+    vi.spyOn(SnapInterface, 'getClientStatus').mockResolvedValue({
+      clientVersion: '12.11.1-flask.0',
+    } as Awaited<ReturnType<typeof getClientStatus>>);
+
+    const networks = await new ConfigProvider({
+      ...FULL_ENVIRONMENT,
+      environment: 'production',
+    }).getActiveNetworks();
+
+    expect(networks).toStrictEqual([Network.Mainnet, Network.Devnet]);
+  });
+
+  it('caches the active networks after the first lookup', async () => {
+    const getClientStatusSpy = vi
+      .spyOn(SnapInterface, 'getClientStatus')
+      .mockResolvedValue({
+        clientVersion: '12.11.1',
+      } as Awaited<ReturnType<typeof getClientStatus>>);
+    const provider = new ConfigProvider(FULL_ENVIRONMENT);
+
+    const first = await provider.getActiveNetworks();
+    const second = await provider.getActiveNetworks();
+
+    expect(second).toBe(first);
+    expect(getClientStatusSpy).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to the base networks when the client status is unavailable', async () => {
+    vi.spyOn(SnapInterface, 'getClientStatus').mockRejectedValue(
+      new Error('client unavailable'),
+    );
+
+    const networks = await new ConfigProvider(
+      FULL_ENVIRONMENT,
+    ).getActiveNetworks();
+
+    expect(networks).toStrictEqual([Network.Mainnet]);
+  });
 });

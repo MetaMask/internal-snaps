@@ -1,3 +1,5 @@
+import { TransactionStatus, TransactionType } from '@metamask/keyring-api';
+import { assert } from '@metamask/utils';
 import { address as asAddress } from '@solana/kit';
 
 import { Network } from '../../../constants/solana';
@@ -70,5 +72,31 @@ describe('isSpam', () => {
     const result = isSpam(transaction, account);
 
     expect(result).toBe(true);
+  });
+
+  it('returns false for a completed outgoing transaction', async () => {
+    const account = {
+      ...MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      address: asAddress('DAXnAudMEqiD1sS1rFn4ds3pdybRYJd9J58PqCncVVqS'),
+    };
+
+    const transaction = await transactionMapper.mapRpcTransaction(
+      EXPECTED_SPAM_TRANSACTION_DATA,
+      account,
+      scope,
+    );
+
+    assert(transaction);
+
+    const result = isSpam(
+      {
+        ...transaction,
+        type: TransactionType.Send,
+        status: TransactionStatus.Confirmed,
+      },
+      account,
+    );
+
+    expect(result).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 /* eslint-disable vitest/require-to-throw-message */
 import { assert, is } from '@metamask/superstruct';
 
-import { Base58Struct, Base64Struct } from './structs';
+import { Base58Struct, Base64Struct, SolanaAddressStruct } from './structs';
 
 describe('structs', () => {
   describe('Base58Struct', () => {
@@ -107,6 +107,29 @@ describe('structs', () => {
         expect(() => assert(base64String, Base64Struct)).toThrow(base64String);
         expect(is(base64String, Base64Struct)).toBe(false);
       });
+    });
+  });
+
+  describe('Base58Struct type checks', () => {
+    it('rejects non-string values', () => {
+      expect(is(123, Base58Struct)).toBe(false);
+      expect(is(null, Base58Struct)).toBe(false);
+    });
+  });
+
+  describe('SolanaAddressStruct', () => {
+    it('accepts a valid Solana address', () => {
+      expect(
+        is('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', SolanaAddressStruct),
+      ).toBe(true);
+    });
+
+    it('rejects an invalid address', () => {
+      expect(is('not-an-address', SolanaAddressStruct)).toBe(false);
+    });
+
+    it('rejects non-string values', () => {
+      expect(is(123, SolanaAddressStruct)).toBe(false);
     });
   });
 });
