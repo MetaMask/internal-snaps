@@ -13,6 +13,7 @@ import type {
   ReadonlyUint8Array,
 } from '@solana/kit';
 
+import { requireValid } from '../requireValid';
 import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   COMPRESSION_PROGRAM_ADDRESS,
@@ -36,11 +37,11 @@ function readTransferNonce(data: ReadonlyUint8Array): bigint {
     data.length < 118 ||
     TRANSFER_V2_DISCRIMINATOR.some((byte, index) => data[index] !== byte)
   ) {
-    throw new Error('Unsupported Pack Partner compressed transfer data.');
+    requireValid(false, 'Unsupported Pack Partner compressed transfer data.');
   }
   const assetDataTag = data[104];
   if (assetDataTag !== 0 && assetDataTag !== 1) {
-    throw new Error('Noncanonical Pack Partner asset data option.');
+    requireValid(false, 'Noncanonical Pack Partner asset data option.');
   }
   const flagsOffset = 105 + assetDataTag * 32;
   const flagsTag = data[flagsOffset];
@@ -48,12 +49,15 @@ function readTransferNonce(data: ReadonlyUint8Array): bigint {
     (flagsTag !== 0 && flagsTag !== 1) ||
     (flagsTag === 1 && data[flagsOffset + 1] !== 0)
   ) {
-    throw new Error('Unsupported Pack Partner compressed asset flags.');
+    requireValid(false, 'Unsupported Pack Partner compressed asset flags.');
   }
   const nonceOffset = flagsOffset + 1 + flagsTag;
   // Exactly u64 nonce + u32 index must follow, with no trailing instructions.
   if (data.length !== nonceOffset + 12) {
-    throw new Error('Noncanonical Pack Partner compressed transfer length.');
+    requireValid(
+      false,
+      'Noncanonical Pack Partner compressed transfer length.',
+    );
   }
   return getU64Decoder().decode(data.slice(nonceOffset, nonceOffset + 8));
 }
@@ -99,14 +103,14 @@ export async function validateCnftCoreTransfer(
     accounts.length < 11 ||
     (feePayer !== user && feePayer !== provider)
   ) {
-    throw new Error('Unsupported Pack Partner compressed transfer.');
+    requireValid(false, 'Unsupported Pack Partner compressed transfer.');
   }
   const nonce = readTransferNonce(data);
   const tree = accounts[6]?.address;
   const collection = accounts[7]?.address;
   const recipient = accounts[5]?.address;
   if (!tree || !collection || !recipient) {
-    throw new Error('Missing Pack Partner compressed transfer accounts.');
+    requireValid(false, 'Missing Pack Partner compressed transfer accounts.');
   }
   const treeBytes = getAddressEncoder().encode(tree);
   const [treeConfig] = await getProgramDerivedAddress({
@@ -138,7 +142,10 @@ export async function validateCnftCoreTransfer(
     criticalAccounts.includes(recipient) ||
     recipient === collection
   ) {
-    throw new Error('Unexpected Pack Partner compressed asset or recipient.');
+    requireValid(
+      false,
+      'Unexpected Pack Partner compressed asset or recipient.',
+    );
   }
   const userRole =
     feePayer === user
@@ -170,7 +177,10 @@ export async function validateCnftCoreTransfer(
     ) ||
     accounts.slice(11).some(({ role }) => role !== AccountRole.READONLY)
   ) {
-    throw new Error('Unexpected Pack Partner compressed transfer accounts.');
+    requireValid(
+      false,
+      'Unexpected Pack Partner compressed transfer accounts.',
+    );
   }
   return { tree, treeConfig, collection };
 }
