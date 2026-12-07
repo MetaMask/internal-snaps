@@ -556,6 +556,97 @@ describe('TransactionsService', () => {
       ).toStrictEqual([]);
       expect(getSignaturesForAddress).not.toHaveBeenCalled();
     });
+
+    it('tracks signature fetch errors and continues', async () => {
+      const error = new Error('signature fetch failed');
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      ]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getSignaturesForAddress: vi.fn().mockReturnValue({
+          send: vi.fn().mockRejectedValue(error),
+        }),
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      expect(
+        await service.fetchAssetsTransactions([
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+        ]),
+      ).toStrictEqual([]);
+      expect(trackError).toHaveBeenCalledExactlyOnceWith(error);
+    });
+
+    it('uses the newest saved transaction when several exist', async () => {
+      const createSavedTransaction = (
+        signature: string,
+        timestamp: number,
+      ): Transaction =>
+        ({
+          id: signature,
+          account: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+          timestamp,
+          from: [
+            {
+              address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address,
+              asset: { type: MOCK_ASSET_0.id },
+            },
+          ],
+          to: [],
+        }) as unknown as Transaction;
+      const olderTransaction = createSavedTransaction(
+        MOCK_GET_SIGNATURES_FOR_ADDRESS[1]!.signature,
+        1,
+      );
+      const newerTransaction = createSavedTransaction(
+        MOCK_GET_SIGNATURES_FOR_ADDRESS[0]!.signature,
+        2,
+      );
+      const getSignaturesForAddress = vi.fn().mockReturnValue({
+        send: vi.fn().mockResolvedValue([]),
+      });
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      ]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([
+        olderTransaction,
+        newerTransaction,
+      ]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getSignaturesForAddress,
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      await service.fetchAssetsTransactions([
+        { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+      ]);
+
+      expect(getSignaturesForAddress).toHaveBeenCalledWith(
+        asAddress(MOCK_SOLANA_KEYRING_ACCOUNT_0.address),
+        { limit: 5, until: newerTransaction.id },
+      );
+    });
+
+    it('skips assets for accounts that are no longer available', async () => {
+      const getSignaturesForAddress = vi.fn();
+
+      vi.spyOn(mockAccountsService, 'getAll').mockResolvedValue([]);
+      vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({});
+      vi.spyOn(mockTransactionsRepository, 'getAll').mockResolvedValue([]);
+      vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+        getSignaturesForAddress,
+      } as unknown as ReturnType<SolanaConnection['getRpc']>);
+
+      expect(
+        await service.fetchAssetsTransactions([
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+        ]),
+      ).toStrictEqual([]);
+      expect(getSignaturesForAddress).not.toHaveBeenCalled();
+    });
   });
 
   describe('save', () => {

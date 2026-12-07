@@ -14,7 +14,10 @@ import { mockLogger } from '../__mocks__/logger';
 import { createMockConnection } from '../__mocks__/mockConnection';
 import { MOCK_MINT_ACCOUNT } from '../__mocks__/mockSolanaRpcResponses';
 import type { SolanaConnection } from '../connection/SolanaConnection';
-import { RecipientUnsupportedError } from './errors';
+import {
+  RecipientTokenAccountMintMismatchError,
+  RecipientUnsupportedError,
+} from './errors';
 import { SendSplTokenBuilder } from './SendSplTokenBuilder';
 
 describe('SendSplTokenBuilder', () => {
@@ -311,6 +314,35 @@ describe('SendSplTokenBuilder', () => {
           network: mockNetwork,
         }),
       ).rejects.toThrow(RecipientUnsupportedError);
+    });
+
+    it('throws an error if the token account belongs to another mint', async () => {
+      vi.spyOn(mockRecipientClassifier, 'classify').mockResolvedValue({
+        type: 'TOKEN_ACCOUNT',
+        mint: address(MOCK_SOLANA_KEYRING_ACCOUNTS[2].address),
+      });
+
+      await expect(
+        sendSplTokenBuilder.buildTransactionMessage({
+          from: mockFrom,
+          to: mockTo,
+          mint: mockMint,
+          amount: mockAmount,
+          network: mockNetwork,
+        }),
+      ).rejects.toThrow(RecipientTokenAccountMintMismatchError);
+    });
+  });
+
+  describe('compute budget', () => {
+    it('returns the compute unit limit', () => {
+      expect(sendSplTokenBuilder.getComputeUnitLimit()).toBe(40_000);
+    });
+
+    it('returns the compute unit price', () => {
+      expect(
+        sendSplTokenBuilder.getComputeUnitPriceMicroLamportsPerComputeUnit(),
+      ).toBe(10000n);
     });
   });
 });
