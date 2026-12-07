@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Use the AssetsController `Asset` directly across the Tron Snap asset reads, dropping the internal `AssetEntity` and its `mapControllerAsset` projection. Callers now read `id`, `chainId`, `balance.amount` and `metadata.*` inline; the native balance resource/staking metadata is read through the new `readNativeBalanceMetadata` helper
+- Use the AssetsController `Asset` directly across the Tron Snap asset reads, dropping the internal `AssetEntity` and its `mapControllerAsset` projection. Callers now read `id`, `chainId`, `balance.amount` and `metadata.*` inline; the native balance resource/staking metadata is read through the new `readNativeBalanceMetadata` helper ([#764](https://github.com/MetaMask/internal-snaps/pull/764))
 - **BREAKING:** Remove the Snap's local asset state, asset synchronization and special-asset derivation. Asset reads now go through the AssetsController, and the send, fee and staking flows read their balances on demand. Bandwidth, energy and staking positions are no longer exposed as Snap-owned assets: `getAccountAssets` no longer returns them, and `getAccountBalances` reports them as `metadata` on the native TRX balance, matching the Accounts API and AssetsController shape ([#737](https://github.com/MetaMask/internal-snaps/pull/737))
 
 ## [4.6.0]
