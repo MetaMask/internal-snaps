@@ -464,8 +464,8 @@ describe('AssetsService', () => {
       );
       expect(assets).toStrictEqual([
         expect.objectContaining({
-          assetType: NATIVE_ASSET_ID,
-          rawAmount: '0',
+          id: NATIVE_ASSET_ID,
+          balance: expect.objectContaining({ amount: '0' }),
         }),
       ]);
     });
@@ -495,13 +495,17 @@ describe('AssetsService', () => {
 
       expect(
         assets.find(
-          (asset) =>
-            asset.assetType === `${Network.Mainnet}/trc20:TTokenAddress`,
+          (asset) => asset.id === `${Network.Mainnet}/trc20:TTokenAddress`,
         ),
-      ).toStrictEqual(expect.objectContaining({ symbol: 'TOK', decimals: 0 }));
+      ).toStrictEqual(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ symbol: 'TOK', decimals: 0 }),
+        }),
+      );
       expect(
-        assets.find((asset) => asset.assetType === NATIVE_ASSET_ID)?.metadata
-          ?.staking,
+        readNativeBalanceMetadata(
+          assets.find((asset) => asset.id === NATIVE_ASSET_ID),
+        )?.staking,
       ).toStrictEqual({
         energy: '0',
         bandwidth: '0',

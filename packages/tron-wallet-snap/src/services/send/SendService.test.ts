@@ -1304,10 +1304,11 @@ describe('SendService', () => {
 
       it('builds a TRC10 transfer transaction through buildTransaction', async () => {
         mockTronWeb.transactionBuilder.sendToken.mockResolvedValue({} as never);
-        const asset: AssetEntity = {
-          ...createTrc20Asset(),
-          assetType: `${scope}/trc10:1002000`,
-          symbol: 'TOK',
+        const baseAsset = createTrc20Asset();
+        const asset: Asset = {
+          ...baseAsset,
+          id: `${scope}/trc10:1002000`,
+          metadata: { ...baseAsset.metadata, symbol: 'TOK' },
         };
 
         const transaction = await sendService.buildTransaction({
