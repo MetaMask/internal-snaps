@@ -54,6 +54,10 @@ import type { SolanaConnection } from '../connection';
 import { getPackPartnerNetworkConfig, PACK_PARTNER_MAX_FEE } from './constants';
 import { validateCnftCoreTransfer } from './nft-standards/cnft-core';
 import {
+  sameCnftCoreTreeConfigData,
+  sameCnftCoreCollectionData,
+} from './nft-standards/cnft-core-accounts';
+import {
   CORE_PROGRAM_ADDRESS,
   BUBBLEGUM_PROGRAM_ADDRESS,
   COMPRESSION_PROGRAM_ADDRESS,
@@ -746,16 +750,25 @@ export class PackPartnerSigner {
             post.owner === pre.owner &&
             !pre.executable &&
             !post.executable &&
-            pre.data[0] === post.data[0],
+            sameCnftCoreTreeConfigData(pre.data[0], post.data[0]),
           'unexpected compressed NFT tree configuration change',
         );
-        // The provider funds the protocol fee. This shared account can also
-        // receive fees from unrelated transfers between the two RPC reads.
+        // The provider funds the protocol fee. Shared lamports can change due to
+        // unrelated transfers/fee collection; num_minted can change due to mints.
+        // All authorities, capacity and flags remain bound by the data comparator.
       } else if (accountAddress === cnftCoreAccounts?.collection) {
+        // The instruction validator requires this collection to be readonly, so
+        // this transaction cannot debit its lamports or update it. Independent
+        // mints/burns can change its counters between RPC reads; preserve all
+        // other data, especially update authority and plugins that govern transfer.
         requireValid(
-          pre?.owner === CORE_PROGRAM_ADDRESS &&
+          pre &&
+            post &&
+            pre.owner === CORE_PROGRAM_ADDRESS &&
+            post.owner === pre.owner &&
             !pre.executable &&
-            sameAccount(pre, post),
+            !post.executable &&
+            sameCnftCoreCollectionData(pre.data[0], post.data[0]),
           'unexpected compressed NFT collection change',
         );
       } else {

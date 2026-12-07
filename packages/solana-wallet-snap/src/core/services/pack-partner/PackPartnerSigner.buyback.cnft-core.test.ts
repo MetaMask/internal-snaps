@@ -96,6 +96,44 @@ const token = (
 type Snapshot = Map<Address, SnapshotAccount | null>;
 type SignBuyback = () => ReturnType<PackPartnerSigner['signBuyback']>;
 
+// Bubblegum TreeConfig: discriminator, creator, delegate, capacity, minted, flags, padding.
+function treeConfigData(): Uint8Array {
+  const data = new Uint8Array(96);
+  data.set([122, 245, 175, 248, 171, 34, 0, 207]);
+  data.set(getAddressEncoder().encode(collection), 8);
+  data.set(getAddressEncoder().encode(collection), 40);
+  data[72] = 100;
+  data[80] = 10;
+  data[90] = 1; // Bubblegum V2.
+  return data;
+}
+
+// Core CollectionV1: key, update authority, Borsh name/URI, two u32 counters.
+function collectionData(): Uint8Array {
+  return new Uint8Array([
+    5,
+    ...getAddressEncoder().encode(collection),
+    4,
+    0,
+    0,
+    0,
+    ...new TextEncoder().encode('Test'),
+    3,
+    0,
+    0,
+    0,
+    ...new TextEncoder().encode('uri'),
+    10,
+    0,
+    0,
+    0,
+    8,
+    0,
+    0,
+    0,
+  ]);
+}
+
 async function fixture({
   userPays = false,
   fee = defaultFee,
@@ -247,10 +285,10 @@ async function fixture({
     [userUsdc, ataPayer ? null : token(usdcMint, user.address, 0n)],
     [providerUsdc, token(usdcMint, sponsor.address, 50_000_000n)],
     [tree, chainAccount(COMPRESSION, new Uint8Array(64).fill(1))],
-    [treeConfig, chainAccount(BUBBLEGUM, new Uint8Array(96).fill(2))],
+    [treeConfig, chainAccount(BUBBLEGUM, treeConfigData())],
     [
       transactionCollection,
-      chainAccount(CORE_PROGRAM_ADDRESS, new Uint8Array(64).fill(3)),
+      chainAccount(CORE_PROGRAM_ADDRESS, collectionData()),
     ],
   ]);
   const after = new Map(before);
@@ -272,11 +310,7 @@ async function fixture({
   after.set(tree, chainAccount(COMPRESSION, new Uint8Array(64).fill(4)));
   after.set(
     treeConfig,
-    chainAccount(
-      BUBBLEGUM,
-      new Uint8Array(96).fill(2),
-      2_000_000n + transferFee,
-    ),
+    chainAccount(BUBBLEGUM, treeConfigData(), 2_000_000n + transferFee),
   );
   mutation?.(before, after, {
     user: user.address,
@@ -540,21 +574,128 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
       mutation: (_before, after, { treeConfig }) => {
         after.set(
           treeConfig,
-          chainAccount(BUBBLEGUM, new Uint8Array(96).fill(2), 1_000_000n),
+          chainAccount(BUBBLEGUM, treeConfigData(), 1_000_000n),
         );
       },
     });
     expect(await scenario.sign()).toHaveProperty('signedTransaction');
   });
 
+  it('tolerates concurrent minting on the shared tree configuration', async () => {
+    const scenario = await fixture({
+      mutation: (_before, after, { treeConfig }) => {
+        const data = treeConfigData();
+        data[80] = 11;
+        after.set(treeConfig, chainAccount(BUBBLEGUM, data));
+      },
+    });
+
+    expect(await scenario.sign()).toHaveProperty('signedTransaction');
+  });
+
+  it.each([48, 52])(
+    'tolerates a concurrent collection counter change at byte %i',
+    async (offset) => {
+      const scenario = await fixture({
+        mutation: (_before, after) => {
+          const data = collectionData();
+          data[offset] = 255;
+          after.set(collection, chainAccount(CORE_PROGRAM_ADDRESS, data));
+        },
+      });
+
+      expect(await scenario.sign()).toHaveProperty('signedTransaction');
+    },
+  );
+
+  it('tolerates an unrelated deposit to the readonly collection', async () => {
+    const scenario = await fixture({
+      mutation: (_before, after) => {
+        after.set(
+          collection,
+          chainAccount(CORE_PROGRAM_ADDRESS, collectionData(), 3_000_000n),
+        );
+      },
+    });
+
+    expect(await scenario.sign()).toHaveProperty('signedTransaction');
+  });
+
+  it.each([
+    ['creator', 8],
+    ['delegate', 40],
+    ['capacity', 72],
+    ['public flag', 88],
+    ['decompressible flag', 89],
+    ['version', 90],
+  ] as const)('rejects a changed tree %s', async (_field, offset) => {
+    const scenario = await fixture({
+      mutation: (_before, after, { treeConfig }) => {
+        const data = treeConfigData();
+        data[offset] = 255;
+        after.set(treeConfig, chainAccount(BUBBLEGUM, data));
+      },
+    });
+
+    await expect(scenario.sign()).rejects.toThrow(
+      'unexpected compressed NFT tree configuration change',
+    );
+    expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['update authority', 1],
+    ['name', 37],
+    ['URI', 45],
+  ] as const)('rejects a changed collection %s', async (_field, offset) => {
+    const scenario = await fixture({
+      mutation: (_before, after) => {
+        const data = collectionData();
+        data[offset] = 255;
+        after.set(collection, chainAccount(CORE_PROGRAM_ADDRESS, data));
+      },
+    });
+
+    await expect(scenario.sign()).rejects.toThrow(
+      'unexpected compressed NFT collection change',
+    );
+    expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
+  });
+
+  it('rejects changed collection plugin data', async () => {
+    const scenario = await fixture({
+      mutation: (before, after) => {
+        before.set(
+          collection,
+          chainAccount(
+            CORE_PROGRAM_ADDRESS,
+            new Uint8Array([...collectionData(), 3, 0]),
+          ),
+        );
+        after.set(
+          collection,
+          chainAccount(
+            CORE_PROGRAM_ADDRESS,
+            new Uint8Array([...collectionData(), 3, 1]),
+          ),
+        );
+      },
+    });
+
+    await expect(scenario.sign()).rejects.toThrow(
+      'unexpected compressed NFT collection change',
+    );
+    expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
+  });
+
   it.each(['owner', 'data', 'executable', 'missing'] as const)(
     'rejects an unexpected tree configuration %s',
     async (field) => {
       const changes = {
-        owner: chainAccount(CORE_PROGRAM_ADDRESS, new Uint8Array(96).fill(2)),
+        owner: chainAccount(CORE_PROGRAM_ADDRESS, treeConfigData()),
         data: chainAccount(BUBBLEGUM, new Uint8Array(96).fill(5)),
         executable: {
-          ...chainAccount(BUBBLEGUM, new Uint8Array(96).fill(2)),
+          ...chainAccount(BUBBLEGUM, treeConfigData()),
           executable: true,
         },
         missing: null,
@@ -566,6 +707,28 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
       });
       await expect(scenario.sign()).rejects.toThrow(
         'unexpected compressed NFT tree configuration change',
+      );
+      expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['owner', 'executable', 'missing'] as const)(
+    'rejects an invalid collection %s',
+    async (field) => {
+      const account = chainAccount(CORE_PROGRAM_ADDRESS, collectionData());
+      const changes = {
+        owner: { ...account, owner: BUBBLEGUM },
+        executable: { ...account, executable: true },
+        missing: null,
+      };
+      const scenario = await fixture({
+        mutation: (_before, after) => {
+          after.set(collection, changes[field]);
+        },
+      });
+
+      await expect(scenario.sign()).rejects.toThrow(
+        'unexpected compressed NFT collection change',
       );
       expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
     },
