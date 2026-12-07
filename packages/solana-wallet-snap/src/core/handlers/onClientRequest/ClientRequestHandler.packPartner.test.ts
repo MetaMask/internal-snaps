@@ -30,7 +30,16 @@ const operations = [
   },
 ] as const;
 
-describe.each(operations)('$method client request', ({ method, context }) => {
+function createHarness({ method, context }: (typeof operations)[number]): {
+  makeRequest: (overrides?: Record<string, Json>) => JsonRpcRequest;
+  setup: () => {
+    handler: ClientRequestHandler;
+    findById: ReturnType<typeof vi.fn>;
+    signingMethod: ReturnType<typeof vi.fn>;
+    signAndSendTransaction: ReturnType<typeof vi.fn>;
+    confirmSend: ReturnType<typeof vi.fn>;
+  };
+} {
   const makeRequest = (
     overrides: Record<string, Json> = {},
   ): JsonRpcRequest => ({
@@ -78,6 +87,13 @@ describe.each(operations)('$method client request', ({ method, context }) => {
       confirmSend,
     };
   };
+
+  return { makeRequest, setup };
+}
+
+describe.each(operations)('$method client request', (operation) => {
+  const { context } = operation;
+  const { makeRequest, setup } = createHarness(operation);
 
   it('uses the keyring account and returns the signed transaction without sending or confirming', async () => {
     const {
@@ -277,56 +293,57 @@ describe.each(operations)('$method client request', ({ method, context }) => {
       );
     },
   );
+});
 
-  if (method === 'signPackPartnerBuyback') {
-    it.each([null, '', 'not-a-mint'])(
-      'rejects an invalid asset address %s',
-      async (assetAddress) => {
-        const { handler, signingMethod } = setup();
+describe('signPackPartnerBuyback', () => {
+  const { context } = operations[1];
+  const { makeRequest, setup } = createHarness(operations[1]);
 
-        await expect(
-          handler.handle(
-            makeRequest({ context: { ...context, assetAddress } }),
-          ),
-        ).rejects.toThrow('Invalid method parameter(s).');
-        expect(signingMethod).not.toHaveBeenCalled();
-      },
-    );
+  it.each([null, '', 'not-a-mint'])(
+    'rejects an invalid asset address %s',
+    async (assetAddress) => {
+      const { handler, signingMethod } = setup();
 
-    it.each(['cnft-core'])(
-      'accepts a known standard label %s for validator routing',
-      async (expectedStandard) => {
-        const { handler, signingMethod } = setup();
+      await expect(
+        handler.handle(makeRequest({ context: { ...context, assetAddress } })),
+      ).rejects.toThrow('Invalid method parameter(s).');
+      expect(signingMethod).not.toHaveBeenCalled();
+    },
+  );
 
-        await handler.handle(
+  it.each(['cnft-core'])(
+    'accepts a known standard label %s for validator routing',
+    async (expectedStandard) => {
+      const { handler, signingMethod } = setup();
+
+      await handler.handle(
+        makeRequest({ context: { ...context, expectedStandard } }),
+      );
+      expect(signingMethod).toHaveBeenCalledWith(
+        account,
+        transaction,
+        {
+          ...context,
+          expectedStandard,
+        },
+        Network.Mainnet,
+      );
+    },
+  );
+
+  it.each([null, '', 'unknown', 'core', 'pnft', 'nft', 'not-a-standard'])(
+    'rejects an invalid expected standard %s',
+    async (expectedStandard) => {
+      const { handler, signingMethod } = setup();
+
+      await expect(
+        handler.handle(
           makeRequest({ context: { ...context, expectedStandard } }),
-        );
-        expect(signingMethod).toHaveBeenCalledWith(
-          account,
-          transaction,
-          {
-            ...context,
-            expectedStandard,
-          },
-          Network.Mainnet,
-        );
-      },
-    );
-
-    it.each([null, '', 'unknown', 'core', 'pnft', 'nft', 'not-a-standard'])(
-      'rejects an invalid expected standard %s',
-      async (expectedStandard) => {
-        const { handler, signingMethod } = setup();
-
-        await expect(
-          handler.handle(
-            makeRequest({ context: { ...context, expectedStandard } }),
-          ),
-        ).rejects.toThrow('Invalid method parameter(s).');
-        expect(signingMethod).not.toHaveBeenCalled();
-      },
-    );
-  }
+        ),
+      ).rejects.toThrow('Invalid method parameter(s).');
+      expect(signingMethod).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('unsupported Pack Partner methods', () => {
