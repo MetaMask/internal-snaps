@@ -25,6 +25,7 @@ import * as Bip32Entropy from '../../utils/getBip32Entropy';
 import logger from '../../utils/logger';
 import { createMockConnection } from '../__mocks__/mockConnection';
 import type { SolanaConnection } from '../connection';
+import { PackPartnerSigner } from '../pack-partner/PackPartnerSigner';
 import { MOCK_EXECUTION_SCENARIOS } from '../signer/mocks/scenarios';
 import type { Signer } from '../signer/Signer';
 import type { SignatureMonitor } from '../subscriptions';
@@ -105,23 +106,39 @@ describe('WalletService', () => {
     getSolanaCoinTypeNodeMock.mockClear();
   });
 
-  it('rejects a buyback with an unknown NFT standard before calling the generic signer', async () => {
-    const account = MOCK_SOLANA_KEYRING_ACCOUNT_0;
+  describe('signPackPartnerBuyback', () => {
+    it('delegates the confirmed buyback to the Pack Partner signer', async () => {
+      const account = MOCK_SOLANA_KEYRING_ACCOUNT_0;
+      const transaction = 'dHJhbnNhY3Rpb24=';
+      const context = {
+        amount: '20000000',
+        assetAddress: account.address,
+        expectedStandard: 'cnft-core' as const,
+      };
+      const signed = { signedTransaction: 'c2lnbmVk', signature: 'signature' };
+      const signBuyback = vi
+        .spyOn(PackPartnerSigner.prototype, 'signBuyback')
+        .mockResolvedValueOnce(signed);
 
-    await expect(
-      service.signPackPartnerBuyback(
-        account,
-        'dHJhbnNhY3Rpb24=',
-        {
-          amount: '20000000',
-          assetAddress: account.address,
-          expectedStandard: 'unknown',
-        },
-        Network.Devnet,
-      ),
-    ).rejects.toThrow('NFT standard is not supported');
-    expect(mockSigner.partiallySignBase64String).not.toHaveBeenCalled();
-    expect(mockConnection.getRpc).not.toHaveBeenCalled();
+      try {
+        const result = await service.signPackPartnerBuyback(
+          account,
+          transaction,
+          context,
+          Network.Devnet,
+        );
+
+        expect(signBuyback).toHaveBeenCalledExactlyOnceWith(
+          account,
+          transaction,
+          context,
+          Network.Devnet,
+        );
+        expect(result).toBe(signed);
+      } finally {
+        signBuyback.mockRestore();
+      }
+    });
   });
 
   describe('resolveAccountAddress', () => {
