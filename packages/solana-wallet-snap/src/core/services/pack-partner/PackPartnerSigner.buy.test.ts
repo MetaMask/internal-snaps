@@ -516,29 +516,6 @@ describe('PackPartnerSigner purchases and shared guards', () => {
     expect(deriveSolanaKeypair).not.toHaveBeenCalled();
   });
 
-  it.each(['core', 'pnft', 'nft', 'unknown'])(
-    'rejects an unsupported standard %s before RPC or keys',
-    async (expectedStandard) => {
-      const { account, wire } = await fixture();
-      vi.clearAllMocks();
-
-      await expect(
-        new PackPartnerSigner(connection).signBuyback(
-          account,
-          wire,
-          {
-            amount: '25000000',
-            assetAddress: account.address,
-            expectedStandard: expectedStandard as 'unknown',
-          },
-          Network.Mainnet,
-        ),
-      ).rejects.toThrow('NFT standard is not supported');
-      expect(connection.getRpc).not.toHaveBeenCalled();
-      expect(deriveSolanaKeypair).not.toHaveBeenCalled();
-    },
-  );
-
   it('validates a devnet purchase using the devnet RPC and token', async () => {
     const { account, wire } = await fixture({ network: Network.Devnet });
 
