@@ -77,6 +77,8 @@ See the [Bubblegum V2 FAQ](https://www.metaplex.com/docs/smart-contracts/bubbleg
 yarn workspace @metamask/solana-wallet-snap exec vitest run src/core/services/pack-partner src/core/handlers/onClientRequest/ClientRequestHandler.packPartner.test.ts src/packPartner.test.ts
 ```
 
+`PackPartnerSigner.buyback.cnft-core-mainnet.test.ts` validates an authentic [Mainnet Bubblegum V2 buyback with a 144 USDC `TransferChecked` refund](https://explorer.solana.com/tx/LiJvjyLyQUrdnki892RN4TgZRaVZkRDixLh61AzcsoFLyJd1iMpNxUbf5UM4wgR6g54gM2jPeghHnbvLpW6dn73) through instruction and effect validation, stopping at private-key derivation. The fixture retains the original partner signature and uses the real mainnet policy. SOL/token balances come from transaction metadata; token account layouts and simulation responses are reconstructed, and shared account data was fetched later. This is a deterministic guard regression test, not a replay of the historical Solana bank or a fresh mainnet simulation. No wallet key is available and no transaction is broadcast.
+
 Full-package validation uses the package test suite, TypeScript, lint and changelog checks. Never lower coverage thresholds to accommodate a guard change. Before enabling another network or transaction format, review its anchors and authentic transactions, add positive/adversarial tests and synchronize the contract with Mobile.
 
 ## Running the snap locally
