@@ -386,3 +386,52 @@ describe.each([
     expect(client.updateInterface).not.toHaveBeenCalled();
   });
 });
+
+describe('UserInputHandler routing', () => {
+  const createHandler = (): {
+    handle: (event: UserInputEvent) => Promise<void>;
+    resolveInterface: Mock;
+    withInterfaceLock: Mock;
+  } => {
+    const resolveInterface = vi.fn();
+    const withInterfaceLock = vi.fn(
+      async (_id: string, callback: () => Promise<void>) => callback(),
+    );
+    const handler = new UserInputHandler({
+      logger: mockLogger,
+      snapClient: {
+        resolveInterface,
+        withInterfaceLock,
+        getInterfaceContext: vi.fn(),
+      } as unknown as SnapClient,
+    });
+
+    return {
+      handle: async (event: UserInputEvent): Promise<void> =>
+        handler.handle({ id: 'interface-id', event, context: null }),
+      resolveInterface,
+      withInterfaceLock,
+    };
+  };
+
+  it('ignores events without a name', async () => {
+    const { handle, resolveInterface, withInterfaceLock } = createHandler();
+
+    await handle({ type: 'ButtonClickEvent' } as UserInputEvent);
+
+    expect(withInterfaceLock).not.toHaveBeenCalled();
+    expect(resolveInterface).not.toHaveBeenCalled();
+  });
+
+  it('ignores events whose name has no handler', async () => {
+    const { handle, resolveInterface, withInterfaceLock } = createHandler();
+
+    await handle({
+      type: 'ButtonClickEvent',
+      name: 'unknown-event',
+    } as UserInputEvent);
+
+    expect(withInterfaceLock).not.toHaveBeenCalled();
+    expect(resolveInterface).not.toHaveBeenCalled();
+  });
+});
