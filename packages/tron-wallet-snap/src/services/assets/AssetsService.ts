@@ -265,12 +265,14 @@ export class AssetsService {
     const trc10Assets = (trc10Balances ?? []).map((tokenObject) => ({
       id: `${scope}/trc10:${tokenObject.key}`,
       rawAmount: tokenObject.value?.toString() ?? '0',
+      type: 'trc10' as const,
     }));
 
     const trc20Assets = trc20Balances.flatMap((tokenObject) =>
       Object.entries(tokenObject).map(([address, balance]) => ({
         id: `${scope}/trc20:${address}`,
         rawAmount: balance,
+        type: 'trc20' as const,
       })),
     );
 
@@ -314,22 +316,26 @@ export class AssetsService {
    * balance and the Token API metadata, when available.
    *
    * @param scope - The network the token lives on.
-   * @param token - The token ID and raw balance.
+   * @param token - The token ID, raw balance and standard.
    * @param token.rawAmount - The balance in the token's smallest unit.
    * @param token.id - The CAIP-19 asset ID.
+   * @param token.type - The Tron token standard (TRC-10 or TRC-20).
    * @param assetsMetadata - Token API metadata keyed by CAIP-19 asset ID.
    * @returns The token as a controller asset.
    */
   #buildTokenAsset(
     scope: Network,
-    { id, rawAmount }: { id: string; rawAmount: string },
+    {
+      id,
+      rawAmount,
+      type,
+    }: { id: string; rawAmount: string; type: 'trc10' | 'trc20' },
     assetsMetadata: Record<string, AssetMetadata | null>,
   ): Asset {
     const tokenMetadata = assetsMetadata[id];
     const unit = tokenMetadata?.fungible ? tokenMetadata.units?.[0] : undefined;
     const symbol = unit?.symbol ?? tokenMetadata?.symbol ?? '';
     const decimals = unit?.decimals ?? 0;
-    const assetNamespace = id.slice(scope.length + 1).split(':')[0];
 
     return {
       id: id as Caip19AssetId,
@@ -338,7 +344,7 @@ export class AssetsService {
         amount: toUiAmount(rawAmount, decimals).toString(),
       },
       metadata: {
-        type: assetNamespace ?? 'trc20',
+        type,
         symbol,
         name: tokenMetadata?.fungible ? (tokenMetadata.name ?? symbol) : symbol,
         decimals,

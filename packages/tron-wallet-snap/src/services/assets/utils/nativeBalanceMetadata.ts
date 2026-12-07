@@ -44,8 +44,8 @@ const readStaking = (value: unknown): TronNativeBalanceMetadata['staking'] => {
   const readyForWithdrawal = readAmount(value.readyForWithdrawal);
 
   if (
-    [energy, bandwidth, rewards, inLockPeriod, readyForWithdrawal].some(
-      (amount) => amount === undefined,
+    [energy, bandwidth, rewards, inLockPeriod, readyForWithdrawal].includes(
+      undefined,
     )
   ) {
     return undefined;

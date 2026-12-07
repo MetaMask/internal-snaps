@@ -548,12 +548,10 @@ describe('SendService', () => {
         const asset = createNativeAsset();
         const amount = new BigNumber(10); // Sending 10 TRX
 
-        // User has 100 TRX, 1000 bandwidth, 0 energy
+        // User has 100 TRX
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // TRX balance (asset being sent)
           createAssetBalance('100'), // TRX balance (native token)
-          createAssetBalance('0'), // Bandwidth
-          createAssetBalance('0'), // Energy
         ]);
 
         // Fee is 0 TRX (user has enough bandwidth)
@@ -595,8 +593,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('50'), // TRX balance (asset being sent)
           createAssetBalance('50'), // TRX balance (native token)
-          createAssetBalance('0'), // Bandwidth
-          createAssetBalance('0'), // Energy
         ]);
 
         const result = await sendService.validateSend({
@@ -619,12 +615,10 @@ describe('SendService', () => {
         const asset = createNativeAsset();
         const amount = new BigNumber(99); // Sending 99 TRX
 
-        // User has 100 TRX but no bandwidth (fees will be charged in TRX)
+        // User has 100 TRX; fees will be charged in TRX
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // TRX balance (asset being sent)
           createAssetBalance('100'), // TRX balance (native token)
-          createAssetBalance('0'), // No bandwidth
-          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 2 TRX (user has no bandwidth, must pay in TRX)
@@ -662,12 +656,10 @@ describe('SendService', () => {
         const asset = createNativeAsset();
         const amount = new BigNumber(98); // Sending 98 TRX
 
-        // User has 100 TRX, no bandwidth
+        // User has 100 TRX
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // TRX balance
           createAssetBalance('100'), // TRX balance (native token)
-          createAssetBalance('0'), // No bandwidth
-          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 2 TRX
@@ -704,12 +696,10 @@ describe('SendService', () => {
         const asset = createTrc20Asset();
         const amount = new BigNumber(50); // Sending 50 USDT
 
-        // User has 100 USDT, 10 TRX for fees, some energy
+        // User has 100 USDT and 10 TRX for fees
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // USDT balance (asset being sent)
           createAssetBalance('10'), // TRX balance (native token for fees)
-          createAssetBalance('0'), // Bandwidth
-          createAssetBalance('0'), // Energy
         ]);
 
         // Fee is 3 TRX (energy overage)
@@ -747,8 +737,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('50'), // USDT balance (not enough)
           createAssetBalance('100'), // TRX balance (plenty for fees)
-          createAssetBalance('0'), // Bandwidth
-          createAssetBalance('0'), // Energy
         ]);
 
         const result = await sendService.validateSend({
@@ -774,8 +762,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // USDT balance (plenty)
           createAssetBalance('1'), // TRX balance (not enough for fees)
-          createAssetBalance('0'), // No bandwidth
-          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 10 TRX (no energy/bandwidth, everything paid in TRX)
@@ -816,8 +802,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // USDT balance
           createAssetBalance('5'), // TRX balance (exact for fees)
-          createAssetBalance('0'), // No bandwidth
-          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is exactly 5 TRX
@@ -857,8 +841,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           null, // No asset balance
           null, // No native token balance
-          null, // No bandwidth
-          null, // No energy
         ]);
 
         const result = await sendService.validateSend({
@@ -883,8 +865,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('1'), // 1 TRX balance
           createAssetBalance('1'), // 1 TRX native
-          createAssetBalance('0'), // No bandwidth
-          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 0.5 TRX
@@ -922,8 +902,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'), // USDT balance
           createAssetBalance('0'), // 0 TRX balance
-          createAssetBalance('0'), // Plenty of bandwidth
-          createAssetBalance('0'), // Plenty of energy
         ]);
 
         // Fee is 0 TRX (user has enough bandwidth and energy)
@@ -961,8 +939,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('2'), // 2 TRX balance
           createAssetBalance('2'), // 2 TRX native
-          createAssetBalance('0'), // Bandwidth (enough)
-          createAssetBalance('0'), // No energy needed for native transfer
         ]);
 
         // Fee includes 1 TRX activation fee
@@ -1000,8 +976,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('2'), // 2 TRX balance
           createAssetBalance('2'), // 2 TRX native
-          createAssetBalance('0'), // Bandwidth (enough)
-          createAssetBalance('0'), // No energy
         ]);
 
         // Fee includes 1 TRX activation fee
@@ -1044,8 +1018,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'),
           createAssetBalance('100'),
-          createAssetBalance('0'),
-          createAssetBalance('0'),
         ]);
 
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -1092,8 +1064,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'),
           createAssetBalance('100'),
-          createAssetBalance('0'),
-          createAssetBalance('0'),
         ]);
 
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -1134,8 +1104,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'),
           createAssetBalance('100'),
-          createAssetBalance('0'),
-          createAssetBalance('0'),
         ]);
 
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -1183,8 +1151,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('100'),
           createAssetBalance('100'),
-          createAssetBalance('0'),
-          createAssetBalance('0'),
         ]);
         mockFeeCalculatorService.computeFee.mockResolvedValue({
           fees: [
@@ -1300,8 +1266,6 @@ describe('SendService', () => {
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
           createAssetBalance('24.10979'),
           createAssetBalance('24.10979'),
-          createAssetBalance('0'),
-          createAssetBalance('0'),
         ]);
         mockFeeCalculatorService.computeFee.mockResolvedValue({
           fees: [
