@@ -3300,7 +3300,7 @@ describe('ClientRequestHandler - onStakeAmountInput', () => {
           createMockExtendedKeyringAccount(),
         );
         mockAssetsService.getAccountAssetByID.mockResolvedValue({
-          uiAmount: '10',
+          balance: { amount: '10' },
         });
 
         const result = await handler.handle(buildRequest('5'));
@@ -3324,7 +3324,7 @@ describe('ClientRequestHandler - onStakeAmountInput', () => {
           createMockExtendedKeyringAccount(),
         );
         mockAssetsService.getAccountAssetByID.mockResolvedValue({
-          uiAmount: '10',
+          balance: { amount: '10' },
         });
 
         const result = await handler.handle(buildRequest('11'));
@@ -3382,7 +3382,7 @@ describe('ClientRequestHandler - confirmStake', () => {
         const account = createMockExtendedKeyringAccount();
         mockAccountsService.findByIdOrThrow.mockResolvedValue(account);
         mockAssetsService.fetchAccountAssetByID.mockResolvedValue({
-          uiAmount: '10',
+          balance: { amount: '10' },
         });
 
         const result = await handler.handle(buildRequest('5'));
@@ -3422,7 +3422,7 @@ describe('ClientRequestHandler - confirmStake', () => {
           createMockExtendedKeyringAccount(),
         );
         mockAssetsService.fetchAccountAssetByID.mockResolvedValue({
-          uiAmount: '1',
+          balance: { amount: '1' },
         });
 
         const result = await handler.handle(buildRequest('5'));
@@ -3468,17 +3468,21 @@ describe('ClientRequestHandler - onUnstakeAmountInput', () => {
     energy: string,
     bandwidth: string,
   ): {
-    uiAmount: string;
-    metadata: { staking: Record<string, string> };
+    balance: {
+      amount: string;
+      metadata: { staking: Record<string, string> };
+    };
   } => ({
-    uiAmount: '0',
-    metadata: {
-      staking: {
-        energy,
-        bandwidth,
-        rewards: '0',
-        inLockPeriod: '0',
-        readyForWithdrawal: '0',
+    balance: {
+      amount: '0',
+      metadata: {
+        staking: {
+          energy,
+          bandwidth,
+          rewards: '0',
+          inLockPeriod: '0',
+          readyForWithdrawal: '0',
+        },
       },
     },
   });
@@ -3582,17 +3586,21 @@ describe('ClientRequestHandler - confirmUnstake', () => {
     energy: string,
     bandwidth: string,
   ): {
-    uiAmount: string;
-    metadata: { staking: Record<string, string> };
+    balance: {
+      amount: string;
+      metadata: { staking: Record<string, string> };
+    };
   } => ({
-    uiAmount: '0',
-    metadata: {
-      staking: {
-        energy,
-        bandwidth,
-        rewards: '0',
-        inLockPeriod: '0',
-        readyForWithdrawal: '0',
+    balance: {
+      amount: '0',
+      metadata: {
+        staking: {
+          energy,
+          bandwidth,
+          rewards: '0',
+          inLockPeriod: '0',
+          readyForWithdrawal: '0',
+        },
       },
     },
   });
