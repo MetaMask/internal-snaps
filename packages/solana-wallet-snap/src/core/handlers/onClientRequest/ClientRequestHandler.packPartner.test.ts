@@ -293,7 +293,7 @@ describe.each(operations)('$method client request', ({ method, context }) => {
       },
     );
 
-    it.each(['cnft-core', 'unknown'])(
+    it.each(['cnft-core'])(
       'accepts a known standard label %s for validator routing',
       async (expectedStandard) => {
         const { handler, signingMethod } = setup();
@@ -313,7 +313,7 @@ describe.each(operations)('$method client request', ({ method, context }) => {
       },
     );
 
-    it.each([null, '', 'core', 'pnft', 'nft', 'not-a-standard'])(
+    it.each([null, '', 'unknown', 'core', 'pnft', 'nft', 'not-a-standard'])(
       'rejects an invalid expected standard %s',
       async (expectedStandard) => {
         const { handler, signingMethod } = setup();

@@ -61,7 +61,7 @@ import {
 import { requireValid } from './requireValid';
 
 export type PackPartnerBuyContext = { amount: string };
-export type PackPartnerNftStandard = 'cnft-core' | 'unknown';
+export type PackPartnerNftStandard = 'cnft-core';
 export type PackPartnerBuybackContext = PackPartnerBuyContext & {
   assetAddress: string;
   expectedStandard: PackPartnerNftStandard;
@@ -456,10 +456,6 @@ export class PackPartnerSigner {
     requireValid(amount <= 18446744073709551615n, 'amount exceeds u64');
     let expectedCollection: Address | undefined;
     if (intent.kind === 'buyback') {
-      requireValid(
-        intent.expectedStandard === 'cnft-core',
-        'NFT standard is not supported for silent buyback signing',
-      );
       const policy = buyback[intent.expectedStandard];
       requireValid(
         policy,

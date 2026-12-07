@@ -41,7 +41,7 @@ Both methods require these fields. Unknown fields are rejected.
 | `transaction`    | Canonical base64 wire transaction with a valid partner presignature and no user signature.                    |
 | `context.amount` | Positive u64 integer string in USDC base units (six decimals); no floating-point numbers or policy overrides. |
 
-A buyback also requires `context.assetAddress` (the selected Bubblegum asset ID) and `context.expectedStandard` (`cnft-core`). The signer rejects `unknown` and checks the standard against the transaction before signing.
+A buyback also requires `context.assetAddress` (the selected Bubblegum asset ID) and `context.expectedStandard` (`cnft-core`). The request validator rejects unsupported labels, including `unknown`; the signer verifies the corresponding NFT transfer before signing.
 
 Mobile confirms the purchase price or buyback refund in USDC base units, selects the matching API/network, submits the signed response and owns recovery. Guard failure must never fall back to another signer. A purchase signs only the USDC payment: Pack Partner selects and delivers the NFT later through `openPack`, which the Snap cannot guarantee. Mobile's current opening request passes only the memo; a future `altPlayerAddress` must remain absent or equal the confirmed wallet. Balance reads remain in Mobile, through the asset controller on mainnet and asset API client on devnet.
 
