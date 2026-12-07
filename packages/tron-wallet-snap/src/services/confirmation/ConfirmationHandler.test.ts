@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import { FeeType, TransactionType } from '@metamask/keyring-api';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type {
@@ -11,7 +12,6 @@ import type { Mocked, Mock } from 'vitest';
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
 import { Network } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import { TronMultichainMethod } from '../../handlers/keyring/keyring-types';
 import * as KnownAssetIcon from '../../ui/confirmation/utils/getIconUrlForKnownAsset';
 import * as ConfirmSignMessageRender from '../../ui/confirmation/views/ConfirmSignMessage/render';
@@ -333,15 +333,23 @@ describe('ConfirmationHandler', () => {
   });
 
   describe('confirmTransactionRequest', () => {
-    const mockAsset: AssetEntity = {
-      assetType: `${Network.Mainnet}/slip44:195`,
-      keyringAccountId: TEST_ACCOUNT_ID,
-      network: Network.Mainnet,
-      symbol: 'TRX',
-      decimals: 6,
-      rawAmount: '1000000',
-      uiAmount: '1',
-      iconUrl: '',
+    const mockAsset: Asset = {
+      id: `${Network.Mainnet}/slip44:195`,
+      chainId: Network.Mainnet,
+      balance: { amount: '1' },
+      metadata: {
+        type: 'native',
+        symbol: 'TRX',
+        name: 'Tron',
+        decimals: 6,
+      },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
     };
 
     const mockTransactionRawData = {

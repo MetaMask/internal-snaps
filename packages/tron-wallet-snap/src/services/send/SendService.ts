@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type { AnalyticsService, Logger } from '@metamask/snap-networks-utils';
 import { BigNumber } from 'bignumber.js';
@@ -7,7 +8,6 @@ import type { SnapClient } from '../../clients/snap/SnapClient';
 import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
 import type { Network } from '../../constants';
 import { Networks, TRACK_TX_INTERVAL, ZERO } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import { SendErrorCodes } from '../../handlers/clientRequest/types';
 import { BackgroundEventMethod } from '../../handlers/cronjob/cronjob';
 import type { ConfirmTransactionRequestResult } from '../../ui/confirmation/views/ConfirmTransactionRequest/types';
@@ -97,7 +97,7 @@ export class SendService {
     scope: Network;
     fromAccountId: string;
     toAddress: string;
-    asset: AssetEntity;
+    asset: Asset;
     amount: BigNumber;
     feeLimit?: number;
   }): Promise<SendValidationResult> {
@@ -105,27 +105,27 @@ export class SendService {
       scope,
       fromAccountId,
       toAddress,
-      assetType: asset.assetType,
+      assetType: asset.id,
       amount: amount.toString(),
     });
 
     const nativeTokenId = Networks[scope].nativeToken.id;
-    const isNativeToken = asset.assetType === nativeTokenId;
+    const isNativeToken = asset.id === nativeTokenId;
 
     /**
      * Get the user's current balances for the asset being sent and TRX (for fees).
      */
     const [assetBalance, nativeTokenAsset] =
       await this.#assetsService.getAccountAssetsByIDs(fromAccountId, [
-        asset.assetType,
+        asset.id,
         nativeTokenId,
       ]);
 
     const assetToSendBalance = assetBalance
-      ? new BigNumber(assetBalance.uiAmount)
+      ? new BigNumber(assetBalance.balance.amount)
       : ZERO;
     const nativeTokenBalance = nativeTokenAsset
-      ? new BigNumber(nativeTokenAsset.uiAmount)
+      ? new BigNumber(nativeTokenAsset.balance.amount)
       : ZERO;
 
     /**
@@ -216,7 +216,7 @@ export class SendService {
   }: {
     fromAccountId: string;
     toAddress: string;
-    asset: AssetEntity;
+    asset: Asset;
     amount: BigNumber;
     feeLimit?: number;
   }): Promise<
@@ -225,7 +225,7 @@ export class SendService {
     | TronwebTypes.Transaction<TronwebTypes.TriggerSmartContract>
   > {
     const { chainId, assetNamespace, assetReference } = parseTronCaipAssetType(
-      asset.assetType,
+      asset.id,
     );
 
     try {
@@ -248,7 +248,7 @@ export class SendService {
             toAddress,
             amount,
             tokenId: assetReference,
-            decimals: asset.decimals,
+            decimals: asset.metadata.decimals,
             feeLimit,
           });
 
@@ -260,7 +260,7 @@ export class SendService {
             toAddress,
             contractAddress: assetReference,
             amount,
-            decimals: asset.decimals,
+            decimals: asset.metadata.decimals,
             feeLimit,
           });
 
