@@ -913,7 +913,7 @@ describe('CronHandler', () => {
 
           expect(mockPriceApiClient.getMultipleSpotPrices).toHaveBeenCalledWith(
             [
-              context.asset.assetType,
+              context.asset.id,
               'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
             ],
             context.preferences.currency,
