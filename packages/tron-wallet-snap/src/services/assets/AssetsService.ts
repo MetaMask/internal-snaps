@@ -1,7 +1,7 @@
-import type { Caip19AssetId, Asset } from '@metamask/assets-controller';
+import type { Asset, Caip19AssetId } from '@metamask/assets-controller';
 import type { KeyringAccount } from '@metamask/keyring-api';
 import type { AssetsProvider, Logger } from '@metamask/snap-networks-utils';
-import type { AssetMetadata, FungibleAssetMetadata } from '@metamask/snaps-sdk';
+import type { AssetMetadata } from '@metamask/snaps-sdk';
 
 import type { TokenApiClient } from '../../clients/token-api/TokenApiClient';
 import type { AccountResources } from '../../clients/tron-http';
@@ -11,19 +11,29 @@ import type { TrongridApiClient } from '../../clients/trongrid/TrongridApiClient
 import type { Trc20Balance, TronAccount } from '../../clients/trongrid/types';
 import { isActiveNetwork, Networks } from '../../constants';
 import type { Network } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import { extractScopesFromAssetIds } from '../../utils/caip';
 import { toUiAmount } from '../../utils/conversion';
 import { AssetFetchError } from './errors';
 import type { TokenCaipAssetType, TronNativeBalanceMetadata } from './types';
-import { mapControllerAsset } from './utils/mapControllerAsset';
 import { toInternalAccount } from './utils/toInternalAccount';
+
+/**
+ * Placeholder price for assets built by the on-chain fallback. The Snap does
+ * not price fallback balances; the AssetsController and Price API own pricing.
+ */
+const UNPRICED_FUNGIBLE_ASSET = {
+  assetPriceType: 'fungible',
+  price: 0,
+  lastUpdated: 0,
+  usdPrice: 0,
+} as const;
 
 /**
  * Reads account assets from the AssetsController.
  *
  * The Snap no longer stores, syncs or derives assets locally. Every read is a
- * one-shot call to the AssetsController, which is the source of truth.
+ * one-shot call to the AssetsController, which is the source of truth, and the
+ * controller `Asset` is used directly by callers.
  */
 export class AssetsService {
   readonly #logger: Logger;
@@ -59,19 +69,19 @@ export class AssetsService {
   async getAccountAssetByID(
     accountId: string,
     assetId: string,
-  ): Promise<AssetEntity | null> {
+  ): Promise<Asset | null> {
     const asset = await this.#assetsProvider.getAccountAssetByID(
       accountId,
       assetId as Caip19AssetId,
     );
 
-    return asset ? mapControllerAsset(accountId, asset) : null;
+    return asset ?? null;
   }
 
   async getAccountAssetsByIDs(
     accountId: string,
     assetIds: string[],
-  ): Promise<(AssetEntity | null)[]> {
+  ): Promise<(Asset | null)[]> {
     if (assetIds.length === 0) {
       return [];
     }
@@ -80,11 +90,8 @@ export class AssetsService {
       accountId,
       assetIds as Caip19AssetId[],
     );
-    const assetsById = new Map<string, AssetEntity>(
-      Object.values(assets).map((asset) => [
-        asset.id,
-        mapControllerAsset(accountId, asset),
-      ]),
+    const assetsById = new Map<string, Asset>(
+      Object.values(assets).map((asset) => [asset.id, asset]),
     );
 
     return assetIds.map((assetId) => assetsById.get(assetId) ?? null);
@@ -100,7 +107,7 @@ export class AssetsService {
   async fetchAccountAssetByID(
     account: KeyringAccount,
     assetId: Caip19AssetId,
-  ): Promise<AssetEntity | null> {
+  ): Promise<Asset | null> {
     const [asset] = await this.fetchAccountAssetsByIDs(account, [assetId]);
     return asset ?? null;
   }
@@ -118,7 +125,7 @@ export class AssetsService {
   async fetchAccountAssetsByIDs(
     account: KeyringAccount,
     assetIds: Caip19AssetId[],
-  ): Promise<(AssetEntity | null)[]> {
+  ): Promise<(Asset | null)[]> {
     if (assetIds.length === 0) {
       return [];
     }
@@ -140,10 +147,10 @@ export class AssetsService {
             );
       });
 
-    const assetsById = new Map<Caip19AssetId, AssetEntity>(
+    const assetsById = new Map<Caip19AssetId, Asset>(
       Object.values(controllerAssets[account.id] ?? {}).map((asset: Asset) => [
         asset.id,
-        mapControllerAsset(account.id, asset),
+        asset,
       ]),
     );
 
@@ -161,11 +168,11 @@ export class AssetsService {
    *
    * @param account - The keyring account to fetch assets for.
    * @throws {@link AssetFetchError} When the on-chain account cannot be read.
-   * @returns The account's on-chain assets.
+   * @returns The account's on-chain assets in controller format.
    */
   async fetchAccountAssetsFromTrongrid(
     account: KeyringAccount,
-  ): Promise<AssetEntity[]> {
+  ): Promise<Asset[]> {
     const activeScopes = account.scopes.filter(isActiveNetwork);
     const results = await Promise.all(
       activeScopes.map((scope) => this.#fetchScopeAssets(scope, account)),
@@ -177,7 +184,7 @@ export class AssetsService {
   async #fetchScopeAssets(
     scope: Network,
     account: KeyringAccount,
-  ): Promise<AssetEntity[]> {
+  ): Promise<Asset[]> {
     const [accountInfoRequest, resourcesRequest, rewardsRequest] =
       await Promise.allSettled([
         this.#trongridApiClient.getAccountInfoByAddress(scope, account.address),
@@ -216,7 +223,6 @@ export class AssetsService {
         });
 
       return this.#buildAssets({
-        account,
         scope,
         nativeBalance: 0,
         trc10Balances: [],
@@ -229,7 +235,6 @@ export class AssetsService {
     const accountInfo = accountInfoRequest.value;
 
     return this.#buildAssets({
-      account,
       scope,
       nativeBalance: accountInfo.balance ?? 0,
       trc10Balances: accountInfo.assetV2 ?? [],
@@ -241,7 +246,6 @@ export class AssetsService {
   }
 
   async #buildAssets({
-    account,
     scope,
     nativeBalance,
     trc10Balances,
@@ -250,7 +254,6 @@ export class AssetsService {
     stakingRewards,
     accountInfo,
   }: {
-    account: KeyringAccount;
     scope: Network;
     nativeBalance: number;
     trc10Balances: TronAccount['assetV2'];
@@ -258,58 +261,94 @@ export class AssetsService {
     resources: AccountResources | Record<string, never>;
     stakingRewards: number;
     accountInfo?: TronAccount;
-  }): Promise<AssetEntity[]> {
+  }): Promise<Asset[]> {
     const trc10Assets = (trc10Balances ?? []).map((tokenObject) => ({
-      assetType: `${scope}/trc10:${tokenObject.key}`,
-      keyringAccountId: account.id,
-      network: scope,
-      symbol: '',
-      decimals: 0,
+      id: `${scope}/trc10:${tokenObject.key}`,
       rawAmount: tokenObject.value?.toString() ?? '0',
-      uiAmount: '0',
-      iconUrl: '',
     }));
 
     const trc20Assets = trc20Balances.flatMap((tokenObject) =>
       Object.entries(tokenObject).map(([address, balance]) => ({
-        assetType: `${scope}/trc20:${address}`,
-        keyringAccountId: account.id,
-        network: scope,
-        symbol: '',
-        decimals: 0,
+        id: `${scope}/trc20:${address}`,
         rawAmount: balance,
-        uiAmount: '0',
-        iconUrl: '',
       })),
     );
 
-    const metadata = await this.#getTokensMetadata([
-      ...trc10Assets.map((asset) => asset.assetType),
-      ...trc20Assets.map((asset) => asset.assetType),
+    const tokenMetadata = await this.#getTokensMetadata([
+      ...trc10Assets.map((asset) => asset.id),
+      ...trc20Assets.map((asset) => asset.id),
     ]);
 
     const { nativeToken } = Networks[scope];
 
     return [
       {
-        assetType: nativeToken.id,
-        keyringAccountId: account.id,
-        network: scope,
-        symbol: nativeToken.symbol,
-        decimals: nativeToken.decimals,
-        rawAmount: nativeBalance.toString(),
-        uiAmount: toUiAmount(nativeBalance, nativeToken.decimals).toString(),
-        iconUrl: nativeToken.iconUrl,
-        metadata: this.#buildNativeMetadata({
-          resources,
-          stakingRewards,
-          accountInfo,
-        }),
+        id: nativeToken.id,
+        chainId: scope,
+        balance: {
+          amount: toUiAmount(nativeBalance, nativeToken.decimals).toString(),
+          metadata: this.#buildNativeMetadata({
+            resources,
+            stakingRewards,
+            accountInfo,
+          }),
+        },
+        metadata: {
+          type: 'native',
+          symbol: nativeToken.symbol,
+          name: nativeToken.name,
+          decimals: nativeToken.decimals,
+          image: nativeToken.iconUrl,
+        },
+        price: UNPRICED_FUNGIBLE_ASSET,
+        fiatValue: 0,
       },
       ...[...trc10Assets, ...trc20Assets].map((asset) =>
-        this.#enrichAsset(asset, metadata),
+        this.#buildTokenAsset(scope, asset, tokenMetadata),
       ),
     ];
+  }
+
+  /**
+   * Builds a controller asset for a TRC-10 or TRC-20 token from its on-chain
+   * balance and the Token API metadata, when available.
+   *
+   * @param scope - The network the token lives on.
+   * @param token - The token ID and raw balance.
+   * @param token.rawAmount - The balance in the token's smallest unit.
+   * @param token.id - The CAIP-19 asset ID.
+   * @param assetsMetadata - Token API metadata keyed by CAIP-19 asset ID.
+   * @returns The token as a controller asset.
+   */
+  #buildTokenAsset(
+    scope: Network,
+    { id, rawAmount }: { id: string; rawAmount: string },
+    assetsMetadata: Record<string, AssetMetadata | null>,
+  ): Asset {
+    const tokenMetadata = assetsMetadata[id];
+    const unit = tokenMetadata?.fungible ? tokenMetadata.units?.[0] : undefined;
+    const symbol = unit?.symbol ?? tokenMetadata?.symbol ?? '';
+    const decimals = unit?.decimals ?? 0;
+    const assetNamespace = id.slice(scope.length + 1).split(':')[0];
+
+    return {
+      id: id as Caip19AssetId,
+      chainId: scope,
+      balance: {
+        amount: toUiAmount(rawAmount, decimals).toString(),
+      },
+      metadata: {
+        type: assetNamespace ?? 'trc20',
+        symbol,
+        name: tokenMetadata?.fungible ? (tokenMetadata.name ?? symbol) : symbol,
+        decimals,
+        ...(tokenMetadata?.fungible && tokenMetadata.iconUrl
+          ? { image: tokenMetadata.iconUrl }
+          : {}),
+      },
+      price: UNPRICED_FUNGIBLE_ASSET,
+      fiatValue: 0,
+    };
   }
 
   /**
@@ -399,35 +438,5 @@ export class AssetsService {
     return this.#tokenApiClient.getTokensMetadata(
       assetTypes as TokenCaipAssetType[],
     );
-  }
-
-  #enrichAsset(
-    asset: AssetEntity,
-    assetsMetadata: Record<string, AssetMetadata | null>,
-  ): AssetEntity {
-    const metadata = assetsMetadata[
-      asset.assetType
-    ] as FungibleAssetMetadata | null;
-
-    let { symbol, decimals, iconUrl } = asset;
-
-    if (metadata?.fungible) {
-      const unit = metadata.units?.[0];
-      if (unit) {
-        symbol = unit.symbol ?? metadata.symbol ?? symbol;
-        decimals = unit.decimals ?? decimals;
-      } else {
-        symbol = metadata.symbol ?? symbol;
-      }
-      iconUrl = metadata.iconUrl ?? iconUrl;
-    }
-
-    return {
-      ...asset,
-      symbol,
-      decimals,
-      uiAmount: toUiAmount(asset.rawAmount, decimals).toString(),
-      iconUrl,
-    };
   }
 }

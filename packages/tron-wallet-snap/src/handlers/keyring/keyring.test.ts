@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import { AccountCreationType } from '@metamask/keyring-api';
 import type {
   CreateAccountOptions as KeyringBatchCreateAccountOptions,
@@ -12,7 +13,6 @@ import type { Mocked } from 'vitest';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import { KnownCaip19Id, Network } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
@@ -67,21 +67,29 @@ describe('KeyringHandler', () => {
   let mockWalletService: Mocked<WalletService>;
   let mockConfirmationHandler: Mocked<ConfirmationHandler>;
 
-  const mockLiveAsset: AssetEntity = {
-    assetType: KnownCaip19Id.TrxMainnet,
-    keyringAccountId: mockAccount.id,
-    network: Network.Mainnet,
-    symbol: 'TRX',
-    decimals: 6,
-    rawAmount: '1000000',
-    uiAmount: '1',
-    iconUrl: '',
+  const mockLiveAsset: Asset = {
+    id: KnownCaip19Id.TrxMainnet,
+    chainId: Network.Mainnet,
+    balance: { amount: '1' },
+    metadata: {
+      type: 'native',
+      symbol: 'TRX',
+      name: 'Tron',
+      decimals: 6,
+    },
+    price: {
+      assetPriceType: 'fungible',
+      price: 0,
+      lastUpdated: 0,
+      usdPrice: 0,
+    },
+    fiatValue: 0,
   };
 
-  const mockShastaAsset: AssetEntity = {
+  const mockShastaAsset: Asset = {
     ...mockLiveAsset,
-    assetType: KnownCaip19Id.TrxShasta,
-    network: Network.Shasta,
+    id: KnownCaip19Id.TrxShasta,
+    chainId: Network.Shasta,
   };
 
   beforeEach(() => {
@@ -752,7 +760,7 @@ describe('KeyringHandler', () => {
         },
       };
       mockAssetsService.fetchAccountAssetsFromTrongrid.mockResolvedValue([
-        { ...mockLiveAsset, metadata },
+        { ...mockLiveAsset, balance: { ...mockLiveAsset.balance, metadata } },
       ]);
 
       const result = await keyringHandler.getAccountBalances(mockAccount.id, [
@@ -769,11 +777,10 @@ describe('KeyringHandler', () => {
     });
 
     it('excludes token assets with zero balance', async () => {
-      const zeroBalanceToken: AssetEntity = {
+      const zeroBalanceToken: Asset = {
         ...mockLiveAsset,
-        assetType: KnownCaip19Id.UsdtMainnet,
-        rawAmount: '0',
-        uiAmount: '0',
+        id: KnownCaip19Id.UsdtMainnet,
+        balance: { amount: '0' },
       };
 
       mockAssetsService.fetchAccountAssetsFromTrongrid.mockResolvedValue([

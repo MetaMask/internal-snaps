@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import {
   FeeType,
   TransactionType,
@@ -27,7 +28,6 @@ import {
   TRACK_TX_INTERVAL,
   ZERO,
 } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
@@ -47,6 +47,51 @@ import { ClientRequestMethod, SendErrorCodes } from './types';
 import type { OnAmountInputRequestStruct } from './validation';
 
 const TEST_ACCOUNT_ID = '550e8400-e29b-41d4-a716-446655440000';
+
+/**
+ * Builds a controller asset fixture for the request handler tests.
+ *
+ * @param options - The asset fields to build.
+ * @param options.id - The CAIP-19 asset ID.
+ * @param options.amount - The human-readable balance.
+ * @param options.chainId - The CAIP-2 chain ID.
+ * @param options.symbol - The asset symbol.
+ * @param options.name - The asset name.
+ * @param options.decimals - The asset decimals.
+ * @param options.type - The token standard.
+ * @returns The controller asset.
+ */
+function createMockAsset({
+  id,
+  amount,
+  chainId = Network.Mainnet,
+  symbol = 'TRX',
+  name = 'Tron',
+  decimals = 6,
+  type = 'native',
+}: {
+  id: string;
+  amount: string;
+  chainId?: string;
+  symbol?: string;
+  name?: string;
+  decimals?: number;
+  type?: string;
+}): Asset {
+  return {
+    id: id as Asset['id'],
+    chainId: chainId as Asset['chainId'],
+    balance: { amount },
+    metadata: { type, symbol, name, decimals },
+    price: {
+      assetPriceType: 'fungible',
+      price: 0,
+      lastUpdated: 0,
+      usdPrice: 0,
+    },
+    fiatValue: 0,
+  };
+}
 
 const createPassThroughTransactionExpirationRefresherService =
   (): TransactionExpirationRefresherService =>
@@ -2203,41 +2248,38 @@ describe('ClientRequestHandler - onAmountInput', () => {
     index: 0,
   });
 
-  const createNativeAsset = (
-    uiAmount: string,
-    rawAmount: string,
-  ): AssetEntity => ({
-    assetType: nativeTokenId,
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: scope,
-    symbol: 'TRX',
-    decimals: 6,
-    rawAmount,
-    uiAmount,
-    iconUrl: Networks[scope].nativeToken.iconUrl,
-  });
+  const createNativeAsset = (uiAmount: string): Asset =>
+    createMockAsset({
+      id: nativeTokenId,
+      amount: uiAmount,
+      chainId: scope,
+      symbol: 'TRX',
+      name: 'Tron',
+      decimals: 6,
+      type: 'native',
+    });
 
-  const createTokenAsset = (uiAmount: string): AssetEntity => ({
-    assetType: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: scope,
-    symbol: 'USDT',
-    decimals: 6,
-    rawAmount: trxToSun(uiAmount),
-    uiAmount,
-    iconUrl: '',
-  });
+  const createTokenAsset = (uiAmount: string): Asset =>
+    createMockAsset({
+      id: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+      amount: uiAmount,
+      chainId: scope,
+      symbol: 'USDT',
+      name: 'USDT',
+      decimals: 6,
+      type: 'trc20',
+    });
 
-  const createTrc10Asset = (uiAmount: string): AssetEntity => ({
-    assetType: 'tron:728126428/trc10:1002000',
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: scope,
-    symbol: 'TRC10',
-    decimals: 6,
-    rawAmount: trxToSun(uiAmount),
-    uiAmount,
-    iconUrl: '',
-  });
+  const createTrc10Asset = (uiAmount: string): Asset =>
+    createMockAsset({
+      id: 'tron:728126428/trc10:1002000',
+      amount: uiAmount,
+      chainId: scope,
+      symbol: 'TRC10',
+      name: 'TRC10',
+      decimals: 6,
+      type: 'trc10',
+    });
 
   const createMockTransferTransaction =
     (): TronwebTypes.Transaction<TronwebTypes.TransferContract> => ({
@@ -2290,8 +2332,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockAsset = createNativeAsset('100');
+        const mockAssets: [Asset, Asset] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
         const mockFees: ComputeFeeResult = {
           fees: [
@@ -2362,8 +2404,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockAsset = createNativeAsset('100');
+        const mockAssets: [Asset, Asset] = [mockAsset, mockAsset];
         const mockFees: ComputeFeeResult = {
           fees: [
             {
@@ -2434,8 +2476,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAsset = createNativeAsset('10', '10000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockAsset = createNativeAsset('10');
+        const mockAssets: [Asset, Asset] = [mockAsset, mockAsset];
         const mockFees: ComputeFeeResult = {
           fees: [
             {
@@ -2495,9 +2537,9 @@ describe('ClientRequestHandler - onAmountInput', () => {
         };
 
         const tokenAsset = createTokenAsset('50');
-        const mockAssets: [AssetEntity, AssetEntity] = [
+        const mockAssets: [Asset, Asset] = [
           tokenAsset,
-          createNativeAsset('10', '10000000'),
+          createNativeAsset('10'),
         ];
         const mockFees: ComputeFeeResult = {
           fees: [
@@ -2553,16 +2595,12 @@ describe('ClientRequestHandler - onAmountInput', () => {
           method: ClientRequestMethod.OnAmountInput,
           params: {
             accountId: TEST_ACCOUNT_ID,
-            assetId:
-              tokenAsset.assetType as OnAmountInputRequest['params']['assetId'],
+            assetId: tokenAsset.id,
             value: '50',
           },
         };
 
-        const mockAssets: [AssetEntity, AssetEntity] = [
-          tokenAsset,
-          createNativeAsset('1', '1000000'),
-        ];
+        const mockAssets: [Asset, Asset] = [tokenAsset, createNativeAsset('1')];
         const mockFees: ComputeFeeResult = {
           fees: [
             {
@@ -2630,9 +2668,9 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAssets: [AssetEntity, AssetEntity] = [
+        const mockAssets: [Asset, Asset] = [
           createTokenAsset('50'),
-          createNativeAsset('0.5', '500000'),
+          createNativeAsset('0.5'),
         ];
         const mockFees: ComputeFeeResult = {
           fees: [
@@ -2690,8 +2728,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockAsset = createNativeAsset('100');
+        const mockAssets: [Asset, Asset] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
         const mockFees: ComputeFeeResult = {
           fees: [
@@ -2754,8 +2792,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAsset = createNativeAsset('100', '100000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockAsset = createNativeAsset('100');
+        const mockAssets: [Asset, Asset] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
         const mockFees: ComputeFeeResult = {
           fees: [
@@ -2811,11 +2849,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const lowBalanceAsset = createNativeAsset('5', '5000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [
-          lowBalanceAsset,
-          lowBalanceAsset,
-        ];
+        const lowBalanceAsset = createNativeAsset('5');
+        const mockAssets: [Asset, Asset] = [lowBalanceAsset, lowBalanceAsset];
 
         mockAccountsService.findById.mockResolvedValue(mockAccount);
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue(mockAssets);
@@ -2853,8 +2888,8 @@ describe('ClientRequestHandler - onAmountInput', () => {
           },
         };
 
-        const mockAsset = createNativeAsset('10', '10000000');
-        const mockAssets: [AssetEntity, AssetEntity] = [mockAsset, mockAsset];
+        const mockAsset = createNativeAsset('10');
+        const mockAssets: [Asset, Asset] = [mockAsset, mockAsset];
         const builtTransaction = createMockTransferTransaction();
         const mockFees: ComputeFeeResult = {
           fees: [
@@ -2962,9 +2997,13 @@ describe('ClientRequestHandler - computeStakeFee', () => {
         const nativeAssetId = Networks[scope].nativeToken.id;
 
         // Mock native balance
-        mockAssetsService.getAccountAssetByID.mockResolvedValue({
-          uiAmount: '100',
-        });
+        mockAssetsService.getAccountAssetByID.mockResolvedValue(
+          createMockAsset({
+            id: nativeAssetId,
+            amount: '100',
+            chainId: scope,
+          }),
+        );
 
         const fees = [
           {
@@ -3040,9 +3079,13 @@ describe('ClientRequestHandler - computeStakeFee', () => {
         });
 
         // Account has only 5 TRX
-        mockAssetsService.getAccountAssetByID.mockResolvedValue({
-          uiAmount: '5',
-        });
+        mockAssetsService.getAccountAssetByID.mockResolvedValue(
+          createMockAsset({
+            id: Networks[Network.Mainnet].nativeToken.id,
+            amount: '5',
+            chainId: Network.Mainnet,
+          }),
+        );
 
         const result = await handler.handle(request);
 
@@ -3061,38 +3104,38 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
   const TEST_ACCOUNT_ADDRESS = 'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx';
   const scope = Network.Mainnet;
 
-  const createNativeAsset = (uiAmount: string): AssetEntity => ({
-    assetType: Networks[scope].nativeToken.id,
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: Network.Mainnet,
-    symbol: 'TRX',
-    decimals: 6,
-    rawAmount: trxToSun(uiAmount),
-    uiAmount,
-    iconUrl: '',
-  });
+  const createNativeAsset = (uiAmount: string): Asset =>
+    createMockAsset({
+      id: Networks[scope].nativeToken.id,
+      amount: uiAmount,
+      chainId: Network.Mainnet,
+      symbol: 'TRX',
+      name: 'Tron',
+      decimals: 6,
+      type: 'native',
+    });
 
-  const createUsdtAsset = (uiAmount: string): AssetEntity => ({
-    assetType: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: Network.Mainnet,
-    symbol: 'USDT',
-    decimals: 6,
-    rawAmount: trxToSun(uiAmount),
-    uiAmount,
-    iconUrl: '',
-  });
+  const createUsdtAsset = (uiAmount: string): Asset =>
+    createMockAsset({
+      id: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+      amount: uiAmount,
+      chainId: Network.Mainnet,
+      symbol: 'USDT',
+      name: 'USDT',
+      decimals: 6,
+      type: 'trc20',
+    });
 
-  const createTrc10Asset = (uiAmount: string): AssetEntity => ({
-    assetType: 'tron:728126428/trc10:1002000',
-    keyringAccountId: TEST_ACCOUNT_ID,
-    network: Network.Mainnet,
-    symbol: 'TRC10',
-    decimals: 6,
-    rawAmount: trxToSun(uiAmount),
-    uiAmount,
-    iconUrl: '',
-  });
+  const createTrc10Asset = (uiAmount: string): Asset =>
+    createMockAsset({
+      id: 'tron:728126428/trc10:1002000',
+      amount: uiAmount,
+      chainId: Network.Mainnet,
+      symbol: 'TRC10',
+      name: 'TRC10',
+      decimals: 6,
+      type: 'trc10',
+    });
 
   const createSendTransaction = ():
     | TronwebTypes.Transaction<TronwebTypes.TransferContract>
@@ -3135,14 +3178,12 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
 
   const mockAssets = (
     mockAssetsService: { getAccountAssetsByIDs: Mock },
-    asset: AssetEntity | null,
-    nativeToken: AssetEntity | null,
+    asset: Asset | null,
+    nativeToken: Asset | null,
   ): void => {
     mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
       asset,
       nativeToken,
-      { rawAmount: '5000' }, // Bandwidth
-      { rawAmount: '100000' }, // Energy
     ]);
   };
 
@@ -3288,7 +3329,7 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
           fromAccountId: TEST_ACCOUNT_ID,
           toAddress: NULL_ADDRESS,
           asset: expect.objectContaining({
-            assetType: Networks[scope].nativeToken.id,
+            id: Networks[scope].nativeToken.id,
           }),
           amount: BigNumber('100'),
           feeLimit: FEE_LIMIT,
@@ -3788,13 +3829,15 @@ describe('ClientRequestHandler - confirmSend validation', () => {
         });
 
         // Mock asset found
-        const mockAsset = {
-          assetType: Networks[scope].nativeToken.id,
+        const mockAsset = createMockAsset({
+          id: Networks[scope].nativeToken.id,
+          amount: '100',
+          chainId: scope,
           symbol: 'TRX',
+          name: 'Tron',
           decimals: 6,
-          uiAmount: '100',
-          rawAmount: '100000000',
-        } as AssetEntity;
+          type: 'native',
+        });
         mockAssetsService.fetchAccountAssetByID.mockResolvedValue(mockAsset);
 
         // validateSend returns insufficient balance
@@ -3857,13 +3900,15 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           type: 'tron:basic',
         });
 
-        const mockAsset = {
-          assetType: Networks[scope].nativeToken.id,
+        const mockAsset = createMockAsset({
+          id: Networks[scope].nativeToken.id,
+          amount: '100',
+          chainId: scope,
           symbol: 'TRX',
+          name: 'Tron',
           decimals: 6,
-          uiAmount: '100',
-          rawAmount: '100000000',
-        } as AssetEntity;
+          type: 'native',
+        });
         mockAssetsService.fetchAccountAssetByID.mockResolvedValue(mockAsset);
 
         // validateSend returns insufficient balance to cover fee
@@ -3917,16 +3962,13 @@ describe('ClientRequestHandler - confirmSend validation', () => {
           derivationPath: [],
           type: 'tron:basic',
         });
-        mockAssetsService.fetchAccountAssetByID.mockResolvedValue({
-          assetType: Networks[scope].nativeToken.id,
-          keyringAccountId: TEST_ACCOUNT_ID,
-          network: scope,
-          symbol: 'TRX',
-          decimals: 6,
-          uiAmount: '100',
-          rawAmount: '100000000',
-          iconUrl: '',
-        });
+        mockAssetsService.fetchAccountAssetByID.mockResolvedValue(
+          createMockAsset({
+            id: Networks[scope].nativeToken.id,
+            amount: '100',
+            chainId: scope,
+          }),
+        );
         mockSendService.validateSend.mockResolvedValue({ valid: true });
         mockSendService.buildTransaction.mockResolvedValue({});
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -3983,13 +4025,15 @@ describe('ClientRequestHandler - confirmSend validation', () => {
         };
         mockAccountsService.findById.mockResolvedValue(mockAccount);
 
-        const mockAsset = {
-          assetType: Networks[scope].nativeToken.id,
+        const mockAsset = createMockAsset({
+          id: Networks[scope].nativeToken.id,
+          amount: '100',
+          chainId: scope,
           symbol: 'TRX',
+          name: 'Tron',
           decimals: 6,
-          uiAmount: '100',
-          rawAmount: '100000000',
-        } as AssetEntity;
+          type: 'native',
+        });
         // validateSend returns valid.
         mockSendService.validateSend.mockResolvedValue({ valid: true });
 

@@ -1,9 +1,9 @@
+import type { Asset } from '@metamask/assets-controller';
 import type { TransactionSecurityProperties } from '@metamask/snap-networks-utils';
 import type { DialogResult, Json } from '@metamask/snaps-sdk';
 
 import type { SpotPrices } from '../../../../clients/price-api/types';
 import type { Network } from '../../../../constants';
-import type { AssetEntity } from '../../../../entities/assets';
 import type { Fee, ResourceUsage } from '../../../../services/send/types';
 import type { TransactionScanResult } from '../../../../services/transaction-scan/types';
 import type { FetchStatus, Preferences } from '../../../../types/snap';
@@ -18,7 +18,7 @@ export type ConfirmTransactionRequestContext = {
   amount: string | null;
   fees: Fee[];
   resources: ResourceUsage;
-  asset: AssetEntity;
+  asset: Asset;
   preferences: Preferences;
   networkImage: string;
   tokenPrices: SpotPrices;

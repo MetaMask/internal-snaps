@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import type { Asset } from '@metamask/assets-controller';
 import {
   FeeType,
   TransactionType,
@@ -19,7 +20,6 @@ import {
   Networks,
   TRACK_TX_INTERVAL,
 } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import { SendErrorCodes } from '../../handlers/clientRequest/types';
 import { BackgroundEventMethod } from '../../handlers/cronjob/cronjob';
@@ -369,31 +369,47 @@ describe('SendService', () => {
     const scope = Network.Mainnet;
     const nativeTokenId = Networks[scope].nativeToken.id;
 
-    const createNativeAsset = (): AssetEntity => ({
-      assetType: nativeTokenId,
-      keyringAccountId: TEST_ACCOUNT_ID,
-      network: scope,
-      symbol: 'TRX',
-      decimals: 6,
-      rawAmount: '0',
-      uiAmount: '0',
-      iconUrl: '',
+    const createNativeAsset = (): Asset => ({
+      id: nativeTokenId,
+      chainId: scope,
+      balance: { amount: '0' },
+      metadata: {
+        type: 'native',
+        symbol: 'TRX',
+        name: 'Tron',
+        decimals: 6,
+      },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
     });
 
-    const createAssetBalance = (
-      balance: Pick<AssetEntity, 'rawAmount'> &
-        Partial<Pick<AssetEntity, 'uiAmount'>>,
-    ): AssetEntity => ({ ...createNativeAsset(), ...balance });
+    const createAssetBalance = (amount: string): Asset => ({
+      ...createNativeAsset(),
+      balance: { amount },
+    });
 
-    const createTrc20Asset = (): AssetEntity => ({
-      assetType: `${scope}/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`,
-      keyringAccountId: TEST_ACCOUNT_ID,
-      network: scope,
-      symbol: 'USDT',
-      decimals: 6,
-      rawAmount: '0',
-      uiAmount: '0',
-      iconUrl: '',
+    const createTrc20Asset = (): Asset => ({
+      id: `${scope}/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`,
+      chainId: scope,
+      balance: { amount: '0' },
+      metadata: {
+        type: 'trc20',
+        symbol: 'USDT',
+        name: 'USDT',
+        decimals: 6,
+      },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
     });
 
     const createMockTransaction = (): MockTransferTransaction => ({
@@ -534,10 +550,10 @@ describe('SendService', () => {
 
         // User has 100 TRX, 1000 bandwidth, 0 energy
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance (asset being sent)
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance (native token)
-          createAssetBalance({ rawAmount: '1000' }), // Bandwidth
-          createAssetBalance({ rawAmount: '0' }), // Energy
+          createAssetBalance('100'), // TRX balance (asset being sent)
+          createAssetBalance('100'), // TRX balance (native token)
+          createAssetBalance('0'), // Bandwidth
+          createAssetBalance('0'), // Energy
         ]);
 
         // Fee is 0 TRX (user has enough bandwidth)
@@ -577,10 +593,10 @@ describe('SendService', () => {
 
         // User only has 50 TRX
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '50', rawAmount: '50000000' }), // TRX balance (asset being sent)
-          createAssetBalance({ uiAmount: '50', rawAmount: '50000000' }), // TRX balance (native token)
-          createAssetBalance({ rawAmount: '1000' }), // Bandwidth
-          createAssetBalance({ rawAmount: '0' }), // Energy
+          createAssetBalance('50'), // TRX balance (asset being sent)
+          createAssetBalance('50'), // TRX balance (native token)
+          createAssetBalance('0'), // Bandwidth
+          createAssetBalance('0'), // Energy
         ]);
 
         const result = await sendService.validateSend({
@@ -605,10 +621,10 @@ describe('SendService', () => {
 
         // User has 100 TRX but no bandwidth (fees will be charged in TRX)
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance (asset being sent)
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance (native token)
-          createAssetBalance({ rawAmount: '0' }), // No bandwidth
-          createAssetBalance({ rawAmount: '0' }), // No energy
+          createAssetBalance('100'), // TRX balance (asset being sent)
+          createAssetBalance('100'), // TRX balance (native token)
+          createAssetBalance('0'), // No bandwidth
+          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 2 TRX (user has no bandwidth, must pay in TRX)
@@ -648,10 +664,10 @@ describe('SendService', () => {
 
         // User has 100 TRX, no bandwidth
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance (native token)
-          createAssetBalance({ rawAmount: '0' }), // No bandwidth
-          createAssetBalance({ rawAmount: '0' }), // No energy
+          createAssetBalance('100'), // TRX balance
+          createAssetBalance('100'), // TRX balance (native token)
+          createAssetBalance('0'), // No bandwidth
+          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 2 TRX
@@ -690,10 +706,10 @@ describe('SendService', () => {
 
         // User has 100 USDT, 10 TRX for fees, some energy
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // USDT balance (asset being sent)
-          createAssetBalance({ uiAmount: '10', rawAmount: '10000000' }), // TRX balance (native token for fees)
-          createAssetBalance({ rawAmount: '500' }), // Bandwidth
-          createAssetBalance({ rawAmount: '50000' }), // Energy
+          createAssetBalance('100'), // USDT balance (asset being sent)
+          createAssetBalance('10'), // TRX balance (native token for fees)
+          createAssetBalance('0'), // Bandwidth
+          createAssetBalance('0'), // Energy
         ]);
 
         // Fee is 3 TRX (energy overage)
@@ -729,10 +745,10 @@ describe('SendService', () => {
 
         // User only has 50 USDT
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '50', rawAmount: '50000000' }), // USDT balance (not enough)
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // TRX balance (plenty for fees)
-          createAssetBalance({ rawAmount: '1000' }), // Bandwidth
-          createAssetBalance({ rawAmount: '100000' }), // Energy
+          createAssetBalance('50'), // USDT balance (not enough)
+          createAssetBalance('100'), // TRX balance (plenty for fees)
+          createAssetBalance('0'), // Bandwidth
+          createAssetBalance('0'), // Energy
         ]);
 
         const result = await sendService.validateSend({
@@ -756,10 +772,10 @@ describe('SendService', () => {
 
         // User has 100 USDT but only 1 TRX (not enough for fees)
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // USDT balance (plenty)
-          createAssetBalance({ uiAmount: '1', rawAmount: '1000000' }), // TRX balance (not enough for fees)
-          createAssetBalance({ rawAmount: '0' }), // No bandwidth
-          createAssetBalance({ rawAmount: '0' }), // No energy
+          createAssetBalance('100'), // USDT balance (plenty)
+          createAssetBalance('1'), // TRX balance (not enough for fees)
+          createAssetBalance('0'), // No bandwidth
+          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 10 TRX (no energy/bandwidth, everything paid in TRX)
@@ -798,10 +814,10 @@ describe('SendService', () => {
 
         // User has 100 USDT and exactly 5 TRX for fees
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // USDT balance
-          createAssetBalance({ uiAmount: '5', rawAmount: '5000000' }), // TRX balance (exact for fees)
-          createAssetBalance({ rawAmount: '0' }), // No bandwidth
-          createAssetBalance({ rawAmount: '0' }), // No energy
+          createAssetBalance('100'), // USDT balance
+          createAssetBalance('5'), // TRX balance (exact for fees)
+          createAssetBalance('0'), // No bandwidth
+          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is exactly 5 TRX
@@ -865,10 +881,10 @@ describe('SendService', () => {
         const amount = new BigNumber(0); // Sending 0 TRX
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '1', rawAmount: '1000000' }), // 1 TRX balance
-          createAssetBalance({ uiAmount: '1', rawAmount: '1000000' }), // 1 TRX native
-          createAssetBalance({ rawAmount: '0' }), // No bandwidth
-          createAssetBalance({ rawAmount: '0' }), // No energy
+          createAssetBalance('1'), // 1 TRX balance
+          createAssetBalance('1'), // 1 TRX native
+          createAssetBalance('0'), // No bandwidth
+          createAssetBalance('0'), // No energy
         ]);
 
         // Fee is 0.5 TRX
@@ -904,10 +920,10 @@ describe('SendService', () => {
         const amount = new BigNumber(10);
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }), // USDT balance
-          createAssetBalance({ uiAmount: '0', rawAmount: '0' }), // 0 TRX balance
-          createAssetBalance({ rawAmount: '10000' }), // Plenty of bandwidth
-          createAssetBalance({ rawAmount: '200000' }), // Plenty of energy
+          createAssetBalance('100'), // USDT balance
+          createAssetBalance('0'), // 0 TRX balance
+          createAssetBalance('0'), // Plenty of bandwidth
+          createAssetBalance('0'), // Plenty of energy
         ]);
 
         // Fee is 0 TRX (user has enough bandwidth and energy)
@@ -943,10 +959,10 @@ describe('SendService', () => {
         const amount = new BigNumber(1); // Sending 1 TRX to new account
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '2', rawAmount: '2000000' }), // 2 TRX balance
-          createAssetBalance({ uiAmount: '2', rawAmount: '2000000' }), // 2 TRX native
-          createAssetBalance({ rawAmount: '1000' }), // Bandwidth (enough)
-          createAssetBalance({ rawAmount: '0' }), // No energy needed for native transfer
+          createAssetBalance('2'), // 2 TRX balance
+          createAssetBalance('2'), // 2 TRX native
+          createAssetBalance('0'), // Bandwidth (enough)
+          createAssetBalance('0'), // No energy needed for native transfer
         ]);
 
         // Fee includes 1 TRX activation fee
@@ -982,10 +998,10 @@ describe('SendService', () => {
         const amount = new BigNumber(1.5); // Sending 1.5 TRX to new account
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '2', rawAmount: '2000000' }), // 2 TRX balance
-          createAssetBalance({ uiAmount: '2', rawAmount: '2000000' }), // 2 TRX native
-          createAssetBalance({ rawAmount: '1000' }), // Bandwidth (enough)
-          createAssetBalance({ rawAmount: '0' }), // No energy
+          createAssetBalance('2'), // 2 TRX balance
+          createAssetBalance('2'), // 2 TRX native
+          createAssetBalance('0'), // Bandwidth (enough)
+          createAssetBalance('0'), // No energy
         ]);
 
         // Fee includes 1 TRX activation fee
@@ -1026,10 +1042,10 @@ describe('SendService', () => {
         const amount = new BigNumber(10);
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ rawAmount: '1000' }),
-          createAssetBalance({ rawAmount: '0' }),
+          createAssetBalance('100'),
+          createAssetBalance('100'),
+          createAssetBalance('0'),
+          createAssetBalance('0'),
         ]);
 
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -1074,10 +1090,10 @@ describe('SendService', () => {
         const amount = new BigNumber('0.99');
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ rawAmount: '1000' }),
-          createAssetBalance({ rawAmount: '0' }),
+          createAssetBalance('100'),
+          createAssetBalance('100'),
+          createAssetBalance('0'),
+          createAssetBalance('0'),
         ]);
 
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -1116,10 +1132,10 @@ describe('SendService', () => {
         const amount = new BigNumber('0.99');
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ rawAmount: '1000' }),
-          createAssetBalance({ rawAmount: '100000' }),
+          createAssetBalance('100'),
+          createAssetBalance('100'),
+          createAssetBalance('0'),
+          createAssetBalance('0'),
         ]);
 
         mockFeeCalculatorService.computeFee.mockResolvedValue({
@@ -1165,10 +1181,10 @@ describe('SendService', () => {
         const amount = new BigNumber(10);
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ uiAmount: '100', rawAmount: '100000000' }),
-          createAssetBalance({ rawAmount: '1000' }),
-          createAssetBalance({ rawAmount: '0' }),
+          createAssetBalance('100'),
+          createAssetBalance('100'),
+          createAssetBalance('0'),
+          createAssetBalance('0'),
         ]);
         mockFeeCalculatorService.computeFee.mockResolvedValue({
           fees: [
@@ -1282,10 +1298,10 @@ describe('SendService', () => {
         const amount = new BigNumber(1);
 
         mockAssetsService.getAccountAssetsByIDs.mockResolvedValue([
-          createAssetBalance({ uiAmount: '24.10979', rawAmount: '24109790' }),
-          createAssetBalance({ uiAmount: '24.10979', rawAmount: '24109790' }),
-          createAssetBalance({ rawAmount: '1000' }),
-          createAssetBalance({ rawAmount: '0' }),
+          createAssetBalance('24.10979'),
+          createAssetBalance('24.10979'),
+          createAssetBalance('0'),
+          createAssetBalance('0'),
         ]);
         mockFeeCalculatorService.computeFee.mockResolvedValue({
           fees: [
