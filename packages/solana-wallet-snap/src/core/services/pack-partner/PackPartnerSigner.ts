@@ -513,7 +513,6 @@ export class PackPartnerSigner {
     });
     const nft =
       intent.kind === 'buyback' ? address(intent.assetAddress) : undefined;
-    requireValid(nft !== usdcMint, 'USDC is not an NFT');
     return {
       config,
       intent,

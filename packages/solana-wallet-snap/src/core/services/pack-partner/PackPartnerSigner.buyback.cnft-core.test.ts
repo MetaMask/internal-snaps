@@ -101,6 +101,7 @@ async function fixture({
   fee = defaultFee,
   userHasSol = true,
   badAsset = false,
+  requestedAsset,
   duplicateTransfer = false,
   ataPayer,
   payment = refund,
@@ -113,6 +114,7 @@ async function fixture({
   fee?: bigint;
   userHasSol?: boolean;
   badAsset?: boolean;
+  requestedAsset?: Address;
   duplicateTransfer?: boolean;
   ataPayer?: 'user' | 'provider';
   payment?: bigint;
@@ -323,7 +325,7 @@ async function fixture({
       wire,
       {
         amount: String(expectedAmount),
-        assetAddress: badAsset ? proof : assetId,
+        assetAddress: requestedAsset ?? (badAsset ? proof : assetId),
         expectedStandard: 'cnft-core',
       },
       network,
@@ -343,6 +345,16 @@ describe('Pack Partner Bubblegum V2 buyback signing', () => {
       expect(rpc.sendTransaction).not.toHaveBeenCalled();
     },
   );
+  it('rejects the USDC mint through the derived compressed asset identity check', async () => {
+    const { usdcMint } = Policy.getPackPartnerNetworkConfig(Network.Mainnet);
+    const scenario = await fixture({ requestedAsset: usdcMint });
+
+    await expect(scenario.sign()).rejects.toThrow(
+      'Unexpected Pack Partner compressed asset or recipient.',
+    );
+    expect(DeriveSolanaKeypair.deriveSolanaKeypair).not.toHaveBeenCalled();
+  });
+
   it('supports a sponsored wallet with no SOL account', async () => {
     const scenario = await fixture({ userHasSol: false });
     expect(await scenario.sign()).toHaveProperty('signedTransaction');
