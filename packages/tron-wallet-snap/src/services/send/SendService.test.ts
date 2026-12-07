@@ -1301,6 +1301,30 @@ describe('SendService', () => {
           transaction: expect.objectContaining({ txID: 'mock-tx-id' }),
         });
       });
+
+      it('builds a TRC10 transfer transaction through buildTransaction', async () => {
+        mockTronWeb.transactionBuilder.sendToken.mockResolvedValue({} as never);
+        const asset: AssetEntity = {
+          ...createTrc20Asset(),
+          assetType: `${scope}/trc10:1002000`,
+          symbol: 'TOK',
+        };
+
+        const transaction = await sendService.buildTransaction({
+          fromAccountId: TEST_ACCOUNT_ID,
+          toAddress: TEST_TO_ADDRESS,
+          asset,
+          amount: new BigNumber('1.5'),
+        });
+
+        expect(mockTronWeb.transactionBuilder.sendToken).toHaveBeenCalledWith(
+          TEST_TO_ADDRESS,
+          1_500_000,
+          '1002000',
+          TEST_FROM_ADDRESS,
+        );
+        expect(transaction).toBeDefined();
+      });
     });
 
     describe('signAndSendTransaction', () => {
