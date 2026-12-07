@@ -1,5 +1,4 @@
 import type { ExtendedKeyringAccount } from '@metamask/snap-networks-utils';
-import { InvalidParamsError } from '@metamask/snaps-sdk';
 import {
   COMPUTE_BUDGET_PROGRAM_ADDRESS,
   SET_COMPUTE_UNIT_LIMIT_DISCRIMINATOR,
@@ -59,6 +58,7 @@ import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   COMPRESSION_PROGRAM_ADDRESS,
 } from './nft-standards/programs';
+import { requireValid } from './requireValid';
 
 export type PackPartnerBuyContext = { amount: string };
 export type PackPartnerNftStandard = 'cnft-core' | 'unknown';
@@ -113,18 +113,6 @@ type SimulatedEffects = Readonly<{
   after: readonly (ChainAccount | null)[];
   userFee: bigint;
 }>;
-
-/**
- * Reject inconclusive checks; no fallback to the generic transaction signer.
- *
- * @param condition - The condition required to sign.
- * @param message - Reason for rejecting the transaction.
- */
-function requireValid(condition: unknown, message: string): asserts condition {
-  if (!condition) {
-    throw new InvalidParamsError(`Pack Partner: ${message}`) as Error;
-  }
-}
 
 /**
  * Compare account data without converting atomic amounts to floating point.

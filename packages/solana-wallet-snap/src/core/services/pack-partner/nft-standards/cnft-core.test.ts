@@ -327,7 +327,7 @@ describe('validateCnftCoreTransfer', () => {
           PROVIDER,
           COLLECTION,
         ),
-      ).rejects.toThrow(/Pack Partner/u);
+      ).rejects.toMatchObject({ code: -32602 });
     },
   );
 
@@ -356,7 +356,7 @@ describe('validateCnftCoreTransfer', () => {
         PROVIDER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it.each([
@@ -382,7 +382,7 @@ describe('validateCnftCoreTransfer', () => {
           PROVIDER,
           COLLECTION,
         ),
-      ).rejects.toThrow(/Pack Partner/u);
+      ).rejects.toMatchObject({ code: -32602 });
     },
   );
 
@@ -398,7 +398,7 @@ describe('validateCnftCoreTransfer', () => {
         PROVIDER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it.each([BUBBLEGUM_PROGRAM_ADDRESS, OTHER])(
@@ -415,7 +415,7 @@ describe('validateCnftCoreTransfer', () => {
           PROVIDER,
           COLLECTION,
         ),
-      ).rejects.toThrow(/Pack Partner/u);
+      ).rejects.toMatchObject({ code: -32602 });
     },
   );
 
@@ -431,7 +431,7 @@ describe('validateCnftCoreTransfer', () => {
         PROVIDER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it('rejects another leaf nonce even in the same tree', async () => {
@@ -446,7 +446,7 @@ describe('validateCnftCoreTransfer', () => {
         PROVIDER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it('rejects an unapproved network fee payer', async () => {
@@ -461,7 +461,7 @@ describe('validateCnftCoreTransfer', () => {
         OTHER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it('keeps the 6000-lamport protocol fee sponsored even when the user pays the network fee', async () => {
@@ -476,7 +476,7 @@ describe('validateCnftCoreTransfer', () => {
         USER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it.each([0, 7, 11, 104, 105, 117, 119, 150, 152])(
@@ -495,7 +495,7 @@ describe('validateCnftCoreTransfer', () => {
           PROVIDER,
           COLLECTION,
         ),
-      ).rejects.toThrow(/Pack Partner/u);
+      ).rejects.toMatchObject({ code: -32602 });
     },
   );
 
@@ -517,7 +517,7 @@ describe('validateCnftCoreTransfer', () => {
         PROVIDER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 
   it.each([1, 2, 4, 255])(
@@ -536,7 +536,7 @@ describe('validateCnftCoreTransfer', () => {
           PROVIDER,
           COLLECTION,
         ),
-      ).rejects.toThrow(/Pack Partner/u);
+      ).rejects.toMatchObject({ code: -32602 });
     },
   );
 
@@ -557,6 +557,6 @@ describe('validateCnftCoreTransfer', () => {
         PROVIDER,
         COLLECTION,
       ),
-    ).rejects.toThrow(/Pack Partner/u);
+    ).rejects.toMatchObject({ code: -32602 });
   });
 });
