@@ -619,7 +619,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.ERROR,
         hasSecurityAlerts: false,
@@ -668,7 +667,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: 'Unexpected',
         securityAlertReason: 'other',
@@ -919,7 +917,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.SUCCESS,
         hasSecurityAlerts: false,
@@ -984,7 +981,7 @@ describe('TransactionScan', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('does not track analytics without an account', async () => {
+    it('tracks analytics even without an account, since the account type is no longer a scan input', async () => {
       vi.spyOn(
         mockSecurityAlertsApiClient,
         'scanTransaction',
@@ -1007,12 +1004,8 @@ describe('TransactionScan', () => {
         origin: 'https://metamask.io',
       });
 
-      expect(
-        mockAnalyticsService.trackSecurityScanCompleted,
-      ).not.toHaveBeenCalled();
-      expect(
-        mockAnalyticsService.trackSecurityAlertDetected,
-      ).not.toHaveBeenCalled();
+      expect(mockAnalyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(1);
+      expect(mockAnalyticsService.trackSecurityAlertDetected).not.toHaveBeenCalled();
     });
 
     it('tracks security alert when malicious transaction is detected', async () => {
@@ -1058,7 +1051,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.SUCCESS,
         hasSecurityAlerts: true,
@@ -1068,7 +1060,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: SecurityAlertResponse.Warning,
         securityAlertReason: 'transfer_farming',
@@ -1098,7 +1089,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.ERROR,
         hasSecurityAlerts: false,
@@ -1149,7 +1139,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: SecurityAlertResponse.Warning,
         securityAlertReason: 'transfer_farming',
@@ -1200,7 +1189,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: SecurityAlertResponse.Warning,
         securityAlertReason: 'unknown_reason',
@@ -1250,7 +1238,6 @@ describe('TransactionScan', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://metamask.io',
-        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: SecurityAlertResponse.Malicious,
         securityAlertReason: null,
