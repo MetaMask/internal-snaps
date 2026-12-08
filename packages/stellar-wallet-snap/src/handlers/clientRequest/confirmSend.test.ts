@@ -992,10 +992,9 @@ describe('ConfirmSendHandler', () => {
 
   describe('tracks transaction events', () => {
     it('tracks transaction added', async () => {
-      const { handler, account, trackTransactionAddedSpy } = setup();
+      const { handler, trackTransactionAddedSpy } = setup();
       await handler.handle(baseRequest());
       expect(trackTransactionAddedSpy).toHaveBeenCalledWith({
-        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.Send,
@@ -1005,8 +1004,7 @@ describe('ConfirmSendHandler', () => {
     it('tracks transaction rejected', async () => {
       const {
         handler,
-        account,
-        trackTransactionRejectedSpy,
+                trackTransactionRejectedSpy,
         renderConfirmationDialog,
       } = setup();
       renderConfirmationDialog.mockResolvedValue(false);
@@ -1016,7 +1014,6 @@ describe('ConfirmSendHandler', () => {
       );
 
       expect(trackTransactionRejectedSpy).toHaveBeenCalledWith({
-        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.Send,
@@ -1024,10 +1021,9 @@ describe('ConfirmSendHandler', () => {
     });
 
     it('tracks transaction approved', async () => {
-      const { handler, account, trackTransactionApprovedSpy } = setup();
+      const { handler, trackTransactionApprovedSpy } = setup();
       await handler.handle(baseRequest());
       expect(trackTransactionApprovedSpy).toHaveBeenCalledWith({
-        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.Send,
@@ -1037,14 +1033,12 @@ describe('ConfirmSendHandler', () => {
     it('tracks transaction submitted after broadcast', async () => {
       const {
         handler,
-        account,
-        trackTransactionSubmittedSpy,
+                trackTransactionSubmittedSpy,
         sendTransaction,
       } = setup();
       await handler.handle(baseRequest());
 
       expect(trackTransactionSubmittedSpy).toHaveBeenCalledWith({
-        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.Send,
@@ -1082,7 +1076,6 @@ describe('ConfirmSendHandler', () => {
 
         const properties = {
           ...expectedProperties,
-          accountType: account.type,
         };
         expect(trackTransactionAddedSpy).toHaveBeenCalledWith(properties);
         expect(trackTransactionApprovedSpy).toHaveBeenCalledWith({
@@ -1105,7 +1098,6 @@ describe('ConfirmSendHandler', () => {
       it('reports the verdict the user saw on rejected', async () => {
         const {
           handler,
-          account,
           renderConfirmationDialog,
           trackTransactionRejectedSpy,
         } = setup();
@@ -1120,7 +1112,6 @@ describe('ConfirmSendHandler', () => {
 
         expect(trackTransactionRejectedSpy).toHaveBeenCalledWith({
           ...expectedProperties,
-          accountType: account.type,
           ...maliciousScanSecurityProperties,
         });
       });
@@ -1152,7 +1143,6 @@ describe('ConfirmSendHandler', () => {
       it('reports no verdict when the dialog resolved without one', async () => {
         const {
           handler,
-          account,
           renderConfirmationDialog,
           trackTransactionApprovedSpy,
           scheduleBackgroundEvent,
@@ -1163,7 +1153,6 @@ describe('ConfirmSendHandler', () => {
 
         expect(trackTransactionApprovedSpy).toHaveBeenCalledWith({
           ...expectedProperties,
-          accountType: account.type,
         });
         expect(scheduleBackgroundEvent).toHaveBeenCalledWith(
           expect.not.objectContaining({

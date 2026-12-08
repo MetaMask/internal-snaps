@@ -836,7 +836,6 @@ describe('TransactionScanService', () => {
   });
 
   describe('analytics', () => {
-    const accountType = 'xlm:account';
 
     const benignResponse = {
       simulation: {
@@ -861,7 +860,6 @@ describe('TransactionScanService', () => {
 
       const result = await service.scanTransaction({
         ...scanParams,
-        accountType,
       });
 
       expect(result).toMatchObject({
@@ -891,7 +889,6 @@ describe('TransactionScanService', () => {
 
         const result = await service.scanTransaction({
           ...scanParams,
-          accountType,
         });
 
         expect(result?.status).toBe('ERROR');
@@ -928,7 +925,6 @@ describe('TransactionScanService', () => {
 
         await service.scanTransaction({
           ...scanParams,
-          accountType,
           options: [TransactionScanOption.Simulation],
         });
 
@@ -947,13 +943,11 @@ describe('TransactionScanService', () => {
 
       const result = await service.scanTransaction({
         ...scanParams,
-        accountType,
       });
 
       expect(result).toMatchObject({ status: 'SUCCESS' });
       expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledWith({
         origin: scanParams.origin,
-        accountType,
         chainIdCaip: scanParams.scope,
         scanStatus: 'SUCCESS',
         hasSecurityAlerts: false,
@@ -976,7 +970,6 @@ describe('TransactionScanService', () => {
 
       const result = await service.scanTransaction({
         ...scanParams,
-        accountType,
       });
 
       expect(result).toMatchObject({
@@ -984,14 +977,12 @@ describe('TransactionScanService', () => {
       });
       expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledWith({
         origin: scanParams.origin,
-        accountType,
         chainIdCaip: scanParams.scope,
         scanStatus: 'SUCCESS',
         hasSecurityAlerts: true,
       });
       expect(analyticsService.trackSecurityAlertDetected).toHaveBeenCalledWith({
         origin: scanParams.origin,
-        accountType,
         chainIdCaip: scanParams.scope,
         securityAlertResponse: TransactionScanValidationType.Warning,
         securityAlertReason: 'unfair_trade',
@@ -1000,18 +991,14 @@ describe('TransactionScanService', () => {
       });
     });
 
-    it('does not track analytics when no account is provided', async () => {
+    it('tracks analytics even without an account, since the account type is no longer a scan input', async () => {
       const { service, securityAlertsApiClient, analyticsService } = setup();
       securityAlertsApiClient.scanTransaction.mockResolvedValue(benignResponse);
 
       await service.scanTransaction(scanParams);
 
-      expect(
-        analyticsService.trackSecurityScanCompleted,
-      ).not.toHaveBeenCalled();
-      expect(
-        analyticsService.trackSecurityAlertDetected,
-      ).not.toHaveBeenCalled();
+      expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(1);
+      expect(analyticsService.trackSecurityAlertDetected).not.toHaveBeenCalled();
     });
 
     it('tracks scan completed with error status when the scan fails', async () => {
@@ -1027,14 +1014,12 @@ describe('TransactionScanService', () => {
 
       const result = await service.scanTransaction({
         ...scanParams,
-        accountType,
       });
 
       expect(result).toBeNull();
       expect(mockTrackError).toHaveBeenCalled();
       expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledWith({
         origin: scanParams.origin,
-        accountType,
         chainIdCaip: scanParams.scope,
         scanStatus: SecurityAlertsScanStatus.ERROR,
         hasSecurityAlerts: false,

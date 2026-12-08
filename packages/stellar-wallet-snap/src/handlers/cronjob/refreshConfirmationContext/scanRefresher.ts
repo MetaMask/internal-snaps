@@ -98,7 +98,6 @@ export class ConfirmationScanRefresher implements IConfirmationContextRefresher 
       const scan = await this.#transactionScanService.scanTransaction({
         ...scanRequest,
         options,
-        accountType: scanCtx.account?.type,
       });
 
       return {

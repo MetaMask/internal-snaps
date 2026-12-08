@@ -175,7 +175,6 @@ export class ConfirmSendHandler extends BaseClientRequestHandler<
 
       const trackingProperties: TransactionEventProperties = {
         origin: DEFAULT_METAMASK_ORIGIN,
-        accountType: stellarKeyringAccount.type,
         chainIdCaip: scope,
         transactionType: TransactionType.Send,
       };

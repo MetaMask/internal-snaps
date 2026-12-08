@@ -164,7 +164,6 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
 
     const trackingProperties: TransactionEventProperties = {
       origin: DEFAULT_METAMASK_ORIGIN,
-      accountType: account.type,
       chainIdCaip: scope,
       transactionType,
     };
