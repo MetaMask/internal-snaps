@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Stop reporting Esplora and Price API calls that used up their retries to Sentry, since the "Snap Service Degraded" event already tracks them ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
+
 ### Removed
 
 - Removed the unused inscriptions/ordinals support: the `MetaProtocolsClient` and `Inscription` types, the `AccountState.inscriptions` field, and the frozen-UTXO exclusion (`getFrozenUTXOs` and `TransactionBuilder.unspendable`) ([#752](https://github.com/MetaMask/internal-snaps/pull/752))

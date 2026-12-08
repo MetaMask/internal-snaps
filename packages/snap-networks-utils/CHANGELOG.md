@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING:** Remove the `trackError` option of `createFetchPolicy`, so a call that uses up its retries is no longer reported to Sentry ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
+  - The "Snap Service Degraded" event already tracks these calls. Remove `trackError` from your `createFetchPolicy` options.
+  - With `analytics`, `isReportedFetchPolicyError` returns `true` for every call that used up its retries, so callers skip reporting it.
 - **BREAKING:** `getTransactionSecurityProperties` no longer reports a scan's error message as `securityAlertDescription`, and `SecurityScanOutcome` no longer has an `error` field ([#673](https://github.com/MetaMask/internal-snaps/pull/673))
 
 ## [3.4.0]

@@ -150,7 +150,10 @@ describe('SecurityAlertsApiClient', () => {
       service: 'security_alerts_api',
       logger: { warn: vi.fn(), error: vi.fn() },
       backoff: new ConstantBackoff(0),
-      trackError: vi.fn().mockResolvedValue(undefined),
+      analytics: {
+        trackServiceDegraded: vi.fn().mockResolvedValue(undefined),
+        trackServiceUnavailable: vi.fn().mockResolvedValue(undefined),
+      },
     });
 
     const error = await caughtError(scan({ policy }));
