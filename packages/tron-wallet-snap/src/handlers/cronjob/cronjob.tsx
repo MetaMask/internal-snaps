@@ -853,7 +853,6 @@ export class CronHandler {
       // Track Transaction Finalized event now that transaction is confirmed
       await this.#analyticsService.trackTransactionFinalized({
         origin: DEFAULT_METAMASK_ORIGIN,
-        accountType: senderAccount.type,
         chainIdCaip: scope,
         transactionStatus,
         transactionType,

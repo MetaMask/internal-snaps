@@ -237,7 +237,6 @@ describe('SendService', () => {
         mockAnalyticsService.trackTransactionSubmitted,
       ).toHaveBeenCalledWith({
         origin: DEFAULT_METAMASK_ORIGIN,
-        accountType: 'tron:eoa',
         chainIdCaip: Network.Mainnet,
         transactionType: TransactionType.Send,
       });
@@ -271,7 +270,6 @@ describe('SendService', () => {
         mockAnalyticsService.trackTransactionSubmitted,
       ).toHaveBeenCalledWith({
         origin: DEFAULT_METAMASK_ORIGIN,
-        accountType: 'tron:eoa',
         chainIdCaip: Network.Mainnet,
         transactionType: TransactionType.Send,
         securityAlertResponse: 'Benign',
@@ -319,7 +317,6 @@ describe('SendService', () => {
         mockAnalyticsService.trackTransactionSubmitted,
       ).toHaveBeenCalledWith({
         origin: DEFAULT_METAMASK_ORIGIN,
-        accountType: 'tron:eoa',
         chainIdCaip: Network.Mainnet,
         transactionType: TransactionType.Send,
       });
