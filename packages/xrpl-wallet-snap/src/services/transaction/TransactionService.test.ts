@@ -1,22 +1,37 @@
 import { TransactionStatus } from '@metamask/keyring-api';
 import type { Logger } from '@metamask/snap-networks-utils';
 import { BigNumber } from 'bignumber.js';
-import { encode } from 'xrpl';
+import {
+  BatchFlags,
+  decode,
+  encode,
+  GlobalFlags,
+  hashes,
+  PaymentFlags,
+} from 'xrpl';
+import type { Batch, Payment, Transaction as XrplTransaction } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../api';
 import { IOU_DECIMAL_PLACES, LEDGER_SEQUENCE_OFFSET } from '../../constants';
 import { getSlip44AssetId, toCaip19IouAssetId } from '../../utils';
-import { AccountNotActivatedException, XrplTransactionType } from '../network';
+import {
+  AccountNotActivatedException,
+  TransactionNotFoundException,
+  XrplTransactionType,
+} from '../network';
 import type { NetworkService } from '../network';
 import { OnChainAssetType } from '../on-chain-account';
 import type { OnChainAccountService } from '../on-chain-account';
 import type { OnChainAccountSerializableFull } from '../on-chain-account/api';
 import { OnChainAccount } from '../on-chain-account/OnChainAccount';
+import { Wallet } from '../wallet';
+import { createEd25519XrplWallet } from '../wallet/__mocks__/wallet.fixtures';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverFeeException,
   InvalidAssetForCreateAccountException,
-  TransactionBuilderException,
+  TransactionDeserializationException,
+  TransactionValidationException,
 } from './exceptions';
 import { TransactionAutofillerFillItems } from './TransactionAutofiller';
 import type { TransactionRepository } from './TransactionRepository';
@@ -131,6 +146,7 @@ describe('TransactionService', () => {
       } as unknown as NetworkService,
       onChainAccountService: {
         fetchAccountWithBalances,
+        bindAssetsBalancesFromOnChain: vi.fn(),
       } as unknown as OnChainAccountService,
     });
   });
@@ -371,14 +387,224 @@ describe('TransactionService', () => {
     expect(fetchAccountWithBalances).not.toHaveBeenCalled();
   });
 
-  it('rejects swap transactions', async () => {
-    await expect(
-      service.createValidatedSwapTransaction({
-        onChainAccount: account({ accountId: accountAddress }),
+  describe('createValidatedSwapTransaction', () => {
+    const payment = {
+      TransactionType: 'Payment',
+      Account: accountAddress,
+      Destination: peerAddress,
+      Amount: '1000000',
+      Fee: '12',
+      Sequence: 42,
+      LastLedgerSequence: 1020,
+    } as const satisfies Payment;
+    const swapPayment = {
+      ...payment,
+      Destination: accountAddress,
+      Amount: { currency: 'USD', issuer, value: '10' },
+      DeliverMin: { currency: 'USD', issuer, value: '9.9' },
+      SendMax: '5000000',
+      Flags: PaymentFlags.tfPartialPayment,
+    } as const satisfies Payment;
+    const { LastLedgerSequence: _expiry, ...innerSwap } = swapPayment;
+    const batch = {
+      TransactionType: 'Batch',
+      Account: accountAddress,
+      Fee: '48',
+      Sequence: 42,
+      LastLedgerSequence: 1020,
+      Flags: BatchFlags.tfAllOrNothing,
+      RawTransactions: [
+        {
+          RawTransaction: {
+            TransactionType: 'TrustSet',
+            Account: accountAddress,
+            LimitAmount: { currency: 'USD', issuer, value: '100' },
+            Fee: '0',
+            SigningPubKey: '',
+            Flags: GlobalFlags.tfInnerBatchTxn,
+            Sequence: 43,
+          },
+        },
+        {
+          RawTransaction: {
+            ...innerSwap,
+            Fee: '0',
+            SigningPubKey: '',
+            Flags: PaymentFlags.tfPartialPayment + GlobalFlags.tfInnerBatchTxn,
+            Sequence: 44,
+          },
+        },
+        {
+          RawTransaction: {
+            ...payment,
+            LastLedgerSequence: undefined,
+            Fee: '0',
+            SigningPubKey: '',
+            Flags: GlobalFlags.tfInnerBatchTxn,
+            Sequence: 45,
+          },
+        },
+      ],
+    } satisfies Batch;
+
+    it.each([payment, swapPayment, batch])(
+      'validates Bridge API hex without rewriting its fee, fields, or sequence ($TransactionType)',
+      async (raw) => {
+        const transaction = encode(raw);
+        const validated = await service.createValidatedSwapTransaction({
+          onChainAccount: account({
+            accountId: accountAddress,
+            iouBalance: '0',
+          }),
+          scope,
+          transaction,
+        });
+
+        expect(validated.toString()).toBe(transaction);
+        expect(getBaseFee).not.toHaveBeenCalled();
+      },
+    );
+
+    const wallet = new Wallet(createEd25519XrplWallet());
+    const signableBatch = {
+      ...batch,
+      Account: wallet.address,
+      RawTransactions: batch.RawTransactions.map(({ RawTransaction }) => ({
+        RawTransaction: {
+          ...RawTransaction,
+          Account: wallet.address,
+          ...(RawTransaction.TransactionType === 'Payment' &&
+          RawTransaction.Destination === accountAddress
+            ? { Destination: wallet.address }
+            : {}),
+        },
+      })),
+    };
+
+    it('signs and submits an atomic Batch without changing its quote terms', async () => {
+      const quote = encode(signableBatch);
+      const transaction = await service.createValidatedSwapTransaction({
+        onChainAccount: account({ accountId: wallet.address }),
         scope,
-        transaction: '00',
-      }),
-    ).rejects.toBeInstanceOf(TransactionBuilderException);
+        transaction: quote,
+      });
+      const { signedTransaction } = wallet.signTransaction(
+        transaction.getRaw(),
+      );
+      const { SigningPubKey, TxnSignature, ...signedTerms } =
+        decode(signedTransaction);
+
+      expect(SigningPubKey).toBeDefined();
+      expect(TxnSignature).toBeDefined();
+      expect(signedTerms).toStrictEqual(decode(quote));
+      expect(await service.sendTransaction({ scope, signedTransaction })).toBe(
+        'abc',
+      );
+      expect(sendTransaction).toHaveBeenCalledWith(signedTransaction, scope);
+    });
+
+    it('rejects when the sender cannot cover the path payment spend cap', async () => {
+      await expect(
+        service.createValidatedSwapTransaction({
+          onChainAccount: account({
+            accountId: accountAddress,
+            rawNativeBalance: '4000000',
+            iouBalance: '0',
+          }),
+          scope,
+          transaction: encode(swapPayment),
+        }),
+      ).rejects.toBeInstanceOf(InsufficientBalanceException);
+    });
+
+    it.each<[string, XrplTransaction]>([
+      ['another signer', { ...payment, Account: peerAddress }],
+      ['another network', { ...payment, NetworkID: 1025 }],
+      ['a signature', { ...payment, TxnSignature: 'AB' }],
+      ['a missing fee', { ...payment, Fee: undefined }],
+      ['a fee above the Snap fee cap', { ...payment, Fee: '2000001' }],
+      ['a stale sequence', { ...payment, Sequence: 41 }],
+      ['a missing ledger bound', { ...payment, LastLedgerSequence: undefined }],
+      ['an expired ledger bound', { ...payment, LastLedgerSequence: 1000 }],
+      [
+        'an unsupported operation',
+        { ...payment, TransactionType: 'AccountSet' },
+      ],
+      ['a non-atomic batch', { ...batch, Flags: BatchFlags.tfIndependent }],
+      [
+        'an inner payment from another account',
+        {
+          ...batch,
+          RawTransactions: [
+            ...batch.RawTransactions.map(({ RawTransaction }) => ({
+              RawTransaction: { ...RawTransaction, Account: peerAddress },
+            })),
+          ],
+        },
+      ],
+    ])('rejects a bridge transaction with %s', async (_label, raw) => {
+      await expect(
+        service.createValidatedSwapTransaction({
+          onChainAccount: account({ accountId: accountAddress }),
+          scope,
+          transaction: encode(raw),
+        }),
+      ).rejects.toBeInstanceOf(TransactionValidationException);
+    });
+
+    const ledgerIndex = 1000;
+    const meta = { TransactionResult: 'tesSUCCESS' };
+    const outerResult = {
+      validated: true,
+      ledger_index: ledgerIndex,
+      meta,
+      tx_json: batch,
+    };
+
+    it('confirms a Batch after finding every validated inner transaction', async () => {
+      fetchTransaction.mockResolvedValueOnce(outerResult).mockResolvedValue({
+        validated: true,
+        ledger_index: ledgerIndex,
+        meta: { ...meta, ParentBatchID: 'outer' },
+      });
+
+      const transaction = await service.fetchTransaction('outer', scope);
+      expect(transaction.status).toBe(TransactionStatus.Confirmed);
+      for (const { RawTransaction } of batch.RawTransactions) {
+        expect(fetchTransaction).toHaveBeenCalledWith(
+          hashes.hashSignedTx(RawTransaction),
+          scope,
+          { ledgerIndex },
+        );
+      }
+    });
+
+    it.each([
+      [true, TransactionStatus.Failed],
+      [false, TransactionStatus.Submitted],
+    ])(
+      'handles a missing Batch leg (ledger searched: %s)',
+      async (searchedAll, status) => {
+        fetchTransaction
+          .mockResolvedValueOnce(outerResult)
+          .mockRejectedValue(
+            new TransactionNotFoundException('inner', { searchedAll }),
+          );
+
+        const transaction = await service.fetchTransaction('outer', scope);
+        expect(transaction.status).toBe(status);
+      },
+    );
+
+    it('rejects malformed transaction hex', async () => {
+      await expect(
+        service.createValidatedSwapTransaction({
+          onChainAccount: account({ accountId: accountAddress }),
+          scope,
+          transaction: '00',
+        }),
+      ).rejects.toBeInstanceOf(TransactionDeserializationException);
+    });
   });
 
   it('submits a pre-signed transaction without filling again', async () => {

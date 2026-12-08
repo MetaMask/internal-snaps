@@ -1,8 +1,10 @@
+import { TransactionStatus } from '@metamask/keyring-api';
 import type { Transaction as KeyringTransaction } from '@metamask/keyring-api';
 import type { Logger } from '@metamask/snap-networks-utils';
 import { pushToMapSet } from '@metamask/snap-networks-utils';
 import { assert } from '@metamask/superstruct';
 import { BigNumber } from 'bignumber.js';
+import { BatchFlags, GlobalFlags, hashes, xrpToDrops } from 'xrpl';
 import type { Transaction as XrplTransaction } from 'xrpl';
 
 import type {
@@ -13,15 +15,22 @@ import type {
   KnownCaip2ChainId,
 } from '../../api';
 import { XrplTransactionStringStruct } from '../../api';
+import { MAX_CAPPED_FEE_XRP } from '../../constants';
 import type { AnyErrorConstructor } from '../../utils';
 import {
   isIouAssetId,
   isSlip44Id,
   parseIouAsset,
+  toCaip19IouAssetId,
   trackError,
 } from '../../utils';
 import type { NetworkService } from '../network';
-import { AccountNotActivatedException } from '../network';
+import {
+  AccountNotActivatedException,
+  TransactionNotFoundException,
+  XrplTransactionType,
+} from '../network';
+import type { BaseTxResponse } from '../network/api';
 import type { OnChainAccountService } from '../on-chain-account';
 import { OnChainAssetType } from '../on-chain-account';
 import type { OnChainAccount } from '../on-chain-account/OnChainAccount';
@@ -44,7 +53,11 @@ import type { TransactionSimulatorOptions } from './TransactionSimulator';
 import { TransactionSimulator } from './TransactionSimulator';
 import {
   assertAccountScopeMatch,
+  assertMainnetTransaction,
   emitAccountTransactionsUpdated,
+  isIouPaymentAmt,
+  isSignedTransaction,
+  normalizeTransactions,
   statusFromTxResponse,
 } from './utils';
 
@@ -462,22 +475,159 @@ export class TransactionService {
   }
 
   /**
-   * Creates a validated swap transaction from an encoded transaction blob.
+   * Validates a Bridge API Payment or single-account atomic Batch without rewriting it.
    *
-   * @param _params - The parameters for the transaction.
-   * @param _params.onChainAccount - The on-chain account.
-   * @param _params.scope - The CAIP-2 chain ID.
-   * @param _params.transaction - Encoded transaction. Swaps are not supported yet.
-   * @returns A promise that resolves to the validated transaction.
+   * @param params - The parameters for the transaction.
+   * @param params.onChainAccount - The on-chain account.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.transaction - Unsigned Bridge API `trade.txHex`.
+   * @returns The validated transaction.
    */
-  async createValidatedSwapTransaction(_params: {
+  async createValidatedSwapTransaction(params: {
     onChainAccount: OnChainAccount;
     scope: KnownCaip2ChainId;
     transaction: string;
   }): Promise<Transaction> {
-    throw new TransactionBuilderException(
-      'Swap transactions are not supported for XRPL yet',
+    const { onChainAccount, scope, transaction: txnString } = params;
+    assertAccountScopeMatch(onChainAccount, scope);
+    const transaction = Transaction.fromHex({ txnString, scope });
+    assertMainnetTransaction(transaction);
+    const raw = transaction.getRaw();
+    const { Sequence: sequence } = raw;
+    const legs = normalizeTransactions(transaction);
+
+    if (
+      raw.Account !== onChainAccount.accountId ||
+      isSignedTransaction(raw) ||
+      raw.Delegate !== undefined ||
+      raw.Sponsor !== undefined ||
+      raw.TicketSequence !== undefined ||
+      !sequence ||
+      sequence < Number(onChainAccount.sequenceNumber) ||
+      // eslint-disable-next-line no-bitwise -- XRPL flags are a protocol bitmask.
+      (Number(raw.Flags) & GlobalFlags.tfInnerBatchTxn) !== 0 ||
+      !transaction.fee.isGreaterThan(0) ||
+      transaction.fee.isGreaterThan(xrpToDrops(MAX_CAPPED_FEE_XRP))
+    ) {
+      throw new TransactionValidationException(
+        'Invalid unsigned XRPL quote transaction',
+      );
+    }
+
+    if (raw.TransactionType === XrplTransactionType.Batch) {
+      const flags = Number(raw.Flags);
+      if (
+        flags !== BatchFlags.tfAllOrNothing ||
+        raw.BatchSigners !== undefined ||
+        legs.length < 2 ||
+        legs.length > 8 ||
+        legs.some((leg, index) => {
+          const inner = leg.getRaw();
+          return (
+            inner.Account !== raw.Account ||
+            inner.Delegate !== undefined ||
+            inner.Sponsor !== undefined ||
+            inner.TicketSequence !== undefined ||
+            inner.Sequence !== sequence + index + 1 ||
+            inner.Fee !== '0' ||
+            inner.SigningPubKey !== ''
+          );
+        })
+      ) {
+        throw new TransactionValidationException(
+          'Invalid single-account atomic XRPL quote batch',
+        );
+      }
+    } else if (raw.TransactionType !== XrplTransactionType.Payment) {
+      throw new TransactionValidationException(
+        'XRPL quote must contain a Payment or Batch',
+      );
+    }
+
+    if (
+      !legs.some(
+        (leg) => leg.transactionType === XrplTransactionType.Payment,
+      ) ||
+      legs.some(
+        (leg) =>
+          leg.transactionType !== XrplTransactionType.Payment &&
+          leg.transactionType !== XrplTransactionType.TrustSet,
+      )
+    ) {
+      throw new TransactionValidationException(
+        'Unsupported XRPL quote operations',
+      );
+    }
+
+    // Require the provider's expiry rather than silently extending the quote at sign time.
+    if (raw.LastLedgerSequence === undefined) {
+      throw new TransactionValidationException(
+        'XRPL quote must specify a last ledger sequence',
+      );
+    }
+    if (
+      raw.LastLedgerSequence <=
+      (await this.#networkService.fetchValidatedLedgerIndex(scope))
+    ) {
+      throw new TransactionValidationException(
+        'XRPL quote transaction has expired',
+      );
+    }
+
+    const accounts = new Map<string, Set<KnownCaip19AssetId>>();
+    const add = (address: string, assetId?: KnownCaip19AssetId): void => {
+      pushToMapSet(
+        accounts,
+        address,
+        assetId,
+        (_key, value) => value === undefined,
+      );
+    };
+    for (const leg of legs) {
+      const inner = leg.getRaw();
+      // The SDK's Batch validation checks inner envelopes, not each operation's fields.
+      Transaction.fromRaw(inner, scope);
+      if (inner.TransactionType === XrplTransactionType.TrustSet) {
+        add(raw.Account, leg.iouAssetIds[0]);
+      } else if (inner.TransactionType === XrplTransactionType.Payment) {
+        add(inner.Destination, leg.iouAssetIds[0]);
+        add(raw.Account, leg.iouAssetIds[0]);
+        for (const amount of [inner.Amount, inner.SendMax]) {
+          if (isIouPaymentAmt(amount)) {
+            add(amount.issuer);
+          }
+        }
+        if (isIouPaymentAmt(inner.SendMax)) {
+          const { currency, issuer } = inner.SendMax;
+          add(raw.Account, toCaip19IouAssetId(scope, currency, issuer));
+        }
+      }
+    }
+
+    const sourceAssetIds = [...(accounts.get(raw.Account) ?? [])];
+    accounts.delete(raw.Account);
+    const [invokedAccounts] = await Promise.all([
+      this.#preloadInvokedAccounts(
+        onChainAccount,
+        Array.from(accounts, ([address, assetIds]) => ({
+          address,
+          assetIds: [...assetIds],
+        })),
+      ),
+      sourceAssetIds.length === 0
+        ? undefined
+        : this.#onChainAccountService.bindAssetsBalancesFromOnChain(
+            onChainAccount,
+            scope,
+            sourceAssetIds,
+          ),
+    ]);
+    await this.validateTransaction(
+      transaction,
+      onChainAccount,
+      invokedAccounts,
     );
+    return transaction;
   }
 
   /**
@@ -701,9 +851,79 @@ export class TransactionService {
         cause: new Error(`Transaction ${txId} response omitted tx_json`),
       });
     }
+    const status = statusFromTxResponse(response);
+    const transaction = new Transaction(txJson, scope, { status });
+    if (
+      status !== TransactionStatus.Confirmed ||
+      txJson.TransactionType !== XrplTransactionType.Batch
+    ) {
+      return transaction;
+    }
+
+    // The outer Batch result only confirms that its fee and sequence were processed.
     return new Transaction(txJson, scope, {
-      status: statusFromTxResponse(response),
+      status: await this.#fetchBatchStatus(txId, response, transaction),
     });
+  }
+
+  /**
+   * Checks that the inner legs committed under the outer Batch in the same ledger.
+   *
+   * @param txId - Outer Batch hash.
+   * @param outer - Validated outer result.
+   * @param transaction - Wrapped Batch with its inner legs.
+   * @returns The combined settlement status.
+   */
+  async #fetchBatchStatus(
+    txId: string,
+    outer: BaseTxResponse,
+    transaction: Transaction,
+  ): Promise<TransactionStatus> {
+    const { ledger_index: ledgerIndex } = outer;
+    if (
+      transaction.innerTransactions.length === 0 ||
+      ledgerIndex === undefined
+    ) {
+      throw new TransactionDeserializationException({
+        cause: new Error(
+          `Batch ${txId} response omitted its inner transactions or ledger index`,
+        ),
+      });
+    }
+    const statuses = await Promise.all(
+      transaction.innerTransactions.map(async (inner) => {
+        try {
+          const result = await this.#networkService.fetchTransaction(
+            hashes.hashSignedTx(inner.getRaw()),
+            transaction.scope,
+            { ledgerIndex },
+          );
+          const status = statusFromTxResponse(result);
+          if (status === TransactionStatus.Submitted) {
+            return status;
+          }
+          const { meta } = result;
+          return result.ledger_index === outer.ledger_index &&
+            typeof meta === 'object' &&
+            meta.ParentBatchID === txId
+            ? status
+            : TransactionStatus.Failed;
+        } catch (error) {
+          if (error instanceof TransactionNotFoundException) {
+            return error.searchedAll === true
+              ? TransactionStatus.Failed
+              : TransactionStatus.Submitted;
+          }
+          throw error;
+        }
+      }),
+    );
+    if (statuses.includes(TransactionStatus.Failed)) {
+      return TransactionStatus.Failed;
+    }
+    return statuses.includes(TransactionStatus.Submitted)
+      ? TransactionStatus.Submitted
+      : TransactionStatus.Confirmed;
   }
 
   async synchronize(

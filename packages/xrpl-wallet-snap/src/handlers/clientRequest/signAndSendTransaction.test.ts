@@ -1,7 +1,8 @@
 import { TransactionType } from '@metamask/keyring-api';
 import type { CaipAssetType } from '@metamask/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encode } from 'xrpl';
+import { encode, PaymentFlags } from 'xrpl';
+import type { Payment } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../api';
 import { KEYRING_ACCOUNT_TYPE } from '../../constants';
@@ -11,6 +12,8 @@ import {
 } from '../../services/asset-metadata/__mocks__/assets.fixtures';
 import { OnChainAccount } from '../../services/on-chain-account/OnChainAccount';
 import { Transaction } from '../../services/transaction';
+import { parseIouAsset } from '../../utils';
+import { TrackTransactionHandler } from '../cronjob/trackTransaction';
 import type { SignAndSendTransactionJsonRpcRequest } from './api';
 import { ClientRequestMethod } from './api';
 import { SignAndSendTransactionHandler } from './signAndSendTransaction';
@@ -75,6 +78,7 @@ describe('SignAndSendTransactionHandler', () => {
   function buildHandler(overrides?: {
     createValidatedSwapTransaction?: ReturnType<typeof vi.fn>;
     savePendingKeyringTransaction?: ReturnType<typeof vi.fn>;
+    payment?: Partial<Payment>;
   }): BuildHandlerResult {
     const onChainAccount = fundedAccount();
     const transaction = new Transaction(
@@ -85,6 +89,7 @@ describe('SignAndSendTransactionHandler', () => {
         Amount: '1',
         Fee: '12',
         Sequence: 1,
+        ...overrides?.payment,
       },
       scope,
     );
@@ -196,7 +201,22 @@ describe('SignAndSendTransactionHandler', () => {
       analyticsService,
       wallet,
       createValidatedSwapTransaction,
-    } = buildHandler();
+    } = buildHandler({
+      payment: {
+        SendMax: '5000000',
+        Amount: {
+          currency: parseIouAsset(USDC_IOU).assetCode,
+          issuer: parseIouAsset(USDC_IOU).assetIssuer,
+          value: '10',
+        },
+        DeliverMin: {
+          currency: parseIouAsset(USDC_IOU).assetCode,
+          issuer: parseIouAsset(USDC_IOU).assetIssuer,
+          value: '9.9',
+        },
+        Flags: PaymentFlags.tfPartialPayment,
+      },
+    });
 
     expect(await handler.handle(request())).toStrictEqual({
       transactionId: txHash,
@@ -209,7 +229,24 @@ describe('SignAndSendTransactionHandler', () => {
         transactionType: TransactionType.Swap,
       }),
     );
-    expect(transactionService.savePendingKeyringTransaction).toHaveBeenCalled();
+    expect(
+      transactionService.savePendingKeyringTransaction,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({
+          fromAsset: expect.objectContaining({ amount: '5', type: NATIVE }),
+          toAsset: expect.objectContaining({ amount: '9.9', type: USDC_IOU }),
+        }),
+      }),
+    );
+    expect(
+      TrackTransactionHandler.scheduleBackgroundEvent,
+    ).toHaveBeenCalledWith({
+      scope,
+      txId: txHash,
+      accountIdsOrAddresses: [accountId],
+      transactionType: TransactionType.Swap,
+    });
   });
 
   it('marks an undecoded cross-chain transaction as a bridge send', async () => {
@@ -228,6 +265,29 @@ describe('SignAndSendTransactionHandler', () => {
         }),
       }),
     );
+  });
+
+  it('does not sign or submit when validation fails', async () => {
+    const { handler, request, transactionService, wallet } = buildHandler({
+      createValidatedSwapTransaction: vi
+        .fn()
+        .mockRejectedValue(new Error('invalid quote')),
+    });
+
+    await expect(handler.handle(request())).rejects.toThrow('invalid quote');
+    expect(wallet.signTransaction).not.toHaveBeenCalled();
+    expect(transactionService.sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it('returns the submitted hash even when tracking cannot be scheduled', async () => {
+    const { handler, request } = buildHandler();
+    vi.mocked(
+      TrackTransactionHandler.scheduleBackgroundEvent,
+    ).mockRejectedValueOnce(new Error('schedule failed'));
+
+    expect(await handler.handle(request())).toStrictEqual({
+      transactionId: txHash,
+    });
   });
 
   it('logs and still resolves when persisting the pending transaction fails', async () => {
