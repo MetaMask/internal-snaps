@@ -47,7 +47,7 @@ export class TransactionScanService extends BaseTransactionScanService {
     scope,
     transaction,
     options,
-    accountType,
+    accountType: _accountType,
   }: {
     accountAddress: string;
     origin: string;
@@ -91,7 +91,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       );
 
       if (validationRequested) {
-        await this.trackScanCompleted({ origin, scope, accountType }, scan);
+        await this.trackScanCompleted({ origin, scope }, scan);
       }
 
       return scan;
@@ -103,7 +103,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       await this.trackError(error);
 
       if (validationRequested) {
-        await this.trackScanFailed({ origin, scope, accountType });
+        await this.trackScanFailed({ origin, scope });
       }
 
       return null;

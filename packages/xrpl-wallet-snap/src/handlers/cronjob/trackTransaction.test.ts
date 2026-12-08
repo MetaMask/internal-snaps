@@ -172,7 +172,6 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      accountType: account.type,
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Confirmed,
     });
@@ -186,7 +185,7 @@ describe('TrackTransactionHandler', () => {
   });
 
   it('reports the classification carried from submit time', async () => {
-    const { handler, account, fetchTransaction } = setup();
+    const { handler, fetchTransaction } = setup();
     fetchTransaction.mockResolvedValue(
       createNetworkTransaction(TransactionStatus.Confirmed),
     );
@@ -205,7 +204,6 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      accountType: account.type,
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Confirmed,
       transactionType: TransactionType.Send,
@@ -363,7 +361,7 @@ describe('TrackTransactionHandler', () => {
   });
 
   it('schedules account sync when the transaction failed', async () => {
-    const { handler, account, fetchTransaction } = setup();
+    const { handler, fetchTransaction } = setup();
     fetchTransaction.mockResolvedValue(
       createNetworkTransaction(TransactionStatus.Failed),
     );
@@ -381,7 +379,6 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      accountType: account.type,
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Failed,
     });
