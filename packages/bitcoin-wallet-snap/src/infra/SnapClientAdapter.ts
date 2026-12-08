@@ -16,6 +16,12 @@ import type {
   Json,
 } from '@metamask/snaps-sdk';
 import { DialogType } from '@metamask/snaps-sdk';
+import {
+  SNAP_ACCOUNT_TYPE,
+  toAnalyticsOrigin,
+  toAnalyticsStatus,
+  toAnalyticsTransactionType,
+} from '@metamask/snap-networks-utils';
 
 import type {
   BitcoinAccount,
@@ -30,11 +36,7 @@ import {
   networkToCurrencyUnit,
   AssertionError,
 } from '../entities';
-import {
-  addressTypeToCaip,
-  networkToCaip19,
-  networkToScope,
-} from '../handlers';
+import { networkToCaip19, networkToScope } from '../handlers';
 import { mapToTransaction } from '../handlers/mappings';
 import { trackError } from '../utils/errors';
 import { formatBtcAmount } from '../utils/format-btc';
@@ -239,13 +241,14 @@ export class SnapClientAdapter implements SnapClient {
 
     await this.#trackEvent(eventType, () => ({
       origin,
+      ...toAnalyticsOrigin(origin),
       message: this.#getTrackingMessage(eventType),
       chain_id_caip: networkToScope[account.network],
-      account_type: addressTypeToCaip[account.addressType],
-      transaction_type: transactionType,
+      account_type: SNAP_ACCOUNT_TYPE,
+      transaction_type: toAnalyticsTransactionType(transactionType),
       ...(transactionStatus === undefined
         ? {}
-        : { transaction_status: transactionStatus }),
+        : { status: toAnalyticsStatus(transactionStatus) }),
       [transactionKey]: tx.txid.toString(),
     }));
   }
@@ -306,10 +309,11 @@ export class SnapClientAdapter implements SnapClient {
   ): Promise<void> {
     await this.#trackEvent(eventType, () => ({
       origin,
+      ...toAnalyticsOrigin(origin),
       message: this.#getTrackingMessage(eventType),
       chain_id_caip: networkToScope[account.network],
-      account_type: addressTypeToCaip[account.addressType],
-      transaction_type: transactionType,
+      account_type: SNAP_ACCOUNT_TYPE,
+      transaction_type: toAnalyticsTransactionType(transactionType),
     }));
   }
 
