@@ -61,7 +61,6 @@ describe('transaction background events', () => {
 
       expect(analyticsService[track]).toHaveBeenCalledWith({
         origin,
-        accountType: account.type,
         chainIdCaip: Network.Mainnet,
         transactionType: TransactionType.Send,
         ...securityProperties,
@@ -105,7 +104,6 @@ describe('transaction background events', () => {
     expect(keyring.getAccountOrThrow).toHaveBeenCalledWith(account.id);
     expect(analyticsService[track]).toHaveBeenCalledWith({
       origin,
-      accountType: account.type,
       chainIdCaip: Network.Mainnet,
       transactionType: TransactionType.Send,
     });

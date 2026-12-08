@@ -273,7 +273,6 @@ describe('SignatureMonitor', () => {
         mockAnalyticsService.trackTransactionFinalized,
       ).toHaveBeenCalledWith({
         origin,
-        accountType: mockAccount.type,
         chainIdCaip: mockTransaction.chain,
         transactionStatus: mockTransaction.status,
         transactionType: mockTransaction.type,
@@ -321,7 +320,6 @@ describe('SignatureMonitor', () => {
         mockAnalyticsService.trackTransactionFinalized,
       ).toHaveBeenCalledWith({
         origin,
-        accountType: mockAccount.type,
         chainIdCaip: mockTransaction.chain,
         transactionStatus: mockTransaction.status,
         transactionType: TransactionType.Send,
@@ -357,7 +355,6 @@ describe('SignatureMonitor', () => {
         mockAnalyticsService.trackTransactionFinalized,
       ).toHaveBeenCalledWith({
         origin,
-        accountType: mockAccount.type,
         chainIdCaip: mockTransaction.chain,
         transactionStatus: mockTransaction.status,
         transactionType: mockTransaction.type,
@@ -395,7 +392,6 @@ describe('SignatureMonitor', () => {
         mockAnalyticsService.trackTransactionFinalized,
       ).toHaveBeenCalledWith({
         origin,
-        accountType: mockAccount.type,
         chainIdCaip: mockTransaction.chain,
         transactionStatus: mockTransaction.status,
         transactionType: TransactionType.TokenApprove,
@@ -433,7 +429,6 @@ describe('SignatureMonitor', () => {
         mockAnalyticsService.trackTransactionFinalized,
       ).toHaveBeenCalledWith({
         origin,
-        accountType: mockAccount.type,
         chainIdCaip: mockTransaction.chain,
         transactionStatus: mockTransaction.status,
         transactionType: TransactionType.Swap,

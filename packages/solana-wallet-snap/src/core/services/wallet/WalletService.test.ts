@@ -416,7 +416,6 @@ describe('WalletService', () => {
           expect(
             mockAnalyticsService.trackTransactionSubmitted,
           ).toHaveBeenCalledWith({
-            accountType: fromAccount.type,
             chainIdCaip: scope,
             origin: 'https://metamask.io',
             transactionType: TransactionType.Unknown,
@@ -444,7 +443,6 @@ describe('WalletService', () => {
           expect(
             mockAnalyticsService.trackTransactionSubmitted,
           ).toHaveBeenCalledWith({
-            accountType: fromAccount.type,
             chainIdCaip: scope,
             origin: DEFAULT_METAMASK_ORIGIN,
             transactionType: TransactionType.Send,
@@ -472,7 +470,6 @@ describe('WalletService', () => {
           expect(
             mockAnalyticsService.trackTransactionSubmitted,
           ).toHaveBeenCalledWith({
-            accountType: fromAccount.type,
             chainIdCaip: scope,
             origin: DEFAULT_METAMASK_ORIGIN,
             transactionType: TransactionType.Send,

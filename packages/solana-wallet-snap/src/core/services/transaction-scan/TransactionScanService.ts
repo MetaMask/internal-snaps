@@ -84,7 +84,7 @@ export class TransactionScanService extends BaseTransactionScanService {
     scope,
     origin,
     options = ['simulation', 'validation'],
-    account,
+    account: _account,
   }: {
     method: string;
     accountAddress: string;
@@ -129,7 +129,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       // simulation-only request must not be reported as one.
       if (options.includes('validation')) {
         await this.trackScanCompleted(
-          { origin, scope, accountType: account?.type },
+          { origin, scope },
           scan,
         );
       }
@@ -141,11 +141,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       this.logger.error(error);
 
       if (options.includes('validation')) {
-        await this.trackScanFailed({
-          origin,
-          scope,
-          accountType: account?.type,
-        });
+        await this.trackScanFailed({ origin, scope });
       }
 
       return null;
