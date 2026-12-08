@@ -328,7 +328,6 @@ describe('SignTransactionHandler', () => {
 
       const expectedProperties = {
         origin: 'https://example.com',
-        accountType: mockAccount.type,
         chainIdCaip: KnownCaip2ChainId.Mainnet,
         transactionType: TransactionType.Send,
       };
@@ -370,7 +369,6 @@ describe('SignTransactionHandler', () => {
 
       const expectedProperties = {
         origin: 'https://example.com',
-        accountType: mockAccount.type,
         chainIdCaip: KnownCaip2ChainId.Mainnet,
         transactionType: TransactionType.Send,
       };
@@ -404,7 +402,6 @@ describe('SignTransactionHandler', () => {
 
       const expectedProperties = {
         origin: 'https://example.com',
-        accountType: mockAccount.type,
         chainIdCaip: KnownCaip2ChainId.Mainnet,
         transactionType: TransactionType.Send,
       };
@@ -443,7 +440,6 @@ describe('SignTransactionHandler', () => {
 
       expect(trackTransactionRejectedSpy).toHaveBeenCalledWith({
         origin: 'https://example.com',
-        accountType: mockAccount.type,
         chainIdCaip: KnownCaip2ChainId.Mainnet,
         transactionType: TransactionType.Send,
         securityAlertResponse: 'Malicious',

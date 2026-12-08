@@ -102,7 +102,7 @@ describe('ConfirmationScanRefresher', () => {
     });
   });
 
-  it('passes the context account type for scan analytics', async () => {
+  it('passes the scan request and options for scan analytics', async () => {
     const { refresher, transactionScanService } = setup();
 
     await refresher.refresh(
@@ -120,7 +120,6 @@ describe('ConfirmationScanRefresher', () => {
         TransactionScanOption.Simulation,
         TransactionScanOption.Validation,
       ],
-      accountType: 'xlm:account',
     });
   });
 

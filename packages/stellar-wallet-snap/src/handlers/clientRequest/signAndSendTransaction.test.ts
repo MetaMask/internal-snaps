@@ -745,11 +745,10 @@ describe('SignAndSendTransactionHandler', () => {
 
   describe('tracks transaction events', () => {
     it('tracks transaction submitted', async () => {
-      const { handler, account, request, trackTransactionSubmittedSpy } =
+      const { handler, request, trackTransactionSubmittedSpy } =
         setup();
       await handler.handle(request);
       expect(trackTransactionSubmittedSpy).toHaveBeenCalledWith({
-        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.Swap,
