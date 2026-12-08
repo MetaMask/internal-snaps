@@ -390,7 +390,6 @@ describe('ConfirmationHandler', () => {
         expect(mockAnalyticsService.trackTransactionAdded).toHaveBeenCalledWith(
           {
             origin: DEFAULT_METAMASK_ORIGIN,
-            accountType: 'tron:eoa',
             chainIdCaip: Network.Mainnet,
             transactionType: TransactionType.Send,
           },
@@ -399,7 +398,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionApproved,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
-          accountType: 'tron:eoa',
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
         });
@@ -446,7 +444,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionRejected,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
-          accountType: 'tron:eoa',
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
         });
@@ -520,7 +517,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionApproved,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
-          accountType: 'tron:eoa',
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
           securityAlertResponse: 'Warning',
@@ -549,7 +545,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionRejected,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
-          accountType: 'tron:eoa',
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
           securityAlertResponse: 'Malicious',
@@ -574,7 +569,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionApproved,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
-          accountType: 'tron:eoa',
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
           securityAlertResponse: 'Benign',
@@ -742,7 +736,6 @@ describe('ConfirmationHandler', () => {
         expect(mockAnalyticsService.trackTransactionAdded).toHaveBeenCalledWith(
           {
             origin: request.origin,
-            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionType: TransactionType.Send,
           },
@@ -751,7 +744,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionApproved,
         ).toHaveBeenCalledWith({
           origin: request.origin,
-          accountType: mockAccount.type,
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
         });
@@ -787,7 +779,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionRejected,
         ).toHaveBeenCalledWith({
           origin: request.origin,
-          accountType: mockAccount.type,
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
         });
@@ -812,7 +803,6 @@ describe('ConfirmationHandler', () => {
 
           const result = await handler.handleKeyringRequest({
             request,
-            account: mockAccount,
           });
 
           expect(result).toBe(false);
@@ -820,7 +810,6 @@ describe('ConfirmationHandler', () => {
             mockAnalyticsService.trackTransactionRejected,
           ).toHaveBeenCalledWith({
             origin: request.origin,
-            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionType: TransactionType.Send,
           });
@@ -888,14 +877,12 @@ describe('ConfirmationHandler', () => {
 
           await handler.handleKeyringRequest({
             request,
-            account: mockAccount,
           });
 
           expect(
             mockAnalyticsService.trackTransactionAdded,
           ).toHaveBeenCalledWith({
             origin: request.origin,
-            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionType: expectedType,
           });
@@ -928,7 +915,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionApproved,
         ).toHaveBeenCalledWith({
           origin: request.origin,
-          accountType: mockAccount.type,
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
           securityAlertResponse: 'Warning',
@@ -966,7 +952,6 @@ describe('ConfirmationHandler', () => {
           mockAnalyticsService.trackTransactionRejected,
         ).toHaveBeenCalledWith({
           origin: request.origin,
-          accountType: mockAccount.type,
           chainIdCaip: Network.Mainnet,
           transactionType: TransactionType.Send,
           securityAlertResponse: 'Malicious',
@@ -1011,7 +996,6 @@ describe('ConfirmationHandler', () => {
 
         await handler.handleKeyringRequest({
           request: signMessageRequest,
-          account: mockAccount,
         });
 
         expect(

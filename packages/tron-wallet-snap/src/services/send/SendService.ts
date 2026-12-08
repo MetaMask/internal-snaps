@@ -446,7 +446,6 @@ export class SendService {
 
     await this.#analyticsService.trackTransactionSubmitted({
       origin,
-      accountType: account.type,
       chainIdCaip: scope,
       transactionType,
       ...securityProperties,
