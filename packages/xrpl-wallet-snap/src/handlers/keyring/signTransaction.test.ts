@@ -174,7 +174,6 @@ describe('SignTransactionHandler', () => {
 
     expect(analyticsService.trackTransactionAdded).toHaveBeenCalledWith({
       origin,
-      accountType: account.type,
       chainIdCaip: scope,
       transactionType: TransactionType.Send,
     });

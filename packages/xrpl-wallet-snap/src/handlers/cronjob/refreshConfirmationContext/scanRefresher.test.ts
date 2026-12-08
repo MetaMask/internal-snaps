@@ -121,7 +121,6 @@ describe('ConfirmationScanRefresher', () => {
         TransactionScanOption.Simulation,
         TransactionScanOption.Validation,
       ],
-      accountType: undefined,
     });
     expect(result).toStrictEqual({
       result: {
@@ -150,7 +149,6 @@ describe('ConfirmationScanRefresher', () => {
         TransactionScanOption.Simulation,
         TransactionScanOption.Validation,
       ],
-      accountType: KEYRING_ACCOUNT_TYPE,
     });
   });
 
@@ -171,7 +169,6 @@ describe('ConfirmationScanRefresher', () => {
     expect(transactionScanService.scanTransaction).toHaveBeenCalledWith({
       ...securityScanRequest,
       options: [TransactionScanOption.Simulation],
-      accountType: undefined,
     });
   });
 
@@ -183,7 +180,6 @@ describe('ConfirmationScanRefresher', () => {
     expect(transactionScanService.scanTransaction).toHaveBeenCalledWith({
       ...securityScanRequest,
       options: [TransactionScanOption.Validation],
-      accountType: undefined,
     });
   });
 

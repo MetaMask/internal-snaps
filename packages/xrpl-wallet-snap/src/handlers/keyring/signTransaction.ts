@@ -84,7 +84,6 @@ export class SignTransactionHandler extends BaseKeyringHandler<
     // Rejected stay consistent with the unified send flow.
     const trackingProperties: TransactionEventProperties = {
       origin: request.origin,
-      accountType: account.type,
       chainIdCaip: scope,
       // TODO: fix this hardcoded transaction type
       transactionType: TransactionType.Send,
