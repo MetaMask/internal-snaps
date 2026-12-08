@@ -7,6 +7,7 @@ import type {
   AnalyticsService,
   IStateManager,
 } from '@metamask/snap-networks-utils';
+import type { JsonRpcRequest } from '@metamask/snaps-sdk';
 import { UserInputEventType } from '@metamask/snaps-sdk';
 import { strict as assert } from 'node:assert';
 import type { Mocked, Mock } from 'vitest';
@@ -33,7 +34,7 @@ import type { ConfirmSignTransactionContext } from '../../ui/confirmation/views/
 import type { ConfirmTransactionRequestContext } from '../../ui/confirmation/views/ConfirmTransactionRequest/types';
 import { createEventHandlers as createAcknowledgementHandlers } from '../../ui/confirmation/views/MaliciousAcknowledgement/events';
 import { mockLogger } from '../../utils/mockLogger';
-import { BackgroundEventMethod, CronHandler } from './cronjob';
+import { BackgroundEventMethod, CronHandler, CronjobMethod } from './cronjob';
 
 const mockAnalyticsService = {
   trackTransactionFinalized: vi.fn().mockResolvedValue(undefined),
@@ -607,6 +608,336 @@ describe('CronHandler', () => {
     },
   );
 
+  describe('handle', () => {
+    const account = { id: 'account-1' };
+
+    /**
+     * Builds a CronHandler wired to mocks used by the dispatch tests.
+     *
+     * @param options - Optional client status and interface map overrides.
+     * @param options.clientStatus - The client status returned by the snap.
+     * @param options.mapInterfaceNameToId - The active interface map.
+     * @returns The handler and its mocks.
+     */
+    function createHandler({
+      clientStatus = { active: true, locked: false },
+      mapInterfaceNameToId = {},
+    }: {
+      clientStatus?: { active: boolean; locked: boolean };
+      mapInterfaceNameToId?: Record<string, string>;
+    } = {}): {
+      handler: CronHandler;
+      accountsService: {
+        getAllSelected: Mock;
+        synchronize: Mock;
+        findByIds: Mock;
+        findById: Mock;
+        synchronizeTransactions: Mock;
+      };
+      snapClient: MockSnapClient;
+      state: MockState;
+      tronHttpClient: { getTransactionInfoById: Mock };
+    } {
+      const accountsService = {
+        getAllSelected: vi.fn().mockResolvedValue([account]),
+        synchronize: vi.fn().mockResolvedValue(undefined),
+        findByIds: vi.fn().mockResolvedValue([account]),
+        findById: vi.fn().mockResolvedValue(account),
+        synchronizeTransactions: vi.fn().mockResolvedValue(undefined),
+      };
+      const snapClient = {
+        ...buildMockSnapClient(null),
+        getClientStatus: vi.fn().mockResolvedValue(clientStatus),
+      };
+      const state = buildMockState(mapInterfaceNameToId);
+      const tronHttpClient = {
+        getTransactionInfoById: vi.fn().mockResolvedValue(null),
+      };
+
+      const handler = new CronHandler({
+        logger: mockLogger,
+        accountsService: accountsService as unknown as AccountsService,
+        snapClient: snapClient as unknown as SnapClient,
+        state: state as unknown as IStateManager<UnencryptedStateValue>,
+        priceApiClient: {
+          getMultipleSpotPrices: vi.fn(),
+        } as unknown as PriceApiClient,
+        tronHttpClient: tronHttpClient as unknown as TronHttpClient,
+        transactionScanService: {} as TransactionScanService,
+        transactionExpirationRefresherService:
+          {} as TransactionExpirationRefresherService,
+        analyticsService: mockAnalyticsService,
+      });
+
+      return { handler, accountsService, snapClient, state, tronHttpClient };
+    }
+
+    const createRequest = (method: string, params?: unknown): JsonRpcRequest =>
+      ({
+        jsonrpc: '2.0',
+        id: 1,
+        method,
+        ...(params === undefined ? {} : { params }),
+      }) as JsonRpcRequest;
+
+    it.each([
+      { active: false, locked: false },
+      { active: true, locked: true },
+    ])('ignores work when client status is %o', async (clientStatus) => {
+      const { handler, accountsService, snapClient } = createHandler({
+        clientStatus,
+      });
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeSelectedAccounts),
+      );
+
+      expect(snapClient.getClientStatus).toHaveBeenCalled();
+      expect(accountsService.getAllSelected).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      CronjobMethod.ContinuouslySynchronizeSelectedAccounts,
+      BackgroundEventMethod.SynchronizeSelectedAccounts,
+    ])('synchronizes selected accounts for %s', async (method) => {
+      const { handler, accountsService } = createHandler();
+
+      await handler.handle(createRequest(method));
+
+      expect(accountsService.getAllSelected).toHaveBeenCalled();
+      expect(accountsService.synchronize).toHaveBeenCalledWith([account]);
+    });
+
+    it('synchronizes the requested accounts', async () => {
+      const { handler, accountsService } = createHandler();
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeAccounts, {
+          accountIds: ['account-1', 'account-2'],
+        }),
+      );
+
+      expect(accountsService.findByIds).toHaveBeenCalledWith([
+        'account-1',
+        'account-2',
+      ]);
+      expect(accountsService.synchronize).toHaveBeenCalledWith([account]);
+    });
+
+    it('does nothing when the requested accounts do not exist', async () => {
+      const { handler, accountsService } = createHandler();
+      accountsService.findByIds.mockResolvedValue([]);
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeAccounts, {
+          accountIds: ['missing'],
+        }),
+      );
+
+      expect(accountsService.synchronize).not.toHaveBeenCalled();
+    });
+
+    it('synchronizes a single account', async () => {
+      const { handler, accountsService } = createHandler();
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeAccount, {
+          accountId: 'account-1',
+        }),
+      );
+
+      expect(accountsService.findById).toHaveBeenCalledWith('account-1');
+      expect(accountsService.synchronize).toHaveBeenCalledWith([account]);
+    });
+
+    it('does nothing when the single account does not exist', async () => {
+      const { handler, accountsService } = createHandler();
+      accountsService.findById.mockResolvedValue(null);
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeAccount, {
+          accountId: 'missing',
+        }),
+      );
+
+      expect(accountsService.synchronize).not.toHaveBeenCalled();
+    });
+
+    it('synchronizes a single account transactions list', async () => {
+      const { handler, accountsService } = createHandler();
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeAccountTransactions, {
+          accountId: 'account-1',
+        }),
+      );
+
+      expect(accountsService.synchronizeTransactions).toHaveBeenCalledWith([
+        account,
+      ]);
+    });
+
+    it('does nothing when the account transactions account does not exist', async () => {
+      const { handler, accountsService } = createHandler();
+      accountsService.findById.mockResolvedValue(null);
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.SynchronizeAccountTransactions, {
+          accountId: 'missing',
+        }),
+      );
+
+      expect(accountsService.synchronizeTransactions).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      BackgroundEventMethod.RefreshConfirmationPrices,
+      BackgroundEventMethod.RefreshConfirmationSend,
+      BackgroundEventMethod.RefreshSignTransaction,
+    ])('dispatches %s to the interface map lookup', async (method) => {
+      const { handler, state } = createHandler();
+
+      await handler.handle(createRequest(method));
+
+      expect(state.getKey).toHaveBeenCalledWith('mapInterfaceNameToId');
+    });
+
+    it('dispatches transaction tracking', async () => {
+      const { handler, tronHttpClient } = createHandler();
+
+      await handler.handle(
+        createRequest(BackgroundEventMethod.TrackTransaction, {
+          txId: 'tx-id',
+          scope: Network.Mainnet,
+          accountIds: ['account-1'],
+          attempt: 0,
+        }),
+      );
+
+      expect(tronHttpClient.getTransactionInfoById).toHaveBeenCalledWith(
+        Network.Mainnet,
+        'tx-id',
+      );
+    });
+
+    it('throws for an unknown method', async () => {
+      const { handler } = createHandler();
+
+      await expect(
+        handler.handle(createRequest('unknownMethod')),
+      ).rejects.toThrow('Unknown cronjob method: unknownMethod');
+    });
+  });
+
+  describe('refreshConfirmationPrices', () => {
+    it('returns when no transaction request interface is active', async () => {
+      await withCronHandler(
+        { mapInterfaceNameToId: {} },
+        async ({ cronHandler, mockSnapClient, mockPriceApiClient }) => {
+          await cronHandler.refreshConfirmationPrices();
+
+          expect(mockSnapClient.getInterfaceContext).not.toHaveBeenCalled();
+          expect(
+            mockPriceApiClient.getMultipleSpotPrices,
+          ).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('returns when the interface context no longer exists', async () => {
+      await withCronHandler(
+        { interfaceContext: null },
+        async ({ cronHandler, mockSnapClient, mockPriceApiClient }) => {
+          await cronHandler.refreshConfirmationPrices();
+
+          expect(mockSnapClient.updateInterface).not.toHaveBeenCalled();
+          expect(
+            mockPriceApiClient.getMultipleSpotPrices,
+          ).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('stops when the interface closes before prices are fetched', async () => {
+      const context = buildMockInterfaceContext();
+      await withCronHandler(
+        { interfaceContext: context },
+        async ({ cronHandler, mockSnapClient, mockPriceApiClient }) => {
+          mockSnapClient.getInterfaceContext
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(null);
+
+          await cronHandler.refreshConfirmationPrices();
+
+          expect(
+            mockPriceApiClient.getMultipleSpotPrices,
+          ).not.toHaveBeenCalled();
+          expect(mockSnapClient.updateInterface).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('stops when the interface closes after prices are fetched', async () => {
+      const context = buildMockInterfaceContext();
+      await withCronHandler(
+        { interfaceContext: context },
+        async ({ cronHandler, mockSnapClient, mockPriceApiClient }) => {
+          mockSnapClient.getInterfaceContext
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(null);
+
+          await cronHandler.refreshConfirmationPrices();
+
+          expect(mockPriceApiClient.getMultipleSpotPrices).toHaveBeenCalled();
+          expect(mockSnapClient.updateInterface).toHaveBeenCalledTimes(1);
+          expect(mockSnapClient.scheduleBackgroundEvent).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('fetches prices for the asset and the fee assets', async () => {
+      const context = buildMockInterfaceContext({
+        fees: [
+          {
+            asset: {
+              type: 'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+            },
+          },
+        ] as never,
+      });
+      await withCronHandler(
+        { interfaceContext: context },
+        async ({ cronHandler, mockPriceApiClient }) => {
+          await cronHandler.refreshConfirmationPrices();
+
+          expect(mockPriceApiClient.getMultipleSpotPrices).toHaveBeenCalledWith(
+            [
+              context.asset.id,
+              'tron:728126428/trc20:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+            ],
+            context.preferences.currency,
+          );
+        },
+      );
+    });
+
+    it('logs when refreshing prices fails', async () => {
+      const error = new Error('lock failed');
+      await withCronHandler(async ({ cronHandler, mockSnapClient }) => {
+        mockSnapClient.withInterfaceLock.mockRejectedValue(error);
+
+        await cronHandler.refreshConfirmationPrices();
+
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          '[⏰ CronHandler]',
+          { error },
+          'Could not refresh confirmation prices',
+        );
+      });
+    });
+  });
+
   describe('refreshConfirmationSend', () => {
     it('refreshes transaction validity without scanning when both scan preferences are disabled', async () => {
       const context = buildMockInterfaceContext();
@@ -764,6 +1095,63 @@ describe('CronHandler', () => {
       );
     });
 
+    it('skips refresh when the transaction raw data is missing', async () => {
+      await withCronHandler(
+        {
+          interfaceContext: buildMockInterfaceContext({
+            transactionRawData: null,
+          }),
+        },
+        async ({ cronHandler, mockTransactionScanService }) => {
+          await cronHandler.refreshConfirmationSend();
+
+          expect(
+            mockTransactionScanService.scanTransaction,
+          ).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('stops when the interface closes after the scan', async () => {
+      const context = buildMockInterfaceContext();
+      await withCronHandler(
+        { interfaceContext: context },
+        async ({ cronHandler, mockSnapClient, mockTransactionScanService }) => {
+          mockSnapClient.getInterfaceContext
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(null);
+          mockSnapClient.withInterfaceLock.mockImplementation(
+            async (_id, callback) => callback(),
+          );
+          mockTransactionScanService.scanTransaction.mockResolvedValue(
+            buildMockScanResult(),
+          );
+
+          await cronHandler.refreshConfirmationSend();
+
+          expect(mockTransactionScanService.scanTransaction).toHaveBeenCalled();
+          expect(mockSnapClient.updateInterface).toHaveBeenCalledTimes(1);
+          expect(mockSnapClient.scheduleBackgroundEvent).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('logs when refreshing the send confirmation fails', async () => {
+      const error = new Error('lock failed');
+      await withCronHandler(async ({ cronHandler, mockSnapClient }) => {
+        mockSnapClient.withInterfaceLock.mockRejectedValue(error);
+
+        await cronHandler.refreshConfirmationSend();
+
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          '[⏰ CronHandler]',
+          { error },
+          'Could not refresh send confirmation',
+        );
+      });
+    });
+
     it('handles scan failure gracefully and sets error state', async () => {
       await withCronHandler(
         async ({ cronHandler, mockSnapClient, mockTransactionScanService }) => {
@@ -885,6 +1273,121 @@ describe('CronHandler', () => {
   );
 
   describe('refreshSignTransaction', () => {
+    it('returns when no signTransaction interface is active', async () => {
+      await withCronHandler(
+        { mapInterfaceNameToId: {} },
+        async ({ cronHandler, mockSnapClient }) => {
+          await cronHandler.refreshSignTransaction();
+
+          expect(mockSnapClient.getInterfaceContext).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('returns when the signTransaction context no longer exists', async () => {
+      await withCronHandler(
+        {
+          interfaceContext: null,
+          mapInterfaceNameToId: {
+            [CONFIRM_SIGN_TRANSACTION_INTERFACE_NAME]: 'interface-id-456',
+          },
+        },
+        async ({ cronHandler, mockSnapClient }) => {
+          await cronHandler.refreshSignTransaction();
+
+          expect(mockSnapClient.updateInterface).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('returns when required signTransaction context fields are missing', async () => {
+      await withCronHandler(
+        {
+          interfaceContext: buildMockSignTransactionInterfaceContext({
+            account: null,
+          }),
+          mapInterfaceNameToId: {
+            [CONFIRM_SIGN_TRANSACTION_INTERFACE_NAME]: 'interface-id-456',
+          },
+        },
+        async ({ cronHandler, mockSnapClient }) => {
+          await cronHandler.refreshSignTransaction();
+
+          expect(mockSnapClient.updateInterface).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('stops when the interface closes before the scan', async () => {
+      const context = buildMockSignTransactionInterfaceContext();
+      await withCronHandler(
+        {
+          interfaceContext: context,
+          mapInterfaceNameToId: {
+            [CONFIRM_SIGN_TRANSACTION_INTERFACE_NAME]: 'interface-id-456',
+          },
+        },
+        async ({ cronHandler, mockSnapClient, mockTransactionScanService }) => {
+          mockSnapClient.getInterfaceContext
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(null);
+
+          await cronHandler.refreshSignTransaction();
+
+          expect(
+            mockTransactionScanService.scanTransaction,
+          ).not.toHaveBeenCalled();
+          expect(mockSnapClient.updateInterface).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('stops when the interface closes after the scan', async () => {
+      const context = buildMockSignTransactionInterfaceContext();
+      await withCronHandler(
+        {
+          interfaceContext: context,
+          mapInterfaceNameToId: {
+            [CONFIRM_SIGN_TRANSACTION_INTERFACE_NAME]: 'interface-id-456',
+          },
+        },
+        async ({ cronHandler, mockSnapClient }) => {
+          mockSnapClient.getInterfaceContext
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(context)
+            .mockResolvedValueOnce(null);
+
+          await cronHandler.refreshSignTransaction();
+
+          expect(mockSnapClient.updateInterface).toHaveBeenCalledTimes(1);
+          expect(mockSnapClient.scheduleBackgroundEvent).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('logs when refreshing the signTransaction interface fails', async () => {
+      const error = new Error('lock failed');
+      await withCronHandler(
+        {
+          interfaceContext: buildMockSignTransactionInterfaceContext(),
+          mapInterfaceNameToId: {
+            [CONFIRM_SIGN_TRANSACTION_INTERFACE_NAME]: 'interface-id-456',
+          },
+        },
+        async ({ cronHandler, mockSnapClient }) => {
+          mockSnapClient.withInterfaceLock.mockRejectedValue(error);
+
+          await cronHandler.refreshSignTransaction();
+
+          expect(mockLogger.error).toHaveBeenCalledWith(
+            '[⏰ CronHandler]',
+            { error },
+            'Could not refresh signTransaction',
+          );
+        },
+      );
+    });
+
     it('preserves the checkbox and an expired scan when their updates overlap', async () => {
       const initial = {
         ...buildMockSignTransactionInterfaceContext(),
@@ -1444,6 +1947,40 @@ describe('CronHandler', () => {
             transactionStatus: TransactionStatus.Confirmed,
             transactionType: TransactionType.Send,
           });
+        },
+      );
+    });
+
+    it('logs when the sender account cannot be found', async () => {
+      await withTrackTransactionCronHandler(
+        async ({
+          cronHandler,
+          mockSnapClient,
+          mockAccountsService,
+          mockTronHttpClient,
+        }) => {
+          mockTronHttpClient.getTransactionInfoById.mockResolvedValue({
+            blockNumber: 100,
+            receipt: { result: 'SUCCESS' },
+          });
+          mockAccountsService.findByIds.mockResolvedValue([]);
+
+          await cronHandler.trackTransaction({
+            txId: TX_ID,
+            scope: Network.Mainnet,
+            accountIds: ACCOUNT_IDS,
+            attempt: 0,
+          });
+
+          expect(mockLogger.error).toHaveBeenCalledWith(
+            '[⏰ CronHandler]',
+            { txId: TX_ID },
+            'Sender account not found',
+          );
+          expect(mockSnapClient.scheduleBackgroundEvent).not.toHaveBeenCalled();
+          expect(
+            mockAnalyticsService.trackTransactionFinalized,
+          ).not.toHaveBeenCalled();
         },
       );
     });
