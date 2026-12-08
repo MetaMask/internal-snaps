@@ -51,8 +51,6 @@ export type BaseScanParams = {
   origin: string;
   /** The CAIP-2 chain id of the scanned transaction. */
   scope: string;
-  /** Type of the keyring account the scanned transaction belongs to. */
-  accountType?: string;
 };
 
 /**

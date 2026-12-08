@@ -1,9 +1,10 @@
-import { TransactionType } from '@metamask/keyring-api';
+import { TransactionStatus, TransactionType } from '@metamask/keyring-api';
 
 import { mockLogger } from '../../utils/logger/__mocks__/Logger';
 import {
   AnalyticsService,
   SecurityEventType,
+  SNAP_ACCOUNT_TYPE,
   TransactionEventType,
 } from './AnalyticsService';
 import type {
@@ -30,26 +31,29 @@ describe('AnalyticsService', () => {
       'trackTransactionAdded',
       TransactionEventType.TransactionAdded,
       'Snap transaction added',
+      'unapproved',
     ],
     [
       'trackTransactionRejected',
       TransactionEventType.TransactionRejected,
       'Snap transaction rejected',
+      'rejected',
     ],
     [
       'trackTransactionApproved',
       TransactionEventType.TransactionApproved,
       'Snap transaction approved',
+      'submitted',
     ],
     [
       'trackTransactionSubmitted',
       TransactionEventType.TransactionSubmitted,
       'Snap transaction submitted',
+      'submitted',
     ],
-  ] as const)('tracks %s', async (method, event, message) => {
+  ] as const)('tracks %s', async (method, event, message, status) => {
     await analytics[method]({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
     });
 
@@ -61,8 +65,9 @@ describe('AnalyticsService', () => {
           properties: {
             message,
             origin: 'https://example.com',
-            account_type: 'eip155:eoa',
+            account_type: 'snap',
             chain_id_caip: 'eip155:1',
+            status,
           },
         },
       },
@@ -74,28 +79,31 @@ describe('AnalyticsService', () => {
       'trackTransactionAdded',
       TransactionEventType.TransactionAdded,
       'Snap transaction added',
+      'unapproved',
     ],
     [
       'trackTransactionRejected',
       TransactionEventType.TransactionRejected,
       'Snap transaction rejected',
+      'rejected',
     ],
     [
       'trackTransactionApproved',
       TransactionEventType.TransactionApproved,
       'Snap transaction approved',
+      'submitted',
     ],
     [
       'trackTransactionSubmitted',
       TransactionEventType.TransactionSubmitted,
       'Snap transaction submitted',
+      'submitted',
     ],
   ] as const)(
     'tracks %s with a transaction type',
-    async (method, event, message) => {
+    async (method, event, message, status) => {
       await analytics[method]({
         origin: 'metamask',
-        accountType: 'bip122:p2wpkh',
         chainIdCaip: 'bip122:000000000019d6689c085ae165831e93',
         transactionType: TransactionType.Send,
       });
@@ -108,9 +116,10 @@ describe('AnalyticsService', () => {
             properties: {
               message,
               origin: 'metamask',
-              account_type: 'bip122:p2wpkh',
+              account_type: 'snap',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
-              transaction_type: 'send',
+              status,
+              transaction_type: 'simpleSend',
             },
           },
         },
@@ -121,9 +130,8 @@ describe('AnalyticsService', () => {
   it('tracks finalized transactions with optional transaction details', async () => {
     await analytics.trackTransactionFinalized({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
-      transactionStatus: 'confirmed',
+      transactionStatus: TransactionStatus.Confirmed,
       transactionType: TransactionType.Send,
     });
 
@@ -135,10 +143,10 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap transaction finalized',
             origin: 'https://example.com',
-            account_type: 'eip155:eoa',
+            account_type: 'snap',
             chain_id_caip: 'eip155:1',
-            transaction_status: 'confirmed',
-            transaction_type: 'send',
+            status: 'confirmed',
+            transaction_type: 'simpleSend',
           },
         },
       },
@@ -148,42 +156,91 @@ describe('AnalyticsService', () => {
   it('tracks finalized transactions without optional transaction details', async () => {
     await analytics.trackTransactionFinalized({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
     });
 
-    const event = request.mock.calls[0]?.[0].params.event;
-    expect(event.properties).not.toHaveProperty('transaction_status');
-    expect(event.properties).not.toHaveProperty('transaction_type');
+    const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+    expect(call.params.event.properties).not.toHaveProperty('transaction_status');
+    expect(call.params.event.properties).not.toHaveProperty('transaction_type');
   });
+
+  it.each([
+    // The EVM clients report a plain transfer as `simpleSend`; the Keyring enum
+    // calls it `send`, which the shared events do not declare.
+    [TransactionType.Send, 'simpleSend'],
+    [TransactionType.StakeDeposit, 'stake:deposit'],
+    [TransactionType.TokenApprove, 'token:approve'],
+  ])(
+    'reports the transaction type %s as %s',
+    async (transactionType, expected) => {
+      await analytics.trackTransactionAdded({
+        origin: 'metamask',
+        chainIdCaip: 'tron:728126428',
+        transactionType,
+      });
+
+      const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+      expect(call.params.event.properties).toHaveProperty(
+        'transaction_type',
+        expected,
+      );
+    },
+  );
+
+  it.each([
+    [TransactionStatus.Confirmed, 'confirmed'],
+    [TransactionStatus.Failed, 'failed'],
+    [TransactionStatus.Submitted, 'submitted'],
+    // `unconfirmed` has no value of its own on the shared events, and must not
+    // be reported as `confirmed` because the settlement has not happened yet.
+    [TransactionStatus.Unconfirmed, 'submitted'],
+  ])(
+    'reports the finalized status %s as %s',
+    async (transactionStatus, expected) => {
+      await analytics.trackTransactionFinalized({
+        origin: 'https://example.com',
+        chainIdCaip: 'eip155:1',
+        transactionStatus,
+      });
+
+      const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+      expect(call.params.event.properties).toHaveProperty('status', expected);
+      expect(call.params.event.properties).not.toHaveProperty(
+        'transaction_status',
+      );
+    },
+  );
 
   it.each([
     [
       'trackTransactionAdded',
       TransactionEventType.TransactionAdded,
       'Snap transaction added',
+      'unapproved',
     ],
     [
       'trackTransactionRejected',
       TransactionEventType.TransactionRejected,
       'Snap transaction rejected',
+      'rejected',
     ],
     [
       'trackTransactionApproved',
       TransactionEventType.TransactionApproved,
       'Snap transaction approved',
+      'submitted',
     ],
     [
       'trackTransactionSubmitted',
       TransactionEventType.TransactionSubmitted,
       'Snap transaction submitted',
+      'submitted',
     ],
   ] as const)(
     'tracks %s with security fields',
-    async (method, event, message) => {
+    async (method, event, message, status) => {
       await analytics[method]({
         origin: 'https://example.com',
-        accountType: 'eip155:eoa',
         chainIdCaip: 'eip155:1',
         securityAlertResponse: 'Malicious',
         securityAlertReason: 'honeypot',
@@ -198,8 +255,9 @@ describe('AnalyticsService', () => {
             properties: {
               message,
               origin: 'https://example.com',
-              account_type: 'eip155:eoa',
+              account_type: 'snap',
               chain_id_caip: 'eip155:1',
+              status,
               security_alert_response: 'Malicious',
               security_alert_reason: 'honeypot',
               security_alert_description: 'Security alert: honeypot',
@@ -213,9 +271,8 @@ describe('AnalyticsService', () => {
   it('tracks finalized transactions with security fields', async () => {
     await analytics.trackTransactionFinalized({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
-      transactionStatus: 'confirmed',
+      transactionStatus: TransactionStatus.Confirmed,
       securityAlertResponse: 'Loading',
       securityAlertReason: 'NotApplicable',
     });
@@ -228,9 +285,9 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap transaction finalized',
             origin: 'https://example.com',
-            account_type: 'eip155:eoa',
+            account_type: 'snap',
             chain_id_caip: 'eip155:1',
-            transaction_status: 'confirmed',
+            status: 'confirmed',
             security_alert_response: 'Loading',
             security_alert_reason: 'NotApplicable',
           },
@@ -242,7 +299,6 @@ describe('AnalyticsService', () => {
   it('omits security fields from transaction events when none are provided', async () => {
     await analytics.trackTransactionApproved({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
     });
 
@@ -256,7 +312,6 @@ describe('AnalyticsService', () => {
   it('tracks detected security alerts', async () => {
     await analytics.trackSecurityAlertDetected({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       securityAlertResponse: 'malicious',
       securityAlertReason: null,
@@ -271,7 +326,7 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap security alert detected',
             origin: 'https://example.com',
-            account_type: 'eip155:eoa',
+            account_type: 'snap',
             chain_id_caip: 'eip155:1',
             security_alert_response: 'malicious',
             security_alert_reason: null,
@@ -285,7 +340,6 @@ describe('AnalyticsService', () => {
   it('tracks completed security scans', async () => {
     await analytics.trackSecurityScanCompleted({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       scanStatus: 'success',
       hasSecurityAlerts: false,
@@ -299,7 +353,7 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap security scan completed',
             origin: 'https://example.com',
-            account_type: 'eip155:eoa',
+            account_type: 'snap',
             chain_id_caip: 'eip155:1',
             scan_status: 'success',
             has_security_alerts: false,
@@ -315,7 +369,6 @@ describe('AnalyticsService', () => {
     // `transactionType`, otherwise a type-valid caller value is discarded.
     await analytics.trackSecurityScanCompleted({
       origin: 'https://example.com',
-      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       scanStatus: 'success',
       hasSecurityAlerts: false,
@@ -323,8 +376,8 @@ describe('AnalyticsService', () => {
       transactionType: TransactionType.Send,
     });
 
-    const event = request.mock.calls[0]?.[0].params.event;
-    expect(event.properties).not.toHaveProperty('transaction_type');
+    const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+    expect(call.params.event.properties).not.toHaveProperty('transaction_type');
   });
 
   it('tracks WebSocket connection failures', async () => {
@@ -348,6 +401,21 @@ describe('AnalyticsService', () => {
         },
       },
     });
+  });
+
+  it('reports the snap account type on transaction lifecycle events', async () => {
+    await analytics.trackTransactionAdded({
+      origin: 'https://dapp.example.com',
+      chainIdCaip: 'tron:728126428',
+    });
+
+    const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+    expect(call.params.event.properties).toMatchObject({
+      account_type: 'snap',
+      chain_id_caip: 'tron:728126428',
+      origin: 'https://dapp.example.com',
+    });
+    expect(SNAP_ACCOUNT_TYPE).toBe('snap');
   });
 
   it('tracks arbitrary events', async () => {

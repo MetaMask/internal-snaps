@@ -253,11 +253,6 @@
       "count": 1
     }
   },
-  "packages/snap-networks-utils/src/services/analytics/AnalyticsService.test.ts": {
-    "typescript/no-unsafe-member-access": {
-      "count": 5
-    }
-  },
   "packages/snap-networks-utils/src/ui/ActionHeader/ActionHeader.tsx": {
     "typescript/no-unsafe-return": {
       "count": 1

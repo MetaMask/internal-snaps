@@ -77,17 +77,12 @@ export abstract class BaseTransactionScanService {
     params: BaseScanParams,
     scan: SecurityScanOutcome,
   ): Promise<void> {
-    const { origin, accountType, scope } = params;
-
-    if (!accountType) {
-      return;
-    }
+    const { origin, scope } = params;
 
     const securityAlert = deriveSecurityAlert(scan.validation?.type);
 
     await this.analyticsService.trackSecurityScanCompleted({
       origin,
-      accountType,
       chainIdCaip: scope,
       scanStatus: scan.status,
       hasSecurityAlerts: Boolean(securityAlert),
@@ -101,7 +96,6 @@ export abstract class BaseTransactionScanService {
 
     await this.analyticsService.trackSecurityAlertDetected({
       origin,
-      accountType,
       chainIdCaip: scope,
       securityAlertResponse: securityAlert,
       securityAlertReason: reason,
@@ -116,15 +110,10 @@ export abstract class BaseTransactionScanService {
    * @param params - The origin and account the scan belongs to.
    */
   protected async trackScanFailed(params: BaseScanParams): Promise<void> {
-    const { origin, accountType, scope } = params;
-
-    if (!accountType) {
-      return;
-    }
+    const { origin, scope } = params;
 
     await this.analyticsService.trackSecurityScanCompleted({
       origin,
-      accountType,
       chainIdCaip: scope,
       scanStatus: SecurityAlertsScanStatus.ERROR,
       hasSecurityAlerts: false,

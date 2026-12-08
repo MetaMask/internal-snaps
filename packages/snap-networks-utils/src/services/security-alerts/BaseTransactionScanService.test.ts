@@ -44,7 +44,6 @@ describe('BaseTransactionScanService', () => {
   const params: BaseScanParams = {
     origin: 'https://example.com',
     scope: 'solana:mainnet',
-    accountType: 'ledger',
   };
 
   const benignScan: SecurityScanOutcome = {
@@ -110,7 +109,6 @@ describe('BaseTransactionScanService', () => {
 
       expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledWith({
         origin: params.origin,
-        accountType: params.accountType,
         chainIdCaip: params.scope,
         scanStatus: 'SUCCESS',
         hasSecurityAlerts: false,
@@ -133,7 +131,6 @@ describe('BaseTransactionScanService', () => {
       );
       expect(analyticsService.trackSecurityAlertDetected).toHaveBeenCalledWith({
         origin: params.origin,
-        accountType: params.accountType,
         chainIdCaip: params.scope,
         securityAlertResponse: 'Warning',
         securityAlertReason: 'known_attacker',
@@ -201,22 +198,6 @@ describe('BaseTransactionScanService', () => {
         analyticsService.trackSecurityAlertDetected,
       ).not.toHaveBeenCalled();
     });
-
-    it('does not track analytics without an account type', async () => {
-      const { service, analyticsService } = setup();
-
-      await service.callTrackCompleted(
-        { ...params, accountType: undefined },
-        benignScan,
-      );
-
-      expect(
-        analyticsService.trackSecurityScanCompleted,
-      ).not.toHaveBeenCalled();
-      expect(
-        analyticsService.trackSecurityAlertDetected,
-      ).not.toHaveBeenCalled();
-    });
   });
 
   describe('trackScanFailed', () => {
@@ -227,21 +208,20 @@ describe('BaseTransactionScanService', () => {
 
       expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledWith({
         origin: params.origin,
-        accountType: params.accountType,
         chainIdCaip: params.scope,
         scanStatus: SecurityAlertsScanStatus.ERROR,
         hasSecurityAlerts: false,
       });
     });
 
-    it('does not track analytics without an account type', async () => {
+    it('tracks a failed scan without requiring an account type', async () => {
       const { service, analyticsService } = setup();
 
-      await service.callTrackFailed({ ...params, accountType: undefined });
+      await service.callTrackFailed(params);
 
-      expect(
-        analyticsService.trackSecurityScanCompleted,
-      ).not.toHaveBeenCalled();
+      expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(
+        1,
+      );
     });
   });
 });
