@@ -1756,31 +1756,6 @@
       "count": 2
     }
   },
-  "packages/tron-wallet-snap/src/services/confirmation/ConfirmationHandler.ts": {
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 2
-    }
-  },
-  "packages/tron-wallet-snap/src/services/send/FeeCalculatorService.ts": {
-    "internal-snaps/no-in-operator": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 15
-    },
-    "typescript/no-unsafe-call": {
-      "count": 2
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 3
-    }
-  },
   "packages/tron-wallet-snap/src/services/staking/StakingService.test.ts": {
     "typescript/no-explicit-any": {
       "count": 1
@@ -1808,10 +1783,10 @@
   },
   "packages/tron-wallet-snap/src/services/wallet/WalletService.ts": {
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 2
     },
     "typescript/no-unsafe-assignment": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-call": {
       "count": 5
@@ -1854,11 +1829,6 @@
   "packages/tron-wallet-snap/src/ui/confirmation/views/MaliciousAcknowledgement/events.tsx": {
     "typescript/no-unsafe-assignment": {
       "count": 1
-    }
-  },
-  "packages/tron-wallet-snap/src/validation/transaction.ts": {
-    "internal-snaps/no-in-operator": {
-      "count": 2
     }
   },
   "packages/xrpl-wallet-snap/src/services/transaction-scan/TransactionScanService.test.ts": {
