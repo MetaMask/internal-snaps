@@ -1,3 +1,4 @@
+import type { Locale } from '@metamask/snap-networks-utils';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type { DialogResult } from '@metamask/snaps-sdk';
 
@@ -14,7 +15,6 @@ import type {
   SecurityScanRequest,
   TransactionScanResult,
 } from '../../services/transaction-scan';
-import type { Locale } from '../../utils';
 import {
   createInterface,
   Duration,

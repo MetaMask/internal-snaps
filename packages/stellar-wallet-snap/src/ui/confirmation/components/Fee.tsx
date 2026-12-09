@@ -1,4 +1,4 @@
-import { Asset } from '@metamask/snap-networks-utils';
+import { Asset, i18n } from '@metamask/snap-networks-utils';
 import type {
   ComponentOrElement,
   GetPreferencesResult,
@@ -6,7 +6,6 @@ import type {
 import { Box, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 
 import { tokenPriceToFiat } from '../../../utils';
-import { i18n } from '../../../utils/i18n';
 import { xlmIcon } from '../../images';
 import { FetchStatus } from '../api';
 import type { FeeData } from '../api';

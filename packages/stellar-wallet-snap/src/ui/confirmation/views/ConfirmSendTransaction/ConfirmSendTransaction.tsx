@@ -1,5 +1,7 @@
+import type { Locale } from '@metamask/snap-networks-utils';
 import {
   ActionHeader,
+  i18n,
   requiresMaliciousAcknowledgement,
 } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
@@ -16,8 +18,6 @@ import {
 } from '@metamask/snaps-sdk/jsx';
 
 import type { StellarKeyringAccount } from '../../../../services/account';
-import type { Locale } from '../../../../utils';
-import { i18n } from '../../../../utils';
 import type {
   ContextWithPrices,
   ConfirmationBaseProps,

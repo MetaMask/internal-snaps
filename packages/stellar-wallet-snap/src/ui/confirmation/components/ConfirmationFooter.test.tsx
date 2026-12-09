@@ -1,6 +1,6 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
-import { i18n } from '../../../utils';
 import { MaliciousAcknowledgementFormNames } from '../views/MaliciousAcknowledgement/constants';
 import { ConfirmationFooter } from './ConfirmationFooter';
 

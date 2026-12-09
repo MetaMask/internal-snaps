@@ -1,7 +1,9 @@
-import { MaliciousAcknowledgementScreen as SharedMaliciousAcknowledgementScreen } from '@metamask/snap-networks-utils';
+import {
+  i18n,
+  MaliciousAcknowledgementScreen as SharedMaliciousAcknowledgementScreen,
+} from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
-import { i18n } from '../../../../utils';
 import type { ConfirmationBaseProps } from '../../api';
 
 export type MaliciousAcknowledgementScreenProps = {

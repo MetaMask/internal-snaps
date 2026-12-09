@@ -1,5 +1,8 @@
 import { UuidStruct } from '@metamask/snap-networks-utils';
-import type { TransactionSecurityProperties } from '@metamask/snap-networks-utils';
+import type {
+  LocalizedMessage,
+  TransactionSecurityProperties,
+} from '@metamask/snap-networks-utils';
 import type { GetPreferencesResult } from '@metamask/snaps-sdk';
 import type { Infer } from '@metamask/superstruct';
 import {
@@ -37,7 +40,6 @@ import type {
   SecurityScanRequest,
   TransactionScanResult,
 } from '../../services/transaction-scan';
-import type { LocalizedMessage } from '../../utils';
 
 export type FeeData = {
   assetId: KnownCaip19AssetIdOrSlip44Id;

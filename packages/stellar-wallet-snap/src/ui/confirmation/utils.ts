@@ -1,5 +1,9 @@
-import type { TransactionSecurityProperties } from '@metamask/snap-networks-utils';
+import type {
+  Locale,
+  TransactionSecurityProperties,
+} from '@metamask/snap-networks-utils';
 import {
+  FALLBACK_LANGUAGE,
   getTransactionSecurityProperties,
   SECURITY_ALERT_LOADING_RESPONSE,
   TransactionSecurityPropertiesStruct,
@@ -16,9 +20,7 @@ import type { UserInputUiEventHandler } from '../../handlers/user-input/api';
 import { getNativeAssetMetadata } from '../../services/asset-metadata/utils';
 import type { ReadableOperationField } from '../../services/transaction/OperationMapper';
 import { parseOperationAssetReferenceSafe } from '../../services/transaction/utils';
-import type { Locale } from '../../utils';
 import {
-  FALLBACK_LANGUAGE,
   getInterfaceContextIfExists,
   getPreferences,
   parseClassicAssetCodeIssuer,
