@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **BREAKING:** Remove the Snap's local asset state, asset synchronization and special-asset derivation. Asset reads now go through the AssetsController, and the send, fee and staking flows read their balances on demand. Bandwidth, energy and staking positions are no longer exposed as Snap-owned assets: `getAccountAssets` no longer returns them, and `getAccountBalances` reports them as `metadata` on the native TRX balance, matching the Accounts API and AssetsController shape ([#737](https://github.com/MetaMask/internal-snaps/pull/737))
-- Stop reporting calls that used up their retries to Sentry, since the "Snap Service Degraded" event already tracks them ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
 
 ## [4.6.0]
 

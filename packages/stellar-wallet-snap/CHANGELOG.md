@@ -13,10 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - In-app sends, trustline opt-ins and opt-outs: "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized"
   - dApp `signTransaction` requests: "Transaction Approved" and "Transaction Rejected"
 
-### Changed
-
-- Stop reporting Stellar RPC, Price API, Token API and Security Alerts API calls that used up their retries to Sentry, since the "Snap Service Degraded" event already tracks them ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
-
 ## [2.2.0]
 
 ### Added
