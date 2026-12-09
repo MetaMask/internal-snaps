@@ -1,4 +1,7 @@
-import { EstimatedChanges as SharedEstimatedChanges } from '@metamask/snap-networks-utils';
+import {
+  EstimatedChanges as SharedEstimatedChanges,
+  i18n,
+} from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 
 import type {
@@ -8,7 +11,6 @@ import type {
 import { FetchStatus } from '../../../../types/snap';
 import type { Preferences } from '../../../../types/snap';
 import { formatAmount } from '../../../../utils/formatAmount';
-import { i18n } from '../../../../utils/i18n';
 import { isFetchStatusLoadingOrFetching } from '../../../../utils/isFetchStatusLoadingOrFetching';
 
 type EstimatedChangesProps = {

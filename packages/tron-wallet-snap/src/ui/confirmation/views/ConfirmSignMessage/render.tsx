@@ -1,3 +1,4 @@
+import { FALLBACK_LANGUAGE } from '@metamask/snap-networks-utils';
 import type { ExtendedKeyringAccount } from '@metamask/snap-networks-utils';
 import type { DialogResult } from '@metamask/snaps-sdk';
 import { assert } from '@metamask/superstruct';
@@ -5,7 +6,6 @@ import { assert } from '@metamask/superstruct';
 import snapContext from '../../../../context';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
 import { formatOrigin } from '../../../../utils/formatOrigin';
-import { FALLBACK_LANGUAGE } from '../../../../utils/i18n';
 import { SignMessageRequestStruct } from '../../../../validation/structs';
 import type { TronWalletKeyringRequest } from '../../../../validation/structs';
 import { ConfirmSignMessage } from './ConfirmSignMessage';

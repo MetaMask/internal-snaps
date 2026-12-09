@@ -1,9 +1,9 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { TransactionAlertProps } from '@metamask/snap-networks-utils';
 
 import type { TransactionScanResult } from '../../../services/transaction-scan/types';
 import { FetchStatus } from '../../../types/snap';
 import type { Preferences } from '../../../types/snap';
-import { i18n } from '../../../utils/i18n';
 import { getErrorMessage } from './getErrorMessage';
 
 /**

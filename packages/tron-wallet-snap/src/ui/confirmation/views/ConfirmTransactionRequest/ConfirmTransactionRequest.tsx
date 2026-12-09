@@ -1,6 +1,7 @@
 import {
   ActionHeader,
   ConfirmationFooter,
+  i18n,
   MaliciousAcknowledgementFormNames,
   MaliciousAcknowledgementScreen,
   requiresMaliciousAcknowledgement,
@@ -23,7 +24,6 @@ import { SimulationStatus } from '../../../../services/transaction-scan/types';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
 import { formatOrigin } from '../../../../utils/formatOrigin';
 import { getExplorerUrl } from '../../../../utils/getExplorerUrl';
-import { i18n } from '../../../../utils/i18n';
 import { EstimatedChanges } from '../../components/EstimatedChanges/EstimatedChanges';
 import { Fees } from '../../components/Fees';
 import { TransactionBanners } from '../../components/TransactionBanners';

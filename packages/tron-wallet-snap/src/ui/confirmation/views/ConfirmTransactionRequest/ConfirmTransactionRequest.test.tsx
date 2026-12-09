@@ -1,4 +1,4 @@
-import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
+import * as SnapNetworksUtils from '@metamask/snap-networks-utils';
 
 import { Network } from '../../../../constants';
 import { TRANSACTION_TAPOS_EXPIRED } from '../../../../services/transaction-scan/isTransactionDeadlinePassedError';
@@ -7,13 +7,12 @@ import type { TransactionScanResult } from '../../../../services/transaction-sca
 import { FetchStatus } from '../../../../types/snap';
 import type { Preferences } from '../../../../types/snap';
 import * as ExplorerUrl from '../../../../utils/getExplorerUrl';
-import * as I18n from '../../../../utils/i18n';
 import { ConfirmTransactionRequest } from './ConfirmTransactionRequest';
 import type { ConfirmTransactionRequestContext } from './types';
 
 describe('ConfirmTransactionRequest', () => {
   beforeEach(() => {
-    vi.spyOn(I18n, 'i18n').mockImplementation(
+    vi.spyOn(SnapNetworksUtils, 'i18n').mockImplementation(
       () =>
         (key: string): string =>
           key,
@@ -61,7 +60,7 @@ describe('ConfirmTransactionRequest', () => {
   };
 
   const baseContext: ConfirmTransactionRequestContext = {
-    origin: DEFAULT_METAMASK_ORIGIN,
+    origin: SnapNetworksUtils.DEFAULT_METAMASK_ORIGIN,
     scope: Network.Mainnet,
     fromAddress: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
     toAddress: 'TQkE4s6hQqxym4fYvtVLNEGPsaAChFqxPk',
