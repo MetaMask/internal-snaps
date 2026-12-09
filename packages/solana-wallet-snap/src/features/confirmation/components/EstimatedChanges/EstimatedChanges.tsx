@@ -1,11 +1,13 @@
-import { EstimatedChanges as SharedEstimatedChanges } from '@metamask/snap-networks-utils';
+import {
+  EstimatedChanges as SharedEstimatedChanges,
+  i18n,
+} from '@metamask/snap-networks-utils';
 import type { SnapComponent } from '@metamask/snaps-sdk/jsx';
 
 import type { TransactionScanEstimatedChanges } from '../../../../core/services/transaction-scan/types';
 import type { FetchStatus, Preferences } from '../../../../core/types/snap';
 import { formatCryptoBalance } from '../../../../core/utils/formatCryptoBalance';
 import { formatFiat } from '../../../../core/utils/formatFiat';
-import { i18n } from '../../../../core/utils/i18n';
 
 type EstimatedChangesProps = {
   changes: TransactionScanEstimatedChanges | null;

@@ -1,8 +1,8 @@
+import type { Locale } from '@metamask/snap-networks-utils';
+import { i18n } from '@metamask/snap-networks-utils';
 import { Box, Button, Icon } from '@metamask/snaps-sdk/jsx';
 
 import type { Network } from '../../../../core/constants/solana';
-import type { Locale } from '../../../../core/utils/i18n';
-import { i18n } from '../../../../core/utils/i18n';
 import type { InstructionParseResult } from '../../../../entities';
 import { ConfirmSignAndSendTransactionFormNames } from '../../views/ConfirmTransactionRequest/events';
 import { Instruction } from '../Instruction/Instruction';

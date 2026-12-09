@@ -1,3 +1,4 @@
+import { FALLBACK_LANGUAGE } from '@metamask/snap-networks-utils';
 import type { ExtendedKeyringAccount } from '@metamask/snap-networks-utils';
 import { assert } from '@metamask/superstruct';
 import { getBase64Codec, getUtf8Codec } from '@solana/kit';
@@ -5,7 +6,6 @@ import { getBase64Codec, getUtf8Codec } from '@solana/kit';
 import type { SolanaKeyringRequest } from '../../../../core/handlers/onKeyringRequest/structs';
 import { SolanaSignMessageRequestStruct } from '../../../../core/services/wallet/structs';
 import { SOL_IMAGE_SVG } from '../../../../core/test/mocks/solana-image-svg';
-import { FALLBACK_LANGUAGE } from '../../../../core/utils/i18n';
 import {
   createInterface,
   getPreferences,

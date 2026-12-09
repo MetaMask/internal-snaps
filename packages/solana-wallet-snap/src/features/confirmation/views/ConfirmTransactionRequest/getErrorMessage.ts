@@ -1,6 +1,7 @@
+import { i18n } from '@metamask/snap-networks-utils';
+
 import type { TransactionScanError } from '../../../../core/services/transaction-scan/types';
 import type { Preferences } from '../../../../core/types/snap';
-import { i18n } from '../../../../core/utils/i18n';
 
 /**
  * Maps error codes to user-friendly messages
