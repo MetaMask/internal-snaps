@@ -10,7 +10,6 @@ import type {
 } from '@metamask/base-data-service';
 
 import type { AnalyticsService } from '../../services/analytics/AnalyticsService';
-import type { TrackErrorFn } from '../errors';
 import type { Logger } from '../logger/Logger';
 
 /**
@@ -79,7 +78,7 @@ export type FetchPolicyRetryReason =
   | 'non_successful_http_status';
 
 /**
- * The errors the policy has already reported with `trackError`.
+ * The give-ups a policy has already sent as "Snap Service Degraded".
  */
 const reportedErrors = new WeakSet<Error>();
 
@@ -151,10 +150,10 @@ const isServiceFailure = (error: unknown): boolean =>
 
 /**
  * Whether an error was already reported by a fetch policy, so a caller that
- * catches it shouldn't report it again. That is an error a policy reported
- * with `trackError` after its retries, or an open-circuit rejection, which the
- * "Snap Service Unavailable" event covers. Errors wrapped with `cause` are
- * recognised too.
+ * catches it shouldn't report it again. That is a give-up of a policy with
+ * `analytics`, which the "Snap Service Degraded" event covers, or an
+ * open-circuit rejection, which the "Snap Service Unavailable" event covers.
+ * Errors wrapped with `cause` are recognised too.
  *
  * @param error - The caught error.
  * @returns `true` if the error is already reported.
@@ -286,11 +285,6 @@ export type CreateFetchPolicyOptions = Omit<
    * out, the circuit opened, or the failure could not be reported.
    */
   logger: Pick<Logger, 'warn' | 'error'>;
-  /**
-   * Reports each call that fails after its retries, once, with an error
-   * carrying only the service, chain, retry reason and status.
-   */
-  trackError?: TrackErrorFn;
 } & (
     | {
         /**
@@ -363,10 +357,10 @@ export type CreateFetchPolicyOptions = Omit<
  *
  * With `analytics`, the policy sends "Snap Service Degraded" when a call is
  * slower than 5 seconds or uses up its retries, and "Snap Service Unavailable"
- * when the circuit opens, each at most once a minute. With `trackError`, it
- * reports each call that uses up its retries. Callers should skip reporting
- * errors for which {@link isReportedFetchPolicyError} returns `true`. Neither
- * ever carries the URL, request or original error message.
+ * when the circuit opens, each at most once a minute. The events never carry
+ * the URL, request or original error message. Callers should skip reporting
+ * errors for which {@link isReportedFetchPolicyError} returns `true`: those
+ * events already cover them.
  *
  * The underlying library times calls with `performance.now()`, which snaps
  * don't have. Add `webpack` as a dev dependency, on the same major version as
@@ -396,7 +390,6 @@ export type CreateFetchPolicyOptions = Omit<
  * @param options.chainIdCaip - The CAIP-2 chain ID, if any.
  * @param options.logger - The logger.
  * @param options.analytics - Sends the service events, if given.
- * @param options.trackError - Reports calls that use up their retries, if given.
  * @param options.backoff - The base backoff. Defaults to exponential backoff.
  * @returns The policy. Wrap each call with `policy.execute()`.
  */
@@ -405,7 +398,6 @@ export const createFetchPolicy = ({
   chainIdCaip,
   logger,
   analytics,
-  trackError,
   backoff = new ExponentialBackoff(),
   ...options
 }: CreateFetchPolicyOptions): ServicePolicy => {
@@ -442,24 +434,11 @@ export const createFetchPolicy = ({
   );
   policy.retryPolicy.onGiveUp((reason) => {
     // Only transient errors are retried, and those are always `Error`s.
-    const error = errorOf(reason) as FetchPolicyError;
+    const error = errorOf(reason) as Error;
     logger.error(`${prefix} Giving up:`, error);
-    if (!trackError) {
-      return;
+    if (analytics) {
+      reportedErrors.add(error);
     }
-    reportedErrors.add(error);
-    // The original name isn't sent: mapped errors can keep an upstream one.
-    const status =
-      error.httpStatus === undefined ? '' : ` (HTTP ${error.httpStatus})`;
-    const tracked = new Error(
-      `${prefix} Gave up after retries: ${retryReasonOf(error)}${status}`,
-    );
-    tracked.name = 'FetchPolicyGiveUpError';
-    runIsolated(
-      async () => trackError(tracked),
-      (trackingError) =>
-        logger.error(`${prefix} Failed to report give-up:`, trackingError),
-    );
   });
   policy.onBreak((reason) => {
     const message = `${prefix} Circuit opened for ${policy.circuitBreakDuration} ms`;

@@ -11,10 +11,9 @@ export const analyticsService = new AnalyticsService({
 });
 
 /**
- * Spread into a `createFetchPolicy` call so outages emit Segment events and
- * give-ups reach Sentry.
+ * Spread into a `createFetchPolicy` call so outages and give-ups emit Segment
+ * events, and callers skip reporting them to Sentry.
  */
 export const fetchPolicyReporting = {
   analytics: analyticsService,
-  trackError,
 };
