@@ -101,6 +101,7 @@ describe('OnClientRequestHandler', () => {
         origin: ORIGIN,
         referrer: ORIGIN,
         source: 'user',
+        status: 'submitted',
         transaction_type: 'simpleSend',
         tx_id: transactionId,
       },

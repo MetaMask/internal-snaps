@@ -240,19 +240,28 @@ export class SnapClientAdapter implements SnapClient {
         ? 'transaction_hash'
         : 'tx_id';
 
-    await this.#trackEvent(eventType, () => ({
-      origin,
-      ...toAnalyticsOrigin(origin),
-      message: this.#getTrackingMessage(eventType),
-      chain_id_caip: networkToScope[account.network],
-      account_type: SNAP_ACCOUNT_TYPE,
-      status:
-        transactionStatus === undefined
-          ? toAnalyticsEventStatus(eventType as never)
-          : toAnalyticsStatus(transactionStatus),
-      transaction_type: toAnalyticsTransactionType(transactionType),
-      [transactionKey]: tx.txid.toString(),
-    }));
+    await this.#trackEvent(eventType, () => {
+      const impliedStatus = toAnalyticsEventStatus(eventType);
+
+      // A terminal status wins when the caller has one. Otherwise the event
+      // reports the status its step implies, and an event outside the lifecycle
+      // (such as "Transaction Received") reports none.
+      let status: string | undefined = impliedStatus;
+      if (transactionStatus !== undefined) {
+        status = toAnalyticsStatus(transactionStatus);
+      }
+
+      return {
+        origin,
+        ...toAnalyticsOrigin(origin),
+        message: this.#getTrackingMessage(eventType),
+        chain_id_caip: networkToScope[account.network],
+        account_type: SNAP_ACCOUNT_TYPE,
+        ...(status === undefined ? {} : { status }),
+        transaction_type: toAnalyticsTransactionType(transactionType),
+        [transactionKey]: tx.txid.toString(),
+      };
+    });
   }
 
   async trackTransactionAdded(
@@ -309,15 +318,19 @@ export class SnapClientAdapter implements SnapClient {
     origin: string,
     transactionType: TransactionType,
   ): Promise<void> {
-    await this.#trackEvent(eventType, () => ({
-      origin,
-      ...toAnalyticsOrigin(origin),
-      message: this.#getTrackingMessage(eventType),
-      chain_id_caip: networkToScope[account.network],
-      account_type: SNAP_ACCOUNT_TYPE,
-      status: toAnalyticsEventStatus(eventType),
-      transaction_type: toAnalyticsTransactionType(transactionType),
-    }));
+    await this.#trackEvent(eventType, () => {
+      const status = toAnalyticsEventStatus(eventType);
+
+      return {
+        origin,
+        ...toAnalyticsOrigin(origin),
+        message: this.#getTrackingMessage(eventType),
+        chain_id_caip: networkToScope[account.network],
+        account_type: SNAP_ACCOUNT_TYPE,
+        ...(status === undefined ? {} : { status }),
+        transaction_type: toAnalyticsTransactionType(transactionType),
+      };
+    });
   }
 
   /**

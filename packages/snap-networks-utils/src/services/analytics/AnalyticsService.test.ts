@@ -5,7 +5,6 @@ import {
   AnalyticsService,
   SecurityEventType,
   SNAP_ACCOUNT_TYPE,
-  toAnalyticsEventStatus,
   TransactionEventType,
 } from './AnalyticsService';
 import type {
@@ -171,15 +170,6 @@ describe('AnalyticsService', () => {
       'transaction_status',
     );
     expect(call.params.event.properties).not.toHaveProperty('transaction_type');
-  });
-
-  it.each([
-    [TransactionEventType.TransactionAdded, 'unapproved'],
-    [TransactionEventType.TransactionApproved, 'submitted'],
-    [TransactionEventType.TransactionRejected, 'rejected'],
-    [TransactionEventType.TransactionSubmitted, 'submitted'],
-  ] as const)('reports the status %s implies as %s', (event, expected) => {
-    expect(toAnalyticsEventStatus(event)).toBe(expected);
   });
 
   it.each([

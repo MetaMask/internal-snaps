@@ -124,21 +124,16 @@ export class TransactionScanService extends BaseTransactionScanService {
 
       const scan = this.#mapScan(result, options);
 
-      // Only a requested security validation is a security scan. A
-      // simulation-only request must not be reported as one.
-      if (options.includes('validation')) {
-        await this.trackScanCompleted({ origin, scope }, scan);
-      }
+      await this.trackScanCompleted({ origin, scope }, scan);
 
       return scan;
     } catch (error) {
       this.logger.error(error);
 
-      await this.trackError(error);
-
-      if (options.includes('validation')) {
-        await this.trackScanFailed({ origin, scope });
-      }
+      await Promise.all([
+        this.trackError(error),
+        this.trackScanFailed({ origin, scope }),
+      ]);
 
       return null;
     }
