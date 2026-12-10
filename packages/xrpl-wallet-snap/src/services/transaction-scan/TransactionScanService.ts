@@ -47,14 +47,12 @@ export class TransactionScanService extends BaseTransactionScanService {
     scope,
     transaction,
     options,
-    accountType: _accountType,
   }: {
     accountAddress: string;
     origin: string;
     scope: KnownCaip2ChainId;
     transaction: string;
     options: TransactionScanOption[];
-    accountType?: string;
   }): Promise<TransactionScanResult | null> {
     const validationRequested = options.includes(
       TransactionScanOption.Validation,
