@@ -260,7 +260,10 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
         ? toCaip19IouAssetId(transaction.scope, amount.currency, amount.issuer)
         : undefined;
     };
-    for (const leg of normalizeTransactions(transaction)) {
+    const legs = normalizeTransactions(transaction);
+    const amountValue = (amount: Payment['Amount']): BigNumber =>
+      new BigNumber(typeof amount === 'string' ? amount : amount.value);
+    for (const leg of legs) {
       const raw = leg.getRaw();
       if (
         raw.TransactionType === XrplTransactionType.Payment &&
@@ -270,17 +273,41 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
         identifyAsset(raw.SendMax) === sourceAssetId &&
         identifyAsset(raw.Amount) === destAssetId
       ) {
-        // Pending amounts are the quote bounds, not the final ledger amounts.
         const delivery = raw.DeliverMin ?? raw.Amount;
+        let spend = amountValue(raw.SendMax);
+        let receive = amountValue(delivery);
+        // The Bridge API appends swap fees as direct payments to its fee wallet.
+        // Account for those outflows without mixing in the separate network fee.
+        for (const feeLeg of legs) {
+          const fee = feeLeg.getRaw();
+          if (
+            fee.TransactionType !== XrplTransactionType.Payment ||
+            fee.Account !== raw.Account ||
+            fee.Destination === raw.Account ||
+            fee.SendMax !== undefined ||
+            fee.Paths !== undefined
+          ) {
+            continue;
+          }
+          const assetId = identifyAsset(fee.Amount);
+          if (assetId === sourceAssetId) {
+            spend = spend.plus(amountValue(fee.Amount));
+          } else if (assetId === destAssetId) {
+            receive = receive.minus(amountValue(fee.Amount));
+          }
+        }
+        // These are quote bounds, not final ledger amounts. Match the API's
+        // zero floor when a destination fee exceeds the gross delivery floor.
+        receive = BigNumber.max(0, receive);
         return {
           sendAmount:
             typeof raw.SendMax === 'string'
-              ? toDisplayBalance(new BigNumber(raw.SendMax))
-              : raw.SendMax.value,
+              ? toDisplayBalance(spend)
+              : spend.toFixed(),
           destAmount:
             typeof delivery === 'string'
-              ? toDisplayBalance(new BigNumber(delivery))
-              : delivery.value,
+              ? toDisplayBalance(receive)
+              : receive.toFixed(),
         };
       }
     }

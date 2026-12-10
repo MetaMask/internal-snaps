@@ -444,7 +444,7 @@ describe('TransactionService', () => {
             Sequence: 45,
           },
         },
-      ],
+      ] as const,
     } satisfies Batch;
 
     it.each([payment, swapPayment, batch])(
@@ -464,6 +464,89 @@ describe('TransactionService', () => {
         expect(getBaseFee).not.toHaveBeenCalled();
       },
     );
+
+    describe('destination IOU fee', () => {
+      function quoteWithFee(fee: string): string {
+        return encode({
+          ...batch,
+          Fee: '100',
+          RawTransactions: [
+            batch.RawTransactions[0],
+            batch.RawTransactions[1],
+            {
+              RawTransaction: {
+                ...batch.RawTransactions[2].RawTransaction,
+                Amount: { currency: 'USD', issuer, value: fee },
+              },
+            },
+          ],
+        });
+      }
+
+      beforeEach(() => {
+        fetchAccountWithBalances.mockImplementation(async (address: string) =>
+          fetchedAccount(address, {
+            [peerAddress]: account({ accountId: peerAddress, iouBalance: '0' }),
+          }),
+        );
+      });
+
+      it('covers the fee from swap proceeds after creating a trust line', async () => {
+        const transaction = quoteWithFee('1');
+        const validated = await service.createValidatedSwapTransaction({
+          onChainAccount: account({ accountId: accountAddress }),
+          scope,
+          transaction,
+        });
+
+        expect(validated.toString()).toBe(transaction);
+      });
+
+      it('rejects a fee that exceeds the minimum even if the maximum covers it', async () => {
+        await expect(
+          service.createValidatedSwapTransaction({
+            onChainAccount: account({ accountId: accountAddress }),
+            scope,
+            transaction: quoteWithFee('9.95'),
+          }),
+        ).rejects.toBeInstanceOf(InsufficientBalanceException);
+      });
+    });
+
+    it('covers a destination XRP fee with the minimum swap proceeds above reserve', async () => {
+      const transaction = encode({
+        ...batch,
+        RawTransactions: [
+          {
+            RawTransaction: {
+              ...batch.RawTransactions[1].RawTransaction,
+              Sequence: 43,
+              Amount: '1000000',
+              DeliverMin: '900000',
+              SendMax: { currency: 'USD', issuer, value: '5' },
+            },
+          },
+          {
+            RawTransaction: {
+              ...batch.RawTransactions[2].RawTransaction,
+              Sequence: 44,
+              Amount: '100000',
+            },
+          },
+        ],
+      });
+      const validated = await service.createValidatedSwapTransaction({
+        onChainAccount: account({
+          accountId: accountAddress,
+          rawNativeBalance: '1200048',
+          iouBalance: '5',
+        }),
+        scope,
+        transaction,
+      });
+
+      expect(validated.toString()).toBe(transaction);
+    });
 
     const wallet = new Wallet(createEd25519XrplWallet());
     const signableBatch = {

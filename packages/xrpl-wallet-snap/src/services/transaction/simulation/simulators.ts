@@ -169,7 +169,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
    *
    * @param ctx - Simulation snapshot and scope.
    * @param transaction - Payment to check.
-   * @param apply - Whether to reserve the maximum source spend for later legs.
+   * @param apply - Whether to apply conservative spend and delivery bounds.
    * @returns True when handled as a path payment.
    */
   #applyPathPayment(
@@ -237,25 +237,32 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       );
     }
 
-    if (delivery.kind === PaymentType.Iou && Destination !== delivery.issuer) {
-      const line = this.#pathPaymentTrustline(
-        ctx,
-        receiver,
-        Destination,
-        delivery,
-      );
-      if (line.balance.plus(delivery.amount).isGreaterThan(line.limit)) {
-        throw new TrustlineExceedLimitException(destinationAssetId);
-      }
+    const destinationLine =
+      delivery.kind === PaymentType.Iou && Destination !== delivery.issuer
+        ? this.#pathPaymentTrustline(ctx, receiver, Destination, delivery)
+        : undefined;
+    if (
+      destinationLine?.balance
+        .plus(delivery.amount)
+        .isGreaterThan(destinationLine.limit)
+    ) {
+      throw new TrustlineExceedLimitException(destinationAssetId);
     }
 
-    // ponytail: reserve SendMax but do not credit uncertain proceeds. Routes and
-    // dependent legs that need swap proceeds require a ledger-backed simulation.
+    // ponytail: use spend and delivery bounds for later legs; exact proceeds
+    // and remaining trust-line capacity require ledger-backed simulation.
     if (apply) {
       if (source.kind === PaymentType.Native) {
         sender.nativeRawBalance = sender.nativeRawBalance.minus(source.amount);
       } else if (sourceLine !== undefined) {
         sourceLine.balance = sourceLine.balance.minus(source.amount);
+      }
+
+      const proceeds = minimum?.amount ?? delivery.amount;
+      if (delivery.kind === PaymentType.Native) {
+        receiver.nativeRawBalance = receiver.nativeRawBalance.plus(proceeds);
+      } else if (destinationLine !== undefined) {
+        destinationLine.balance = destinationLine.balance.plus(proceeds);
       }
     }
     return true;
