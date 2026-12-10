@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **BREAKING:** Remove the Snap's local asset state, asset synchronization and special-asset derivation. Asset reads now go through the AssetsController, and the send, fee and staking flows read their balances on demand. Bandwidth, energy and staking positions are no longer exposed as Snap-owned assets: `getAccountAssets` no longer returns them, and `getAccountBalances` reports them as `metadata` on the native TRX balance, matching the Accounts API and AssetsController shape ([#737](https://github.com/MetaMask/internal-snaps/pull/737))
 
+### Fixed
+
+- Quote a send to an unknown destination against an inactive account instead of the Tron zero address, which token contracts such as USDT reject, and have `getMaxSendableAmount` return the whole token balance for TRC-10 and TRC-20 and the full TRX balance when the native fee or activation reserve cannot be covered, instead of `0` ([#771](https://github.com/MetaMask/internal-snaps/pull/771))
+
 ## [4.6.0]
 
 ### Added

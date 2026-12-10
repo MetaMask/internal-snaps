@@ -24,7 +24,14 @@ export const FEE_LIMIT = 101_000_000;
  */
 export const FALLBACK_FEE = 37_000_000;
 
-export const NULL_ADDRESS = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
+/**
+ * Destination used to quote a send whose recipient is not known yet. The Tron
+ * zero address cannot be used because token contracts, USDT in particular,
+ * reject transfers to it and the fee simulation reverts. This is a generated
+ * Mainnet address with no account and no transactions, so it stays inactive
+ * and prices the transfer as a first-time recipient.
+ */
+export const INACTIVE_ACCOUNT_ADDRESS = 'TRyXGPbtYou2SjEki7Bk9NYF8BFRrFv7mu';
 export const CONSENSYS_SR_NODE_ADDRESS = 'TVMwGfdDz58VvM7yTzGMWWSHsmofSxa9jH';
 
 /**
