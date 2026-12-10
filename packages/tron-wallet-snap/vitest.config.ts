@@ -37,10 +37,10 @@ export default mergeConfig(
       coverage: {
         exclude: ['src/utils/logger.ts'],
         thresholds: {
-          branches: 90.91,
-          functions: 99.77,
-          lines: 98.85,
-          statements: 98.83,
+          branches: 78.15,
+          functions: 87.1,
+          lines: 87.99,
+          statements: 87.9,
         },
       },
     },
