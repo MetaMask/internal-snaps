@@ -34,7 +34,9 @@ export function isDestAccountNotFoundError(error: unknown): boolean {
  * @param error - Value caught from the RPC client.
  * @returns True when the error is a transaction not found error.
  */
-export function isTransactionNotFoundError(error: unknown): boolean {
+export function isTransactionNotFoundError(
+  error: unknown,
+): error is RpcResponseException {
   return (
     error instanceof RpcResponseException &&
     error.errorCode === KnownRpcError.TransactionNotFound

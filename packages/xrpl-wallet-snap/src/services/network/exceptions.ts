@@ -58,9 +58,15 @@ export class TransactionSendException extends NetworkServiceException {
 export class TransactionNotFoundException extends NetworkServiceException {
   readonly transactionHash: string;
 
-  constructor(transactionHash: string, options?: XrplSnapExceptionOptions) {
+  readonly searchedAll?: boolean;
+
+  constructor(
+    transactionHash: string,
+    options?: XrplSnapExceptionOptions & { searchedAll?: boolean },
+  ) {
     super(`Transaction ${transactionHash} not found`, options);
     this.transactionHash = transactionHash;
+    this.searchedAll = options?.searchedAll;
   }
 }
 
@@ -80,11 +86,13 @@ export class RpcResponseException extends NetworkServiceException {
 
   readonly errorCode: string;
 
+  readonly searchedAll?: boolean;
+
   constructor(
     method: string,
     errorCode: string,
     errorMessage?: string,
-    options?: XrplSnapExceptionOptions,
+    options?: XrplSnapExceptionOptions & { searchedAll?: boolean },
   ) {
     super(
       errorMessage
@@ -94,5 +102,6 @@ export class RpcResponseException extends NetworkServiceException {
     );
     this.method = method;
     this.errorCode = errorCode;
+    this.searchedAll = options?.searchedAll;
   }
 }

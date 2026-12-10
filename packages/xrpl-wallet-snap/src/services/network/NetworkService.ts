@@ -421,7 +421,9 @@ export class NetworkService {
    *
    * @param transactionHash - XRPL transaction hash.
    * @param scope - CAIP-2 chain ID used to choose the Xrpld client.
-   * @param options - Set `cache` to `true` to store the read. Omitted means no cache.
+   * @param options - Optional cache and ledger search settings.
+   * @param options.cache - Set to `true` to store the read.
+   * @param options.ledgerIndex - Ledger to search for a bounded `txnNotFound` result.
    * @returns The unwrapped `tx` result. `validated` is omitted or `false` until the ledger closes.
    * @throws {TransactionNotFoundException} When the transaction is not found.
    * @throws {NetworkServiceException} When the lookup fails for another reason.
@@ -429,18 +431,25 @@ export class NetworkService {
   async fetchTransaction(
     transactionHash: string,
     scope: KnownCaip2ChainId,
-    options?: NetworkCacheOptions,
+    options?: NetworkCacheOptions & { ledgerIndex?: number },
   ): Promise<BaseTxResponse> {
     try {
       return await this.#cached(
         'NetworkService:fetchTransaction',
         AppConfig.cache.ttlMilliseconds.transaction,
         options?.cache,
-        [transactionHash, scope],
-        async (hash: string, chainId: KnownCaip2ChainId) => {
+        [transactionHash, scope, options?.ledgerIndex ?? null],
+        async (
+          hash: string,
+          chainId: KnownCaip2ChainId,
+          ledgerIndex: number | null,
+        ) => {
           const client = this.#getRpcClient(chainId);
           return await client.fetchTransactionInfo({
             transaction: hash,
+            ...(ledgerIndex === null
+              ? {}
+              : { min_ledger: ledgerIndex, max_ledger: ledgerIndex }),
           });
         },
       );
@@ -448,6 +457,7 @@ export class NetworkService {
       if (isTransactionNotFoundError(error)) {
         throw new TransactionNotFoundException(transactionHash, {
           cause: error,
+          searchedAll: error.searchedAll,
         });
       }
 

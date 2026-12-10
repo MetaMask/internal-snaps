@@ -1,6 +1,6 @@
 import { BigNumber } from 'bignumber.js';
 import type { MPTokenAuthorize, Payment, TrustSet } from 'xrpl';
-import { MPTokenAuthorizeFlags } from 'xrpl';
+import { MPTokenAuthorizeFlags, PaymentFlags } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../../api';
 import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../../utils';
@@ -8,6 +8,8 @@ import { MptHolderStatus } from '../../on-chain-account';
 import {
   InsufficientBalanceException,
   InsufficientBalanceToCoverBaseReserveException,
+  InvalidAmountForCreateAccountException,
+  InvalidAssetForCreateAccountException,
   MptHoldingNotFoundException,
   RemoveMptWithNonZeroBalanceException,
   RequiresDestinationTagException,
@@ -377,6 +379,28 @@ describe('PaymentSimulator IOU', () => {
     );
   });
 
+  it('enforces the implicit and explicit IOU SendMax including the issuer transfer fee', () => {
+    const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+    const ctx = context(true);
+    requireAccount(ctx, issuer).transferRate = TRANSFER_RATE_1_PERCENT;
+    ctx.state.accounts.set(peer, account('0'));
+    const amount = { currency: 'USD', issuer, value: '4' };
+    const payment: Payment = { ...redeem(), Destination: peer, Amount: amount };
+
+    expect(() => simulator.validate(ctx, payment)).toThrow(
+      TransactionValidationException,
+    );
+    expect(() =>
+      simulator.validate(ctx, { ...payment, SendMax: amount }),
+    ).toThrow(TransactionValidationException);
+    expect(() =>
+      simulator.validate(ctx, {
+        ...payment,
+        SendMax: { ...amount, value: '4.04' },
+      }),
+    ).not.toThrow();
+  });
+
   it('debits the transfer fee on holder-to-holder apply and credits the delivery amount', () => {
     const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
     const ctx = context(true);
@@ -387,6 +411,7 @@ describe('PaymentSimulator IOU', () => {
       ...redeem(),
       Destination: peer,
       Amount: { currency: 'USD', issuer, value: '5' },
+      SendMax: { currency: 'USD', issuer, value: '5.05' },
     };
 
     expect(() => simulator.validate(ctx, payment)).not.toThrow();
@@ -417,6 +442,82 @@ describe('PaymentSimulator IOU', () => {
         ?.trustlines.get(assetId)
         ?.balance.toString(),
     ).toBe('3.5');
+  });
+});
+
+describe('PaymentSimulator path payments', () => {
+  const simulator = new PaymentSimulator();
+  const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+  const xrpDelivery: Payment = {
+    ...redeem(),
+    Destination: peer,
+    Amount: '1000000',
+    SendMax: { currency: 'USD', issuer, value: '2' },
+  };
+
+  it('creates an unfunded destination with a non-partial XRP delivery at the base reserve', () => {
+    const ctx = context();
+
+    expect(() => simulator.validate(ctx, xrpDelivery)).not.toThrow();
+    expect(ctx.state.accounts.has(peer)).toBe(false);
+    simulator.apply(ctx, xrpDelivery);
+
+    expect(requireAccount(ctx, peer).nativeRawBalance.toFixed()).toBe(
+      '1000000',
+    );
+    expect(requireLine(requireAccount(ctx, holder)).balance.toFixed()).toBe(
+      '3',
+    );
+  });
+
+  it.each([
+    [{ Amount: '999999' }, InvalidAmountForCreateAccountException],
+    [
+      { Flags: PaymentFlags.tfPartialPayment, DeliverMin: '1000000' },
+      TransactionValidationException,
+    ],
+    [
+      { Amount: { currency: 'USD', issuer, value: '1' }, SendMax: '1000000' },
+      InvalidAssetForCreateAccountException,
+    ],
+  ] as const)('rejects an unfunded destination for %j', (overrides, error) => {
+    expect(() =>
+      simulator.validate(context(), { ...xrpDelivery, ...overrides }),
+    ).toThrow(error);
+  });
+
+  it('checks and credits the delivery floor for a partial IOU payment', () => {
+    const ctx = context();
+    const receiver = account('95');
+    ctx.state.accounts.set(peer, receiver);
+    const amount = { currency: 'USD', issuer, value: '10' };
+    const payment: Payment = {
+      ...redeem(),
+      Destination: peer,
+      Amount: amount,
+      SendMax: '1000000',
+    };
+    const partial: Payment = {
+      ...payment,
+      Flags: PaymentFlags.tfPartialPayment,
+      DeliverMin: { ...amount, value: '4' },
+    };
+
+    expect(() => simulator.validate(ctx, payment)).toThrow(
+      TrustlineExceedLimitException,
+    );
+    expect(() =>
+      simulator.validate(ctx, { ...payment, DeliverMin: partial.DeliverMin }),
+    ).toThrow(TransactionValidationException);
+    expect(() =>
+      simulator.validate(ctx, {
+        ...partial,
+        DeliverMin: { ...amount, value: '6' },
+      }),
+    ).toThrow(TrustlineExceedLimitException);
+    expect(() => simulator.validate(ctx, partial)).not.toThrow();
+    simulator.apply(ctx, partial);
+    expect(requireLine(receiver).balance.toFixed()).toBe('99');
   });
 });
 

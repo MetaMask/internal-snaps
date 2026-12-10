@@ -758,6 +758,7 @@ export const RpcErrorResponseStruct = type({
   error: nonempty(string()),
   error_code: optional(union([string(), integer()])),
   error_message: optional(string()),
+  searched_all: optional(boolean()),
   status: optional(literal('error')),
   warning: optional(string()),
 });
