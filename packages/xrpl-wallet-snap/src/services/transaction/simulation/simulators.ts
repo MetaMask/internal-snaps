@@ -63,6 +63,19 @@ const ACCOUNT_RESERVE_DROPS = new BigNumber(
 
 const OWNER_RESERVE_DROPS = new BigNumber(BASE_RESERVE_DROPS);
 
+type SimulatedPaymentAmount =
+  | {
+      kind: typeof PaymentType.Native;
+      amount: BigNumber;
+      assetId: ReturnType<typeof getSlip44AssetId>;
+    }
+  | {
+      kind: typeof PaymentType.Iou;
+      amount: BigNumber;
+      assetId: KnownCaip19IouAssetId;
+      issuer: string;
+    };
+
 /**
  * Validates and applies a `Payment`, including native and IOU amounts.
  */
@@ -190,12 +203,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     const delivery = this.#paymentAmount(ctx, transaction.Amount);
     const source = this.#paymentAmount(ctx, SendMax ?? transaction.Amount);
     const sourceAssetId = source.assetId;
-    const destinationAssetId = delivery.assetId;
-    if (
-      Paths === undefined &&
-      !partial &&
-      sourceAssetId === destinationAssetId
-    ) {
+    if (Paths === undefined && !partial && sourceAssetId === delivery.assetId) {
       return false;
     }
 
@@ -203,37 +211,17 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       DeliverMin === undefined
         ? undefined
         : this.#paymentAmount(ctx, DeliverMin);
-    if (
-      SendMax === undefined ||
-      !source.amount.isGreaterThan(0) ||
-      !delivery.amount.isGreaterThan(0) ||
-      partial !== (minimum !== undefined) ||
-      (minimum !== undefined &&
-        (minimum.assetId !== destinationAssetId ||
-          !minimum.amount.isGreaterThan(0) ||
-          minimum.amount.isGreaterThan(delivery.amount)))
-    ) {
-      throw new TransactionValidationException(
-        'Invalid XRPL path payment bounds',
-      );
-    }
-
+    this.#validatePathPaymentBounds(
+      source,
+      delivery,
+      minimum,
+      partial,
+      SendMax !== undefined,
+    );
     const sender = getAccount(ctx.state, Account);
     const receiver = ctx.state.accounts.get(Destination);
     if (receiver === undefined) {
-      if (delivery.kind !== PaymentType.Native) {
-        throw new InvalidAssetForCreateAccountException(destinationAssetId);
-      }
-      if (partial) {
-        throw new TransactionValidationException(
-          'Partial XRPL payment cannot create an account',
-        );
-      }
-      if (delivery.amount.isLessThan(ACCOUNT_RESERVE_DROPS)) {
-        throw new InvalidAmountForCreateAccountException(
-          delivery.amount.toFixed(0),
-        );
-      }
+      this.#validatePathPaymentAccountCreation(delivery, partial);
     }
 
     const sourceLine =
@@ -253,38 +241,100 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     }
 
     const proceeds = minimum?.amount ?? delivery.amount;
-    const destinationLine =
-      receiver !== undefined &&
-      delivery.kind === PaymentType.Iou &&
-      Destination !== delivery.issuer
-        ? this.#pathPaymentTrustline(ctx, receiver, Destination, delivery)
-        : undefined;
-    if (
-      destinationLine?.balance
-        .plus(proceeds)
-        .isGreaterThan(destinationLine.limit)
-    ) {
-      throw new TrustlineExceedLimitException(destinationAssetId);
-    }
+    const destinationLine = this.#checkPathPaymentDestination(
+      ctx,
+      receiver,
+      Destination,
+      delivery,
+      proceeds,
+    );
 
     // ponytail: use spend and delivery bounds for later legs; exact proceeds
     // and remaining trust-line capacity require ledger-backed simulation.
-    if (apply) {
-      if (source.kind === PaymentType.Native) {
-        sender.nativeRawBalance = sender.nativeRawBalance.minus(source.amount);
-      } else if (sourceLine !== undefined) {
-        sourceLine.balance = sourceLine.balance.minus(source.amount);
-      }
+    if (!apply) {
+      return true;
+    }
 
-      if (receiver === undefined) {
-        ctx.state.accounts.set(Destination, createdAccount(proceeds));
-      } else if (delivery.kind === PaymentType.Native) {
-        receiver.nativeRawBalance = receiver.nativeRawBalance.plus(proceeds);
-      } else if (destinationLine !== undefined) {
-        destinationLine.balance = destinationLine.balance.plus(proceeds);
-      }
+    if (source.kind === PaymentType.Native) {
+      sender.nativeRawBalance = sender.nativeRawBalance.minus(source.amount);
+    } else if (sourceLine !== undefined) {
+      sourceLine.balance = sourceLine.balance.minus(source.amount);
+    }
+
+    if (delivery.kind === PaymentType.Native) {
+      this.#creditNative(ctx.state, Destination, proceeds);
+    } else if (destinationLine !== undefined) {
+      destinationLine.balance = destinationLine.balance.plus(proceeds);
     }
     return true;
+  }
+
+  #validatePathPaymentBounds(
+    source: SimulatedPaymentAmount,
+    delivery: SimulatedPaymentAmount,
+    minimum: SimulatedPaymentAmount | undefined,
+    partial: boolean,
+    hasSendMax: boolean,
+  ): void {
+    if (
+      !hasSendMax ||
+      !source.amount.isGreaterThan(0) ||
+      !delivery.amount.isGreaterThan(0) ||
+      partial !== (minimum !== undefined) ||
+      (minimum !== undefined &&
+        (minimum.assetId !== delivery.assetId ||
+          !minimum.amount.isGreaterThan(0) ||
+          minimum.amount.isGreaterThan(delivery.amount)))
+    ) {
+      throw new TransactionValidationException(
+        'Invalid XRPL path payment bounds',
+      );
+    }
+  }
+
+  #validatePathPaymentAccountCreation(
+    delivery: SimulatedPaymentAmount,
+    partial: boolean,
+  ): void {
+    if (delivery.kind !== PaymentType.Native) {
+      throw new InvalidAssetForCreateAccountException(delivery.assetId);
+    }
+    if (partial) {
+      throw new TransactionValidationException(
+        'Partial XRPL payment cannot create an account',
+      );
+    }
+    if (delivery.amount.isLessThan(ACCOUNT_RESERVE_DROPS)) {
+      throw new InvalidAmountForCreateAccountException(
+        delivery.amount.toFixed(0),
+      );
+    }
+  }
+
+  #checkPathPaymentDestination(
+    ctx: SimulationContext,
+    receiver: AccountState | undefined,
+    destination: string,
+    delivery: SimulatedPaymentAmount,
+    proceeds: BigNumber,
+  ): LineState | undefined {
+    if (
+      receiver === undefined ||
+      delivery.kind !== PaymentType.Iou ||
+      destination === delivery.issuer
+    ) {
+      return undefined;
+    }
+    const line = this.#pathPaymentTrustline(
+      ctx,
+      receiver,
+      destination,
+      delivery,
+    );
+    if (line.balance.plus(proceeds).isGreaterThan(line.limit)) {
+      throw new TrustlineExceedLimitException(delivery.assetId);
+    }
+    return line;
   }
 
   #pathPaymentTrustline(
@@ -329,6 +379,14 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
   }): void {
     const { state, sender, destination, amount } = params;
     sender.nativeRawBalance = sender.nativeRawBalance.minus(amount);
+    this.#creditNative(state, destination, amount);
+  }
+
+  #creditNative(
+    state: SimulationState,
+    destination: string,
+    amount: BigNumber,
+  ): void {
     const destinationState = state.accounts.get(destination);
     if (destinationState === undefined) {
       state.accounts.set(destination, createdAccount(amount));
@@ -408,18 +466,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
   #paymentAmount(
     ctx: SimulationContext,
     amount: Payment['Amount'],
-  ):
-    | {
-        kind: typeof PaymentType.Native;
-        amount: BigNumber;
-        assetId: ReturnType<typeof getSlip44AssetId>;
-      }
-    | {
-        kind: typeof PaymentType.Iou;
-        amount: BigNumber;
-        assetId: KnownCaip19IouAssetId;
-        issuer: string;
-      } {
+  ): SimulatedPaymentAmount {
     if (NativePaymentStruct.is(amount)) {
       return {
         kind: PaymentType.Native,

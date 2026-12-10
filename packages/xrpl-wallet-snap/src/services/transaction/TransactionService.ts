@@ -574,6 +574,20 @@ export class TransactionService {
       );
     }
 
+    const invokedAccounts = await this.#loadSwapAccounts(onChainAccount, legs);
+    await this.validateTransaction(
+      transaction,
+      onChainAccount,
+      invokedAccounts,
+    );
+    return transaction;
+  }
+
+  #collectSwapAccountAssets(
+    scope: KnownCaip2ChainId,
+    account: string,
+    legs: Transaction[],
+  ): Map<string, Set<KnownCaip19AssetId>> {
     const accounts = new Map<string, Set<KnownCaip19AssetId>>();
     const add = (address: string, assetId?: KnownCaip19AssetId): void => {
       pushToMapSet(
@@ -588,10 +602,10 @@ export class TransactionService {
       // The SDK's Batch validation checks inner envelopes, not each operation's fields.
       Transaction.fromRaw(inner, scope);
       if (inner.TransactionType === XrplTransactionType.TrustSet) {
-        add(raw.Account, leg.iouAssetIds[0]);
+        add(account, leg.iouAssetIds[0]);
       } else if (inner.TransactionType === XrplTransactionType.Payment) {
         add(inner.Destination, leg.iouAssetIds[0]);
-        add(raw.Account, leg.iouAssetIds[0]);
+        add(account, leg.iouAssetIds[0]);
         for (const amount of [inner.Amount, inner.SendMax]) {
           if (isIouPaymentAmt(amount)) {
             add(amount.issuer);
@@ -599,13 +613,21 @@ export class TransactionService {
         }
         if (isIouPaymentAmt(inner.SendMax)) {
           const { currency, issuer } = inner.SendMax;
-          add(raw.Account, toCaip19IouAssetId(scope, currency, issuer));
+          add(account, toCaip19IouAssetId(scope, currency, issuer));
         }
       }
     }
+    return accounts;
+  }
 
-    const sourceAssetIds = [...(accounts.get(raw.Account) ?? [])];
-    accounts.delete(raw.Account);
+  async #loadSwapAccounts(
+    onChainAccount: OnChainAccount,
+    legs: Transaction[],
+  ): Promise<OnChainAccount[]> {
+    const { accountId, scope } = onChainAccount;
+    const accounts = this.#collectSwapAccountAssets(scope, accountId, legs);
+    const sourceAssetIds = [...(accounts.get(accountId) ?? [])];
+    accounts.delete(accountId);
     const [invokedAccounts] = await Promise.all([
       this.#preloadInvokedAccounts(
         onChainAccount,
@@ -622,12 +644,7 @@ export class TransactionService {
             sourceAssetIds,
           ),
     ]);
-    await this.validateTransaction(
-      transaction,
-      onChainAccount,
-      invokedAccounts,
-    );
-    return transaction;
+    return invokedAccounts;
   }
 
   /**

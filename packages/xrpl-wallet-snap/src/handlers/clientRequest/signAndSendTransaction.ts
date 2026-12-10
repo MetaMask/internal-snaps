@@ -6,7 +6,7 @@ import {
 import type { AnalyticsService, Logger } from '@metamask/snap-networks-utils';
 import type { CaipAssetType } from '@metamask/utils';
 import { BigNumber } from 'bignumber.js';
-import { convertTxFlagsToNumber, PaymentFlags } from 'xrpl';
+import { parseTransactionFlags } from 'xrpl';
 import type { Payment } from 'xrpl';
 
 import type {
@@ -251,77 +251,81 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
     transaction: Transaction,
     { sourceAssetId, destAssetId }: SwapAssetIds,
   ): { sendAmount: string; destAmount: string } {
-    const identifyAsset = (
-      amount: Payment['Amount'],
-    ): CaipAssetType | undefined => {
-      if (typeof amount === 'string') {
-        return getSlip44AssetId(transaction.scope);
-      }
-      return isIouPaymentAmt(amount)
-        ? toCaip19IouAssetId(transaction.scope, amount.currency, amount.issuer)
-        : undefined;
-    };
-    const legs = normalizeTransactions(transaction);
-    const amountValue = (amount: Payment['Amount']): BigNumber =>
-      new BigNumber(typeof amount === 'string' ? amount : amount.value);
-    for (const leg of legs) {
-      const raw = leg.getRaw();
-      if (
-        raw.TransactionType === XrplTransactionType.Payment &&
-        raw.Account === raw.Destination &&
-        raw.SendMax !== undefined &&
+    const { scope } = transaction;
+    const payments = normalizeTransactions(transaction)
+      .map((leg) => leg.getRaw())
+      .filter((leg) => leg.TransactionType === XrplTransactionType.Payment);
+    const swap = payments.find(
+      (payment) =>
+        payment.Account === payment.Destination &&
+        payment.SendMax !== undefined &&
         sourceAssetId !== destAssetId &&
-        identifyAsset(raw.SendMax) === sourceAssetId &&
-        identifyAsset(raw.Amount) === destAssetId
-      ) {
-        const delivery = raw.DeliverMin ?? raw.Amount;
-        let spend = amountValue(raw.SendMax);
-        let receive = amountValue(delivery);
-        // The Bridge API appends swap fees as direct payments to its fee wallet.
-        // Account for those outflows without mixing in the separate network fee.
-        for (const feeLeg of legs) {
-          const fee = feeLeg.getRaw();
-          if (
-            fee.TransactionType !== XrplTransactionType.Payment ||
-            fee.Account !== raw.Account ||
-            fee.Destination === raw.Account ||
-            fee.Paths !== undefined ||
-            // eslint-disable-next-line no-bitwise -- XRPL flags are a protocol bitmask.
-            (convertTxFlagsToNumber(fee) & PaymentFlags.tfPartialPayment) !== 0
-          ) {
-            continue;
-          }
-          const assetId = identifyAsset(fee.Amount);
-          if (
-            (assetId !== sourceAssetId && assetId !== destAssetId) ||
-            (fee.SendMax !== undefined &&
-              identifyAsset(fee.SendMax) !== assetId)
-          ) {
-            continue;
-          }
-          const debit = amountValue(fee.SendMax ?? fee.Amount);
-          if (assetId === sourceAssetId) {
-            spend = spend.plus(debit);
-          } else {
-            receive = receive.minus(debit);
-          }
-        }
-        // These are quote bounds, not final ledger amounts. Match the API's
-        // zero floor when a destination fee exceeds the gross delivery floor.
-        receive = BigNumber.max(0, receive);
-        return {
-          sendAmount:
-            typeof raw.SendMax === 'string'
-              ? toDisplayBalance(spend)
-              : spend.toFixed(),
-          destAmount:
-            typeof delivery === 'string'
-              ? toDisplayBalance(receive)
-              : receive.toFixed(),
-        };
-      }
+        this.#identifyPaymentAsset(scope, payment.SendMax) === sourceAssetId &&
+        this.#identifyPaymentAsset(scope, payment.Amount) === destAssetId,
+    );
+    if (swap?.SendMax === undefined) {
+      return { sendAmount: '0', destAmount: '0' };
     }
-    return { sendAmount: '0', destAmount: '0' };
+
+    const delivery = swap.DeliverMin ?? swap.Amount;
+    const spend = this.#amountValue(swap.SendMax).plus(
+      this.#sumFeeDebits(payments, swap.Account, scope, sourceAssetId),
+    );
+    const receive = this.#amountValue(delivery).minus(
+      this.#sumFeeDebits(payments, swap.Account, scope, destAssetId),
+    );
+    // Match the API's zero floor when the fee exceeds the gross delivery floor.
+    const netReceive = BigNumber.max(0, receive);
+    return {
+      sendAmount:
+        typeof swap.SendMax === 'string'
+          ? toDisplayBalance(spend)
+          : spend.toFixed(),
+      destAmount:
+        typeof delivery === 'string'
+          ? toDisplayBalance(netReceive)
+          : netReceive.toFixed(),
+    };
+  }
+
+  #sumFeeDebits(
+    payments: Payment[],
+    account: string,
+    scope: KnownCaip2ChainId,
+    assetId: CaipAssetType,
+  ): BigNumber {
+    // The Bridge API appends swap fees as direct payments to its fee wallet.
+    let total = new BigNumber(0);
+    for (const fee of payments) {
+      if (
+        fee.Account !== account ||
+        fee.Destination === account ||
+        fee.Paths !== undefined ||
+        Object.hasOwn(parseTransactionFlags(fee), 'tfPartialPayment') ||
+        this.#identifyPaymentAsset(scope, fee.Amount) !== assetId ||
+        this.#identifyPaymentAsset(scope, fee.SendMax ?? fee.Amount) !== assetId
+      ) {
+        continue;
+      }
+      total = total.plus(this.#amountValue(fee.SendMax ?? fee.Amount));
+    }
+    return total;
+  }
+
+  #identifyPaymentAsset(
+    scope: KnownCaip2ChainId,
+    amount: Payment['Amount'],
+  ): CaipAssetType | undefined {
+    if (typeof amount === 'string') {
+      return getSlip44AssetId(scope);
+    }
+    return isIouPaymentAmt(amount)
+      ? toCaip19IouAssetId(scope, amount.currency, amount.issuer)
+      : undefined;
+  }
+
+  #amountValue(amount: Payment['Amount']): BigNumber {
+    return new BigNumber(typeof amount === 'string' ? amount : amount.value);
   }
 
   async #resolveSameChainSwapAssetIds(
