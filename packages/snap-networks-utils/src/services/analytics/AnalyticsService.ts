@@ -158,6 +158,13 @@ const TRANSACTION_EVENT_STATUS = {
  * @param event - The lifecycle event being tracked.
  * @returns The `status` to report on the event, or `undefined` when it has none.
  */
+export function toAnalyticsEventStatus(
+  event: Exclude<
+    TransactionEventType,
+    typeof TransactionEventType.TransactionFinalized
+  >,
+): string;
+export function toAnalyticsEventStatus(event: string): string | undefined;
 export function toAnalyticsEventStatus(event: string): string | undefined {
   return TRANSACTION_EVENT_STATUS[
     event as keyof typeof TRANSACTION_EVENT_STATUS
