@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **BREAKING:** `AnalyticsService` now reports `account_type: 'snap'` on every event instead of the caller-supplied Keyring account type, and `accountType` is removed from `AccountEventProperties`, `TransactionEventProperties`, `TransactionFinalizedEventProperties`, `SecurityAlertDetectedEventProperties`, `SecurityScanCompletedEventProperties` and `BaseScanParams`
-- A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, which is the value the shared transaction events declare and the one the EVM clients send
-- Report `source` and `referrer` on every event, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin
-- **BREAKING:** the "Transaction Finalized" event now reports the terminal status as `status` instead of `transaction_status`
+- **BREAKING:** `AnalyticsService` now reports `account_type: 'snap'` on transaction and security events instead of the caller-supplied Keyring account type, and `accountType` is removed from `AccountEventProperties`, `TransactionEventProperties`, `TransactionFinalizedEventProperties`, `SecurityAlertDetectedEventProperties`, `SecurityScanCompletedEventProperties` and `BaseScanParams` ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, which is the value the shared transaction events declare and the one the EVM clients send ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- Report `source` and `referrer` on transaction and security events, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- **BREAKING:** the "Transaction Finalized" event now reports the terminal status as `status` instead of `transaction_status` ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
   - `unconfirmed` is reported as `submitted`, since the shared events have no value for an unsettled status
 - **BREAKING:** Remove the `trackError` option of `createFetchPolicy`, so a call that uses up its retries is no longer reported to Sentry ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
   - The "Snap Service Degraded" event already tracks these calls. Remove `trackError` from your `createFetchPolicy` options.

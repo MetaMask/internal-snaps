@@ -53,7 +53,7 @@ export class TransactionScanService extends BaseTransactionScanService {
     origin,
     scope,
     options = ['simulation', 'validation'],
-    account,
+    account: _account,
   }: {
     accountAddress: string;
     transactionRawData: TronwebTypes.Transaction['raw_data'];
@@ -125,7 +125,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       const scan = this.#mapScan(result, options);
 
       await this.trackScanCompleted(
-        { origin, scope, accountType: account?.type },
+        { origin, scope },
         scan,
       );
 
@@ -135,7 +135,7 @@ export class TransactionScanService extends BaseTransactionScanService {
 
       await Promise.all([
         this.trackError(error),
-        this.trackScanFailed({ origin, scope, accountType: account?.type }),
+        this.trackScanFailed({ origin, scope }),
       ]);
 
       return null;

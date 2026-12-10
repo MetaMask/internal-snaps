@@ -47,7 +47,7 @@ export const SNAP_ACCOUNT_TYPE = 'snap';
  * @param status - The Keyring transaction status.
  * @returns The `status` to report on the event.
  */
-export function toAnalyticsStatus(status: TransactionStatus): string {
+export function toAnalyticsStatus(status: `${TransactionStatus}`): string {
   switch (status) {
     case TransactionStatus.Unconfirmed:
       return TransactionStatus.Submitted;
@@ -195,7 +195,7 @@ export type TransactionEventProperties = AccountEventProperties & {
 
 export type TransactionFinalizedEventProperties = TransactionEventProperties & {
   /** Final status, in the `status` values the shared transaction events use. */
-  transactionStatus?: TransactionStatus;
+  transactionStatus?: `${TransactionStatus}`;
 };
 
 export type SecurityAlertDetectedEventProperties = AccountEventProperties & {

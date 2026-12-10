@@ -803,6 +803,7 @@ describe('ConfirmationHandler', () => {
 
           const result = await handler.handleKeyringRequest({
             request,
+            account: mockAccount,
           });
 
           expect(result).toBe(false);
@@ -877,6 +878,7 @@ describe('ConfirmationHandler', () => {
 
           await handler.handleKeyringRequest({
             request,
+            account: mockAccount,
           });
 
           expect(
@@ -996,6 +998,7 @@ describe('ConfirmationHandler', () => {
 
         await handler.handleKeyringRequest({
           request: signMessageRequest,
+          account: mockAccount,
         });
 
         expect(
