@@ -451,14 +451,15 @@ describe('TransactionService', () => {
       'validates Bridge API hex without rewriting its fee, fields, or sequence ($TransactionType)',
       async (raw) => {
         const transaction = encode(raw);
-        const validated = await service.createValidatedSwapTransaction({
-          onChainAccount: account({
-            accountId: accountAddress,
-            iouBalance: '0',
-          }),
-          scope,
-          transaction,
-        });
+        const { transaction: validated } =
+          await service.createValidatedSwapTransaction({
+            onChainAccount: account({
+              accountId: accountAddress,
+              iouBalance: '0',
+            }),
+            scope,
+            transaction,
+          });
 
         expect(validated.toString()).toBe(transaction);
         expect(getBaseFee).not.toHaveBeenCalled();
@@ -487,19 +488,25 @@ describe('TransactionService', () => {
         fetchAccountWithBalances.mockImplementation(async (address: string) =>
           fetchedAccount(address, {
             [peerAddress]: account({ accountId: peerAddress, iouBalance: '0' }),
+            [issuer]: account({
+              accountId: issuer,
+              transferRate: 1_010_000_000,
+            }),
           }),
         );
       });
 
       it('covers the fee from swap proceeds after creating a trust line', async () => {
         const transaction = quoteWithFee('1');
-        const validated = await service.createValidatedSwapTransaction({
-          onChainAccount: account({ accountId: accountAddress }),
-          scope,
-          transaction,
-        });
+        const { transaction: validated, issuerTransferRates } =
+          await service.createValidatedSwapTransaction({
+            onChainAccount: account({ accountId: accountAddress }),
+            scope,
+            transaction,
+          });
 
         expect(validated.toString()).toBe(transaction);
+        expect(issuerTransferRates.get(issuer)).toBe(1_010_000_000);
       });
 
       it('rejects a fee that exceeds the minimum even if the maximum covers it', async () => {
@@ -535,15 +542,16 @@ describe('TransactionService', () => {
           },
         ],
       });
-      const validated = await service.createValidatedSwapTransaction({
-        onChainAccount: account({
-          accountId: accountAddress,
-          rawNativeBalance: '1200048',
-          iouBalance: '5',
-        }),
-        scope,
-        transaction,
-      });
+      const { transaction: validated } =
+        await service.createValidatedSwapTransaction({
+          onChainAccount: account({
+            accountId: accountAddress,
+            rawNativeBalance: '1200048',
+            iouBalance: '5',
+          }),
+          scope,
+          transaction,
+        });
 
       expect(validated.toString()).toBe(transaction);
     });
@@ -566,7 +574,7 @@ describe('TransactionService', () => {
 
     it('signs and submits an atomic Batch without changing its quote terms', async () => {
       const quote = encode(signableBatch);
-      const transaction = await service.createValidatedSwapTransaction({
+      const { transaction } = await service.createValidatedSwapTransaction({
         onChainAccount: account({ accountId: wallet.address }),
         scope,
         transaction: quote,
@@ -648,10 +656,10 @@ describe('TransactionService', () => {
       fetchTransaction.mockResolvedValueOnce(outerResult).mockResolvedValue({
         validated: true,
         ledger_index: ledgerIndex,
-        meta: { ...meta, ParentBatchID: 'outer' },
+        meta: { ...meta, ParentBatchID: 'A'.repeat(64) },
       });
 
-      const transaction = await service.fetchTransaction('outer', scope);
+      const transaction = await service.fetchTransaction('a'.repeat(64), scope);
       expect(transaction.status).toBe(TransactionStatus.Confirmed);
       for (const { RawTransaction } of batch.RawTransactions) {
         expect(fetchTransaction).toHaveBeenCalledWith(

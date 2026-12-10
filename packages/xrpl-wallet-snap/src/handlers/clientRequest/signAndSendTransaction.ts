@@ -19,6 +19,7 @@ import type {
 } from '../../services/asset-metadata';
 import { XrplTransactionType } from '../../services/network';
 import { KeyringTransactionType } from '../../services/transaction/KeyringTransactionBuilder';
+import { getIouPaymentDebit } from '../../services/transaction/simulation/utils';
 import type { Transaction } from '../../services/transaction/Transaction';
 import type { TransactionService } from '../../services/transaction/TransactionService';
 import {
@@ -110,7 +111,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
       throw new Error('Unable to resolve the swap or bridge transaction type');
     }
 
-    const transaction =
+    const { transaction, issuerTransferRates } =
       await this.#transactionService.createValidatedSwapTransaction({
         transaction: encodedTransaction,
         scope,
@@ -142,6 +143,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
       account,
       scope,
       transaction,
+      issuerTransferRates,
       swapAssetIds,
       transactionType,
     });
@@ -170,6 +172,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
     scope: KnownCaip2ChainId;
     account: XrplKeyringAccount;
     transaction: Transaction;
+    issuerTransferRates: ReadonlyMap<string, number>;
     swapAssetIds: SwapAssetIds;
     transactionType: TransactionType;
   }): Promise<void> {
@@ -179,6 +182,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
         scope,
         account,
         transaction,
+        issuerTransferRates,
         swapAssetIds,
         transactionType,
       } = params;
@@ -204,6 +208,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
         const { sendAmount, destAmount } = this.#resolveSameChainSwapAmounts(
           transaction,
           swapAssetIds,
+          issuerTransferRates,
         );
 
         const { sourceAssetMetadata, destAssetMetadata } =
@@ -249,6 +254,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
   #resolveSameChainSwapAmounts(
     transaction: Transaction,
     { sourceAssetId, destAssetId }: SwapAssetIds,
+    issuerTransferRates: ReadonlyMap<string, number>,
   ): { sendAmount: string; destAmount: string } {
     const identifyAsset = (
       amount: Payment['Amount'],
@@ -290,10 +296,23 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
             continue;
           }
           const assetId = identifyAsset(fee.Amount);
+          if (assetId !== sourceAssetId && assetId !== destAssetId) {
+            continue;
+          }
+          const amount = amountValue(fee.Amount);
+          const debit = isIouPaymentAmt(fee.Amount)
+            ? getIouPaymentDebit({
+                amount,
+                senderId: fee.Account,
+                destination: fee.Destination,
+                issuer: fee.Amount.issuer,
+                transferRate: issuerTransferRates.get(fee.Amount.issuer) ?? 0,
+              })
+            : amount;
           if (assetId === sourceAssetId) {
-            spend = spend.plus(amountValue(fee.Amount));
-          } else if (assetId === destAssetId) {
-            receive = receive.minus(amountValue(fee.Amount));
+            spend = spend.plus(debit);
+          } else {
+            receive = receive.minus(debit);
           }
         }
         // These are quote bounds, not final ledger amounts. Match the API's

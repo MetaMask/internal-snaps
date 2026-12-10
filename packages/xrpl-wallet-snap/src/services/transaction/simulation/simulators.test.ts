@@ -377,6 +377,25 @@ describe('PaymentSimulator IOU', () => {
     );
   });
 
+  it('enforces the explicit IOU SendMax including the issuer transfer fee', () => {
+    const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+    const ctx = context(true);
+    requireAccount(ctx, issuer).transferRate = TRANSFER_RATE_1_PERCENT;
+    ctx.state.accounts.set(peer, account('0'));
+    const amount = { currency: 'USD', issuer, value: '4' };
+    const payment: Payment = { ...redeem(), Destination: peer, Amount: amount };
+
+    expect(() =>
+      simulator.validate(ctx, { ...payment, SendMax: amount }),
+    ).toThrow(TransactionValidationException);
+    expect(() =>
+      simulator.validate(ctx, {
+        ...payment,
+        SendMax: { ...amount, value: '4.04' },
+      }),
+    ).not.toThrow();
+  });
+
   it('debits the transfer fee on holder-to-holder apply and credits the delivery amount', () => {
     const peer = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
     const ctx = context(true);

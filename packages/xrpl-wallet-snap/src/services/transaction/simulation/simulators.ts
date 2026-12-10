@@ -49,9 +49,9 @@ import type {
   TypedTransactionSimulator,
 } from './api';
 import {
-  applyTransferRate,
   createdAccount,
   getAccount,
+  getIouPaymentDebit,
   getSpendable,
   maxDeliverableUnderTransferRate,
   shouldSkipValidationException,
@@ -193,6 +193,21 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       !partial &&
       sourceAssetId === destinationAssetId
     ) {
+      if (
+        delivery.kind === PaymentType.Iou &&
+        getIouPaymentDebit({
+          amount: delivery.amount,
+          senderId: Account,
+          destination: Destination,
+          issuer: delivery.issuer,
+          transferRate:
+            ctx.state.accounts.get(delivery.issuer)?.transferRate ?? 0,
+        }).gt(source.amount)
+      ) {
+        throw new TransactionValidationException(
+          'XRPL IOU payment debit exceeds SendMax',
+        );
+      }
       return false;
     }
 
@@ -367,7 +382,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
         throw new TrustlineNotFoundException(assetId, senderId);
       }
       const issuerState = state.accounts.get(issuer);
-      const senderDebit = this.#getActualIouSendAmt({
+      const senderDebit = getIouPaymentDebit({
         amount,
         senderId,
         destination,
@@ -507,7 +522,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       });
 
       const transferRate = issuerState?.transferRate ?? 0;
-      const senderDebit = this.#getActualIouSendAmt({
+      const senderDebit = getIouPaymentDebit({
         amount,
         senderId,
         destination,
@@ -558,33 +573,6 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     ) {
       throw new TrustlineExceedLimitException(assetId);
     }
-  }
-
-  /**
-   * IOU amount the sender is debited, including transfer fee when it applies.
-   *
-   * @param params - Payment amount, parties, and issuer transfer rate.
-   * @param params.amount - Payment `Amount` (what the destination receives).
-   * @param params.senderId - Payment Account.
-   * @param params.destination - Payment Destination.
-   * @param params.issuer - IOU issuer classic address.
-   * @param params.transferRate - Issuer AccountRoot `TransferRate` (`0` = no fee).
-   * @returns Debit from the sender's trust line.
-   */
-  #getActualIouSendAmt(params: {
-    amount: BigNumber;
-    senderId: string;
-    destination: string;
-    issuer: string;
-    transferRate: number;
-  }): BigNumber {
-    const { amount, senderId, destination, issuer, transferRate } = params;
-    // Transfer fees apply only between holders.
-    if (senderId === issuer || destination === issuer) {
-      return amount;
-    }
-    // amount * TransferRate / 1e9 (0 and 1e9 mean no fee).
-    return applyTransferRate(amount, transferRate);
   }
 
   #assertTrustline(

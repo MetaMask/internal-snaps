@@ -481,13 +481,16 @@ export class TransactionService {
    * @param params.onChainAccount - The on-chain account.
    * @param params.scope - The CAIP-2 chain ID.
    * @param params.transaction - Unsigned Bridge API `trade.txHex`.
-   * @returns The validated transaction.
+   * @returns The validated transaction and transfer rates from the accounts loaded for simulation.
    */
   async createValidatedSwapTransaction(params: {
     onChainAccount: OnChainAccount;
     scope: KnownCaip2ChainId;
     transaction: string;
-  }): Promise<Transaction> {
+  }): Promise<{
+    transaction: Transaction;
+    issuerTransferRates: ReadonlyMap<string, number>;
+  }> {
     const { onChainAccount, scope, transaction: txnString } = params;
     assertAccountScopeMatch(onChainAccount, scope);
     const transaction = Transaction.fromHex({ txnString, scope });
@@ -627,7 +630,14 @@ export class TransactionService {
       onChainAccount,
       invokedAccounts,
     );
-    return transaction;
+    return {
+      transaction,
+      issuerTransferRates: new Map(
+        [onChainAccount, ...invokedAccounts].map(
+          ({ accountId, transferRate }) => [accountId, transferRate ?? 0],
+        ),
+      ),
+    };
   }
 
   /**
@@ -903,9 +913,11 @@ export class TransactionService {
             return status;
           }
           const { meta } = result;
-          return result.ledger_index === outer.ledger_index &&
+          return result.ledger_index === ledgerIndex &&
+            meta !== null &&
             typeof meta === 'object' &&
-            meta.ParentBatchID === txId
+            typeof meta.ParentBatchID === 'string' &&
+            meta.ParentBatchID.toUpperCase() === txId.toUpperCase()
             ? status
             : TransactionStatus.Failed;
         } catch (error) {

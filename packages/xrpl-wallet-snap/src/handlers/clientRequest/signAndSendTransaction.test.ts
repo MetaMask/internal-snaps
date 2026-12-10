@@ -80,6 +80,7 @@ describe('SignAndSendTransactionHandler', () => {
     savePendingKeyringTransaction?: ReturnType<typeof vi.fn>;
     payment?: Partial<Payment>;
     batch?: Batch;
+    issuerTransferRates?: ReadonlyMap<string, number>;
   }): BuildHandlerResult {
     const onChainAccount = fundedAccount();
     const transaction = new Transaction(
@@ -131,7 +132,10 @@ describe('SignAndSendTransactionHandler', () => {
 
     const createValidatedSwapTransaction =
       overrides?.createValidatedSwapTransaction ??
-      vi.fn().mockResolvedValue(transaction);
+      vi.fn().mockResolvedValue({
+        transaction,
+        issuerTransferRates: overrides?.issuerTransferRates ?? new Map(),
+      });
     const savePendingKeyringTransaction =
       overrides?.savePendingKeyringTransaction ??
       vi.fn().mockResolvedValue(undefined);
@@ -257,6 +261,13 @@ describe('SignAndSendTransactionHandler', () => {
     ['source', '100000', '5.1', '9.9'],
     ['destination', { currency, issuer, value: '0.15' }, '5', '9.75'],
     [
+      'destination with issuer transfer charges',
+      { currency, issuer, value: '0.15' },
+      '5',
+      '9.7485',
+      1_010_000_000,
+    ],
+    [
       'destination above the floor',
       { currency, issuer, value: '9.95' },
       '5',
@@ -264,8 +275,15 @@ describe('SignAndSendTransactionHandler', () => {
     ],
   ] as const)(
     'includes a %s fee payment in the pending swap bounds',
-    async (_feeSide, feeAmount, sendAmount, destAmount) => {
+    async (
+      _feeSide,
+      feeAmount,
+      sendAmount,
+      destAmount,
+      transferRate: number = 0,
+    ) => {
       const { handler, request, transactionService } = buildHandler({
+        issuerTransferRates: new Map([[issuer, transferRate]]),
         batch: {
           TransactionType: 'Batch',
           Account: address,
