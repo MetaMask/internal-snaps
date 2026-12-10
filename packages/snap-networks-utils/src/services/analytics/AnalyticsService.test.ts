@@ -65,6 +65,8 @@ describe('AnalyticsService', () => {
           properties: {
             message,
             origin: 'https://example.com',
+            referrer: 'https://example.com',
+            source: 'dapp',
             account_type: 'snap',
             chain_id_caip: 'eip155:1',
             status,
@@ -116,6 +118,8 @@ describe('AnalyticsService', () => {
             properties: {
               message,
               origin: 'metamask',
+              referrer: 'metamask',
+              source: 'user',
               account_type: 'snap',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               status,
@@ -143,6 +147,8 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap transaction finalized',
             origin: 'https://example.com',
+            referrer: 'https://example.com',
+            source: 'dapp',
             account_type: 'snap',
             chain_id_caip: 'eip155:1',
             status: 'confirmed',
@@ -163,6 +169,37 @@ describe('AnalyticsService', () => {
     expect(call.params.event.properties).not.toHaveProperty('transaction_status');
     expect(call.params.event.properties).not.toHaveProperty('transaction_type');
   });
+
+  it.each([
+    ['metamask', 'user'],
+    // A background job is wallet-internal, not a dapp request.
+    ['cron', 'user'],
+    ['https://dapp.example.com', 'dapp'],
+  ])(
+    'reports the origin %s as source %s',
+    async (origin, source) => {
+      await analytics.trackTransactionAdded({
+        origin,
+        chainIdCaip: 'tron:728126428',
+      });
+
+      const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+      expect(call.params.event.properties).toHaveProperty('source', source);
+    },
+  );
+
+  it.each(['metamask', 'cron', 'https://dapp.example.com'])(
+    'reports the origin %s as referrer',
+    async (origin) => {
+      await analytics.trackTransactionAdded({
+        origin,
+        chainIdCaip: 'tron:728126428',
+      });
+
+      const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+      expect(call.params.event.properties).toHaveProperty('referrer', origin);
+    },
+  );
 
   it.each([
     // The EVM clients report a plain transfer as `simpleSend`; the Keyring enum
@@ -255,6 +292,8 @@ describe('AnalyticsService', () => {
             properties: {
               message,
               origin: 'https://example.com',
+              referrer: 'https://example.com',
+              source: 'dapp',
               account_type: 'snap',
               chain_id_caip: 'eip155:1',
               status,
@@ -285,6 +324,8 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap transaction finalized',
             origin: 'https://example.com',
+            referrer: 'https://example.com',
+            source: 'dapp',
             account_type: 'snap',
             chain_id_caip: 'eip155:1',
             status: 'confirmed',
@@ -326,6 +367,8 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap security alert detected',
             origin: 'https://example.com',
+            referrer: 'https://example.com',
+            source: 'dapp',
             account_type: 'snap',
             chain_id_caip: 'eip155:1',
             security_alert_response: 'malicious',
@@ -353,6 +396,8 @@ describe('AnalyticsService', () => {
           properties: {
             message: 'Snap security scan completed',
             origin: 'https://example.com',
+            referrer: 'https://example.com',
+            source: 'dapp',
             account_type: 'snap',
             chain_id_caip: 'eip155:1',
             scan_status: 'success',

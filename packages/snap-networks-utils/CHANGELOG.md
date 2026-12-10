@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **BREAKING:** `AnalyticsService` now reports `account_type: 'snap'` on every event instead of the caller-supplied Keyring account type, and `accountType` is removed from `AccountEventProperties`, `TransactionEventProperties`, `TransactionFinalizedEventProperties`, `SecurityAlertDetectedEventProperties`, `SecurityScanCompletedEventProperties` and `BaseScanParams`
 - A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, which is the value the shared transaction events declare and the one the EVM clients send
+- Report `source` and `referrer` on every event, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin
 - **BREAKING:** the "Transaction Finalized" event now reports the terminal status as `status` instead of `transaction_status`
   - `unconfirmed` is reported as `submitted`, since the shared events have no value for an unsettled status
 - **BREAKING:** `getTransactionSecurityProperties` no longer reports a scan's error message as `securityAlertDescription`, and `SecurityScanOutcome` no longer has an `error` field ([#673](https://github.com/MetaMask/internal-snaps/pull/673))

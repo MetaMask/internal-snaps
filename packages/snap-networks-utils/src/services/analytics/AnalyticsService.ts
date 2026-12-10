@@ -6,6 +6,7 @@ import type {
   FetchPolicyService,
 } from '../../utils/fetchPolicy/createFetchPolicy';
 import type { Logger } from '../../utils/logger/Logger';
+import { DEFAULT_METAMASK_ORIGIN } from '../../utils/originPermissions/createOriginPermissions';
 import type { TransactionSecurityProperties } from '../security-alerts/utils';
 
 export const TransactionEventType = {
@@ -76,6 +77,40 @@ export function toAnalyticsTransactionType(
     default:
       return transactionType;
   }
+}
+
+/**
+ * Origin reported for a transaction that a Snap background job discovered
+ * rather than a user or a dapp.
+ */
+export const CRON_ORIGIN = 'cron';
+
+/**
+ * Reports who started a transaction, and the origin it came from.
+ *
+ * The EVM clients classify the origin as `user` when it is MetaMask and `dapp`
+ * otherwise, and report the raw origin as `referrer`. A Snap additionally
+ * reports `cron` for work a background job discovered. That is wallet-internal
+ * rather than a dapp request, so it is reported as `user`: classifying it as
+ * `dapp` would put routine background syncs into dapp attribution.
+ *
+ * `referrer` is always the origin, including for the `metamask` and `cron`
+ * pseudo-origins, matching the EVM clients, which report MetaMask as its own
+ * referrer too.
+ *
+ * @param origin - The origin that triggered the transaction.
+ * @returns The `source` and `referrer` fields to merge into an event.
+ */
+export function toAnalyticsOrigin(origin: string): {
+  source: string;
+  referrer: string;
+} {
+  const isDapp = origin !== DEFAULT_METAMASK_ORIGIN && origin !== CRON_ORIGIN;
+
+  return {
+    source: isDapp ? 'dapp' : 'user',
+    referrer: origin,
+  };
 }
 
 /**
@@ -390,6 +425,7 @@ export class AnalyticsService<
     await this.trackEvent(TransactionEventType.TransactionFinalized, {
       message: 'Snap transaction finalized',
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: SNAP_ACCOUNT_TYPE,
       chain_id_caip: chainIdCaip,
       ...(transactionStatus === undefined
@@ -427,6 +463,7 @@ export class AnalyticsService<
     await this.trackEvent(SecurityEventType.SecurityAlertDetected, {
       message: 'Snap security alert detected',
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: SNAP_ACCOUNT_TYPE,
       chain_id_caip: chainIdCaip,
       security_alert_response: securityAlertResponse,
@@ -458,6 +495,7 @@ export class AnalyticsService<
     await this.trackEvent(SecurityEventType.SecurityScanCompleted, {
       message: 'Snap security scan completed',
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: SNAP_ACCOUNT_TYPE,
       chain_id_caip: chainIdCaip,
       scan_status: scanStatus,
@@ -574,6 +612,7 @@ export class AnalyticsService<
     await this.trackEvent(event, {
       message,
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: SNAP_ACCOUNT_TYPE,
       chain_id_caip: chainIdCaip,
       status: TRANSACTION_EVENT_STATUS[event],
