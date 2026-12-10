@@ -9,6 +9,7 @@ import {
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import {
   SNAP_ACCOUNT_TYPE,
+  toAnalyticsEventStatus,
   toAnalyticsOrigin,
   toAnalyticsStatus,
   toAnalyticsTransactionType,
@@ -245,10 +246,11 @@ export class SnapClientAdapter implements SnapClient {
       message: this.#getTrackingMessage(eventType),
       chain_id_caip: networkToScope[account.network],
       account_type: SNAP_ACCOUNT_TYPE,
+      status:
+        transactionStatus === undefined
+          ? toAnalyticsEventStatus(eventType as never)
+          : toAnalyticsStatus(transactionStatus),
       transaction_type: toAnalyticsTransactionType(transactionType),
-      ...(transactionStatus === undefined
-        ? {}
-        : { status: toAnalyticsStatus(transactionStatus) }),
       [transactionKey]: tx.txid.toString(),
     }));
   }
@@ -313,6 +315,7 @@ export class SnapClientAdapter implements SnapClient {
       message: this.#getTrackingMessage(eventType),
       chain_id_caip: networkToScope[account.network],
       account_type: SNAP_ACCOUNT_TYPE,
+      status: toAnalyticsEventStatus(eventType),
       transaction_type: toAnalyticsTransactionType(transactionType),
     }));
   }

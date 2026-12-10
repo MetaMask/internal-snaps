@@ -145,6 +145,24 @@ const TRANSACTION_EVENT_STATUS = {
   string
 >;
 
+/**
+ * Reports the `status` implied by a lifecycle event, for an emitter that builds
+ * its own payload instead of going through {@link AnalyticsService}.
+ *
+ * See {@link TRANSACTION_EVENT_STATUS} for why each step has the value it does.
+ *
+ * @param event - The lifecycle event being tracked.
+ * @returns The `status` to report on the event.
+ */
+export function toAnalyticsEventStatus(
+  event: Exclude<
+    TransactionEventType,
+    typeof TransactionEventType.TransactionFinalized
+  >,
+): string {
+  return TRANSACTION_EVENT_STATUS[event];
+}
+
 export type SecurityEventType =
   (typeof SecurityEventType)[keyof typeof SecurityEventType];
 

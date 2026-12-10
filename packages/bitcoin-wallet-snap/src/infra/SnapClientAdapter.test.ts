@@ -179,7 +179,7 @@ describe('SnapClientAdapter', () => {
       });
     });
 
-    it('omits status when not provided', async () => {
+    it('reports the status the event implies when no status is provided', async () => {
       const { snapClient, mockRequest } = setupTest();
 
       const account = mock<BitcoinAccount>({
@@ -200,7 +200,7 @@ describe('SnapClientAdapter', () => {
       );
 
       const { properties } = mockRequest.mock.calls[0]?.[0]?.params.event ?? {};
-      expect(properties).not.toHaveProperty('status');
+      expect(properties).toHaveProperty('status', 'submitted');
     });
 
     it("doesn't throw and logs when building properties fails", async () => {
@@ -291,6 +291,7 @@ describe('SnapClientAdapter', () => {
               message: 'Snap transaction added',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: SNAP_ACCOUNT_TYPE,
+              status: 'unapproved',
               transaction_type: 'simpleSend',
             },
           },
@@ -354,6 +355,7 @@ describe('SnapClientAdapter', () => {
               message: 'Snap transaction approved',
               chain_id_caip: 'bip122:000000000933ea01ad0ee984209779ba',
               account_type: SNAP_ACCOUNT_TYPE,
+              status: 'submitted',
               transaction_type: 'simpleSend',
             },
           },
@@ -417,6 +419,7 @@ describe('SnapClientAdapter', () => {
               message: 'Snap transaction rejected',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: SNAP_ACCOUNT_TYPE,
+              status: 'rejected',
               transaction_type: 'simpleSend',
             },
           },
