@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Quote a send to an unknown destination against an inactive account instead of the Tron zero address, which token contracts such as USDT reject, and have `getMaxSendableAmount` return the whole token balance for TRC-10 and TRC-20 and the full TRX balance when the native fee or activation reserve cannot be covered, instead of `0` ([#771](https://github.com/MetaMask/internal-snaps/pull/771))
+- Quote a Send to an unknown destination against an hardcoded inactive account instead of the Tron zero address, since this breaks some tokens' simulations ([#771](https://github.com/MetaMask/internal-snaps/pull/771))
+- `getMaxSendableAmount` now returns the whole balance of an asset when there are insufficient funds to cover fees instead of `0` ([#771](https://github.com/MetaMask/internal-snaps/pull/771))
 
 ## [4.6.0]
 
