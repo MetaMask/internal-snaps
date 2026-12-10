@@ -38,6 +38,10 @@
       "types": "./dist/utils/logger/Logger.d.mts",
       "default": "./dist/utils/logger/Logger.mjs"
     },
+    "./pq": {
+      "types": "./dist/utils/pq/pq.d.mts",
+      "default": "./dist/utils/pq/pq.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -66,6 +70,8 @@
     "@metamask/snaps-sdk": "^13.1.0",
     "@metamask/superstruct": "^3.4.1",
     "@metamask/utils": "^12.0.2",
+    "@noble/hashes": "^2.5.0",
+    "@noble/post-quantum": "^0.8.0",
     "async-mutex": "^0.5.0",
     "bignumber.js": "^9.3.1",
     "lodash": "^4.17.21"
