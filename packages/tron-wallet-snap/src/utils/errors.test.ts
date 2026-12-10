@@ -1,4 +1,9 @@
-import { BrokenCircuitError } from '@metamask/snap-networks-utils';
+import {
+  BrokenCircuitError,
+  createFetchPolicy,
+  createFetchPolicyError,
+  FetchPolicyErrorName,
+} from '@metamask/snap-networks-utils';
 import { SnapError, UserRejectedRequestError } from '@metamask/snaps-sdk';
 import type { Mock } from 'vitest';
 
@@ -38,6 +43,31 @@ describe('errors', () => {
         ),
       ).toBeUndefined();
 
+      expect(mockSnapRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not track a call that used up its retries', async () => {
+      const { mockSnapRequest } = setupTest();
+      const trackServiceDegraded = vi.fn().mockResolvedValue(undefined);
+      const policy = createFetchPolicy({
+        service: 'trongrid',
+        logger: { warn: vi.fn(), error: vi.fn() },
+        maxRetries: 0,
+        analytics: {
+          trackServiceDegraded,
+          trackServiceUnavailable: vi.fn().mockResolvedValue(undefined),
+        },
+      });
+      const error = createFetchPolicyError('fetch failed', {
+        name: FetchPolicyErrorName.Network,
+      });
+
+      await expect(
+        policy.execute(vi.fn().mockRejectedValue(error)),
+      ).rejects.toBe(error);
+
+      expect(trackServiceDegraded).toHaveBeenCalledTimes(1);
+      expect(await trackError(error)).toBeUndefined();
       expect(mockSnapRequest).not.toHaveBeenCalled();
     });
 

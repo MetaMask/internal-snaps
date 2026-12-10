@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import {
   DEFAULT_METAMASK_ORIGIN,
   getTransactionSecurityProperties,
@@ -14,7 +15,6 @@ import {
 import type { SnapClient } from '../../../../clients/snap/SnapClient';
 import { KnownCaip19Id, Network, TokenMetadata } from '../../../../constants';
 import snapContext from '../../../../context';
-import type { AssetEntity } from '../../../../entities/assets';
 import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
 import type { UnencryptedStateValue } from '../../../../services/state/stateTypes';
 import type { TransactionScanService } from '../../../../services/transaction-scan/TransactionScanService';
@@ -81,15 +81,23 @@ const defaultPreferences: Preferences = {
   useNftDetection: true,
 };
 
-const mockAsset: AssetEntity = {
-  assetType: `${Network.Mainnet}/slip44:195`,
-  keyringAccountId: 'account-1',
-  network: Network.Mainnet,
-  symbol: 'TRX',
-  decimals: 6,
-  rawAmount: '10000000',
-  uiAmount: '10',
-  iconUrl: '',
+const mockAsset: Asset = {
+  id: `${Network.Mainnet}/slip44:195`,
+  chainId: Network.Mainnet,
+  balance: { amount: '10' },
+  metadata: {
+    type: 'native',
+    symbol: 'TRX',
+    name: 'Tron',
+    decimals: 6,
+  },
+  price: {
+    assetPriceType: 'fungible',
+    price: 0,
+    lastUpdated: 0,
+    usdPrice: 0,
+  },
+  fiatValue: 0,
 };
 
 const defaultScanResult: TransactionScanResult = {
@@ -381,7 +389,7 @@ describe('ConfirmTransactionRequest render', () => {
         expect(mockSnapClient.updateInterface).toHaveBeenCalled();
 
         const updateCall = mockSnapClient.updateInterface.mock.calls[0];
-        const contextArg = updateCall?.[2] as any;
+        const contextArg = updateCall?.[2];
         expect(contextArg?.scanFetchStatus).toBe(FetchStatus.Error);
         expect(contextArg?.scan).toBeNull();
       },
@@ -469,13 +477,13 @@ describe('ConfirmTransactionRequest render', () => {
 
       await callRender({ transactionRawData: trc20RawData });
 
-      const callArgs = mockTransactionScanService.scanTransaction.mock
-        .calls[0]?.[0] as any;
-      const rawData = callArgs?.transactionRawData;
+      expect(mockTransactionScanService.scanTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({ transactionRawData: trc20RawData }),
+      );
 
-      expect(rawData?.contract[0]?.type).toBe('TriggerSmartContract');
+      expect(trc20RawData.contract[0]?.type).toBe('TriggerSmartContract');
 
-      const scanParams = extractScanParametersFromTransactionData(rawData);
+      const scanParams = extractScanParametersFromTransactionData(trc20RawData);
       expect(scanParams?.data).toBeDefined();
       expect(scanParams?.data).toMatch(/^0xa9059cbb/u);
     });

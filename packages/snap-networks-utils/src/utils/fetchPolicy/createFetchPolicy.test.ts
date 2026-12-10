@@ -341,14 +341,12 @@ describe('createFetchPolicy observability', () => {
       trackServiceDegraded: Mock;
       trackServiceUnavailable: Mock;
     };
-    trackError: Mock;
   } => {
     const logger = { warn: vi.fn(), error: vi.fn() };
     const analytics = {
       trackServiceDegraded: vi.fn().mockResolvedValue(undefined),
       trackServiceUnavailable: vi.fn().mockResolvedValue(undefined),
     };
-    const trackError = vi.fn().mockResolvedValue(undefined);
     const policy = createFetchPolicy({
       service: 'stellar_horizon',
       chainIdCaip: 'stellar:pubnet',
@@ -356,18 +354,9 @@ describe('createFetchPolicy observability', () => {
       backoff: new ConstantBackoff(0),
       maxConsecutiveFailures: 100,
       analytics,
-      trackError,
       ...options,
     } as Parameters<typeof createFetchPolicy>[0]);
-    return { policy, logger, analytics, trackError };
-  };
-
-  const reportedError = (trackError: Mock): Error => {
-    const tracked = trackError.mock.calls[0]?.[0];
-    if (!(tracked instanceof Error)) {
-      throw new Error('Expected trackError to be called with an Error');
-    }
-    return tracked;
+    return { policy, logger, analytics };
   };
 
   // The rate limits and the circuit's half-open timer both read `Date.now()`.
@@ -453,9 +442,9 @@ describe('createFetchPolicy observability', () => {
       { retryReason: 'non_successful_http_status', httpStatus: 503 },
     ],
   ])(
-    'tracks a give-up on %s as degraded and reports it once',
+    'tracks a give-up on %s as degraded and marks it as reported',
     async (_label, error, properties) => {
-      const { policy, analytics, trackError } = setupObserved();
+      const { policy, analytics } = setupObserved();
 
       await expect(
         policy.execute(vi.fn().mockRejectedValue(error)),
@@ -468,12 +457,12 @@ describe('createFetchPolicy observability', () => {
         type: 'retries_exhausted',
         ...properties,
       });
-      expect(trackError).toHaveBeenCalledTimes(1);
+      expect(isReportedFetchPolicyError(error)).toBe(true);
     },
   );
 
-  it('does not track or report non-retryable errors', async () => {
-    const { policy, analytics, trackError } = setupObserved();
+  it('does not track or mark non-retryable errors', async () => {
+    const { policy, analytics } = setupObserved();
     const error = httpError(404);
 
     await expect(policy.execute(vi.fn().mockRejectedValue(error))).rejects.toBe(
@@ -481,77 +470,7 @@ describe('createFetchPolicy observability', () => {
     );
 
     expect(analytics.trackServiceDegraded).not.toHaveBeenCalled();
-    expect(trackError).not.toHaveBeenCalled();
-  });
-
-  it('reports a sanitized error without the original message, stack or cause', async () => {
-    const { policy, trackError } = setupObserved();
-    const error = createFetchPolicyError(
-      'GET https://horizon.example/accounts/GABC?key=secret failed',
-      { httpStatus: 503, cause: new Error('https://horizon.example') },
-    );
-
-    await expect(policy.execute(vi.fn().mockRejectedValue(error))).rejects.toBe(
-      error,
-    );
-
-    const tracked = reportedError(trackError);
-    expect(tracked).toBeInstanceOf(Error);
-    expect(tracked).not.toBe(error);
-    expect(tracked.name).toBe('FetchPolicyGiveUpError');
-    expect(tracked.message).toBe(
-      '[stellar_horizon stellar:pubnet] Gave up after retries: non_successful_http_status (HTTP 503)',
-    );
-    expect(tracked.cause).toBeUndefined();
-    expect(tracked.stack).not.toContain('horizon.example');
-  });
-
-  it('does not report the original error name', async () => {
-    const { policy, trackError } = setupObserved();
-    const error = createFetchPolicyError('boom', {
-      name: 'https://horizon.example?key=secret',
-      httpStatus: 503,
-    });
-
-    await expect(policy.execute(vi.fn().mockRejectedValue(error))).rejects.toBe(
-      error,
-    );
-
-    expect(reportedError(trackError).message).not.toContain('secret');
-  });
-
-  it('reports a network failure without a status', async () => {
-    const { policy, trackError } = setupObserved();
-    const error = createFetchPolicyError('boom', {
-      name: FetchPolicyErrorName.Network,
-    });
-
-    await expect(policy.execute(vi.fn().mockRejectedValue(error))).rejects.toBe(
-      error,
-    );
-
-    expect(reportedError(trackError).message).toBe(
-      '[stellar_horizon stellar:pubnet] Gave up after retries: connection_failed',
-    );
-  });
-
-  it('keeps the original error when trackError throws synchronously', async () => {
-    const { policy, logger, trackError } = setupObserved();
-    const trackingError = new Error('tracking failed');
-    trackError.mockImplementation(() => {
-      throw trackingError;
-    });
-    const error = httpError(503);
-
-    await expect(policy.execute(vi.fn().mockRejectedValue(error))).rejects.toBe(
-      error,
-    );
-    await new Promise(setImmediate);
-
-    expect(logger.error).toHaveBeenCalledWith(
-      '[stellar_horizon stellar:pubnet] Failed to report give-up:',
-      trackingError,
-    );
+    expect(isReportedFetchPolicyError(error)).toBe(false);
   });
 
   it('keeps a slow success when analytics throws synchronously', async () => {
@@ -578,22 +497,6 @@ describe('createFetchPolicy observability', () => {
     vi.useRealTimers();
   });
 
-  it('logs a failure to report the error', async () => {
-    const { policy, logger, trackError } = setupObserved();
-    const trackingError = new Error('tracking failed');
-    trackError.mockRejectedValue(trackingError);
-
-    await expect(
-      policy.execute(vi.fn().mockRejectedValue(httpError(503))),
-    ).rejects.toThrow('HTTP 503');
-    await new Promise(setImmediate);
-
-    expect(logger.error).toHaveBeenCalledWith(
-      '[stellar_horizon stellar:pubnet] Failed to report give-up:',
-      trackingError,
-    );
-  });
-
   it('logs a failure to track a service event', async () => {
     const { policy, logger, analytics } = setupObserved({
       maxRetries: 0,
@@ -613,14 +516,22 @@ describe('createFetchPolicy observability', () => {
     );
   });
 
-  it('tracks degraded at most once a minute', async () => {
-    const { policy, analytics, trackError } = setupObserved();
-    const service = vi.fn().mockRejectedValue(httpError(503));
+  it('tracks degraded at most once a minute, but marks every give-up', async () => {
+    const { policy, analytics } = setupObserved();
+    const first = httpError(503);
+    const second = httpError(503);
 
-    await expect(policy.execute(service)).rejects.toThrow('HTTP 503');
-    await expect(policy.execute(service)).rejects.toThrow('HTTP 503');
+    await expect(policy.execute(vi.fn().mockRejectedValue(first))).rejects.toBe(
+      first,
+    );
+    await expect(
+      policy.execute(vi.fn().mockRejectedValue(second)),
+    ).rejects.toBe(second);
     expect(analytics.trackServiceDegraded).toHaveBeenCalledTimes(1);
-    expect(trackError).toHaveBeenCalledTimes(2);
+    expect(isReportedFetchPolicyError(first)).toBe(true);
+    expect(isReportedFetchPolicyError(second)).toBe(true);
+
+    const service = vi.fn().mockRejectedValue(httpError(503));
 
     advanceClock(60_000);
     await expect(policy.execute(service)).rejects.toThrow('HTTP 503');
@@ -696,8 +607,8 @@ describe('createFetchPolicy observability', () => {
       expect(isReportedFetchPolicyError(new BrokenCircuitError())).toBe(true);
     });
 
-    it('returns false for an error the policy did not report', async () => {
-      const { policy } = setupObserved({ trackError: undefined });
+    it('returns false for a give-up of a policy without analytics', async () => {
+      const { policy } = setupObserved({ analytics: undefined });
       const error = httpError(503);
 
       await expect(

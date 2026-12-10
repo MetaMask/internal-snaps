@@ -94,7 +94,6 @@ describe('NetworkService', () => {
         analytics: analyticsService,
       }),
     );
-    expect(optionsFor('stellar_horizon')).not.toHaveProperty('trackError');
     expect(optionsFor('stellar_rpc')).toStrictEqual(
       expect.objectContaining({ chainIdCaip: scope, ...fetchPolicyReporting }),
     );
