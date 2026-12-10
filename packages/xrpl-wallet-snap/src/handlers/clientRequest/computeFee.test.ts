@@ -98,7 +98,7 @@ describe('ComputeFeeHandler', () => {
 
     const createValidatedSwapTransaction =
       overrides?.createValidatedSwapTransaction ??
-      vi.fn().mockResolvedValue({ transaction: feeTransaction });
+      vi.fn().mockResolvedValue(feeTransaction);
 
     const transactionService = {
       createValidatedSwapTransaction,

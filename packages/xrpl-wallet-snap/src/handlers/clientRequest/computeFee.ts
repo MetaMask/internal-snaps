@@ -70,7 +70,7 @@ export class ComputeFeeHandler extends BaseClientRequestHandler<
     const { transaction: encodedTransaction, scope } = request.params;
 
     try {
-      const { transaction } =
+      const transaction =
         await this.#transactionService.createValidatedSwapTransaction({
           transaction: encodedTransaction,
           scope,

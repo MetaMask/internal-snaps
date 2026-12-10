@@ -80,7 +80,6 @@ describe('SignAndSendTransactionHandler', () => {
     savePendingKeyringTransaction?: ReturnType<typeof vi.fn>;
     payment?: Partial<Payment>;
     batch?: Batch;
-    issuerTransferRates?: ReadonlyMap<string, number>;
   }): BuildHandlerResult {
     const onChainAccount = fundedAccount();
     const transaction = new Transaction(
@@ -132,10 +131,7 @@ describe('SignAndSendTransactionHandler', () => {
 
     const createValidatedSwapTransaction =
       overrides?.createValidatedSwapTransaction ??
-      vi.fn().mockResolvedValue({
-        transaction,
-        issuerTransferRates: overrides?.issuerTransferRates ?? new Map(),
-      });
+      vi.fn().mockResolvedValue(transaction);
     const savePendingKeyringTransaction =
       overrides?.savePendingKeyringTransaction ??
       vi.fn().mockResolvedValue(undefined);
@@ -265,7 +261,14 @@ describe('SignAndSendTransactionHandler', () => {
       { currency, issuer, value: '0.15' },
       '5',
       '9.7485',
-      1_010_000_000,
+      { currency, issuer, value: '0.1515' },
+    ],
+    [
+      'destination with a higher debit cap',
+      { currency, issuer, value: '0.15' },
+      '5',
+      '9.74',
+      { currency, issuer, value: '0.16' },
     ],
     [
       'destination above the floor',
@@ -280,10 +283,9 @@ describe('SignAndSendTransactionHandler', () => {
       feeAmount,
       sendAmount,
       destAmount,
-      transferRate: number = 0,
+      feeSendMax?: Payment['SendMax'],
     ) => {
       const { handler, request, transactionService } = buildHandler({
-        issuerTransferRates: new Map([[issuer, transferRate]]),
         batch: {
           TransactionType: 'Batch',
           Account: address,
@@ -328,6 +330,7 @@ describe('SignAndSendTransactionHandler', () => {
                 SigningPubKey: '',
                 Flags: GlobalFlags.tfInnerBatchTxn,
                 Amount: feeAmount,
+                SendMax: feeSendMax,
               },
             },
           ],

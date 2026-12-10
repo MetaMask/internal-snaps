@@ -6,6 +6,7 @@ import {
 import type { AnalyticsService, Logger } from '@metamask/snap-networks-utils';
 import type { CaipAssetType } from '@metamask/utils';
 import { BigNumber } from 'bignumber.js';
+import { convertTxFlagsToNumber, PaymentFlags } from 'xrpl';
 import type { Payment } from 'xrpl';
 
 import type {
@@ -19,7 +20,6 @@ import type {
 } from '../../services/asset-metadata';
 import { XrplTransactionType } from '../../services/network';
 import { KeyringTransactionType } from '../../services/transaction/KeyringTransactionBuilder';
-import { getIouPaymentDebit } from '../../services/transaction/simulation/utils';
 import type { Transaction } from '../../services/transaction/Transaction';
 import type { TransactionService } from '../../services/transaction/TransactionService';
 import {
@@ -111,7 +111,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
       throw new Error('Unable to resolve the swap or bridge transaction type');
     }
 
-    const { transaction, issuerTransferRates } =
+    const transaction =
       await this.#transactionService.createValidatedSwapTransaction({
         transaction: encodedTransaction,
         scope,
@@ -143,7 +143,6 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
       account,
       scope,
       transaction,
-      issuerTransferRates,
       swapAssetIds,
       transactionType,
     });
@@ -172,7 +171,6 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
     scope: KnownCaip2ChainId;
     account: XrplKeyringAccount;
     transaction: Transaction;
-    issuerTransferRates: ReadonlyMap<string, number>;
     swapAssetIds: SwapAssetIds;
     transactionType: TransactionType;
   }): Promise<void> {
@@ -182,7 +180,6 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
         scope,
         account,
         transaction,
-        issuerTransferRates,
         swapAssetIds,
         transactionType,
       } = params;
@@ -208,7 +205,6 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
         const { sendAmount, destAmount } = this.#resolveSameChainSwapAmounts(
           transaction,
           swapAssetIds,
-          issuerTransferRates,
         );
 
         const { sourceAssetMetadata, destAssetMetadata } =
@@ -254,7 +250,6 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
   #resolveSameChainSwapAmounts(
     transaction: Transaction,
     { sourceAssetId, destAssetId }: SwapAssetIds,
-    issuerTransferRates: ReadonlyMap<string, number>,
   ): { sendAmount: string; destAmount: string } {
     const identifyAsset = (
       amount: Payment['Amount'],
@@ -290,25 +285,21 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
             fee.TransactionType !== XrplTransactionType.Payment ||
             fee.Account !== raw.Account ||
             fee.Destination === raw.Account ||
-            fee.SendMax !== undefined ||
-            fee.Paths !== undefined
+            fee.Paths !== undefined ||
+            // eslint-disable-next-line no-bitwise -- XRPL flags are a protocol bitmask.
+            (convertTxFlagsToNumber(fee) & PaymentFlags.tfPartialPayment) !== 0
           ) {
             continue;
           }
           const assetId = identifyAsset(fee.Amount);
-          if (assetId !== sourceAssetId && assetId !== destAssetId) {
+          if (
+            (assetId !== sourceAssetId && assetId !== destAssetId) ||
+            (fee.SendMax !== undefined &&
+              identifyAsset(fee.SendMax) !== assetId)
+          ) {
             continue;
           }
-          const amount = amountValue(fee.Amount);
-          const debit = isIouPaymentAmt(fee.Amount)
-            ? getIouPaymentDebit({
-                amount,
-                senderId: fee.Account,
-                destination: fee.Destination,
-                issuer: fee.Amount.issuer,
-                transferRate: issuerTransferRates.get(fee.Amount.issuer) ?? 0,
-              })
-            : amount;
+          const debit = amountValue(fee.SendMax ?? fee.Amount);
           if (assetId === sourceAssetId) {
             spend = spend.plus(debit);
           } else {
