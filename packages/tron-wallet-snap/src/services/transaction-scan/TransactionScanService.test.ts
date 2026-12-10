@@ -1124,12 +1124,6 @@ describe('TransactionScanService', () => {
           Promise.resolve({}),
       },
       {
-        options: ['simulation'] as const,
-        failure: 'request',
-        request: (): Promise<SecurityAlertSimulationValidationResponse> =>
-          Promise.reject(new Error('Request failed')),
-      },
-      {
         options: ['validation'] as const,
         failure: 'request',
         request: (): Promise<SecurityAlertSimulationValidationResponse> =>
@@ -1158,6 +1152,30 @@ describe('TransactionScanService', () => {
         ).toHaveLength(1);
       },
     );
+
+    it('does not track a scan completed event when only simulation was requested and the request fails', async () => {
+      const { service, mockSecurityAlertsApiClient } = createService({});
+      vi.mocked(
+        // eslint-disable-next-line jest/unbound-method
+        mockSecurityAlertsApiClient.scanTransaction,
+      ).mockRejectedValue(new Error('Request failed'));
+
+      expect(
+        await service.scanTransaction({
+          accountAddress: mockAccount.address,
+          transactionRawData: createWellFormedTransactionRawData(),
+          origin: 'https://example.com',
+          scope: Network.Mainnet,
+          options: ['simulation'],
+        }),
+      ).toBeNull();
+
+      // A simulation-only request is not a security scan, so a failed one is
+      // reported as an error but not as a completed scan.
+      expect(
+        vi.mocked(mockAnalyticsService.trackSecurityScanCompleted).mock.calls,
+      ).toHaveLength(0);
+    });
 
     it('tracks a successful scan without alerts', async () => {
       const { service } = createService({
