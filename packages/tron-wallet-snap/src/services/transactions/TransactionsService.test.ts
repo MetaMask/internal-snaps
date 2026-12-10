@@ -980,24 +980,23 @@ describe('TransactionsService', () => {
     const buildSwapTransaction = (
       txID: string,
       callValue = 1,
-    ): TransactionInfo =>
-      ({
-        txID,
-        raw_data: {
-          contract: [
-            {
-              type: 'TriggerSmartContract',
-              parameter: {
-                value: { call_value: callValue },
-                type_url: 'type.googleapis.com/protocol.TriggerSmartContract',
-              },
+    ): TransactionInfo => ({
+      txID,
+      raw_data: {
+        contract: [
+          {
+            type: 'TriggerSmartContract',
+            parameter: {
+              value: { call_value: callValue },
+              type_url: 'type.googleapis.com/protocol.TriggerSmartContract',
             },
-          ],
-          ref_block_bytes: '0123',
-          ref_block_hash: 'aabbccdd00112233',
-          expiration: 1,
-        },
-      }) as unknown as TransactionInfo;
+          },
+        ],
+        ref_block_bytes: '0123',
+        ref_block_hash: 'aabbccdd00112233',
+        expiration: 1,
+      },
+    });
 
     it('merges internal transactions from the full node response', async () => {
       await withTransactionService(

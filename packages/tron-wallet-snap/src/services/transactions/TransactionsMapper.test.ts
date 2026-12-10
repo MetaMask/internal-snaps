@@ -1309,7 +1309,7 @@ describe('TransactionMapper', () => {
           decimals: 6,
           name: 'Tether USD',
         },
-        block_timestamp: transaction.block_timestamp,
+        block_timestamp: trc20TransferMock.block_timestamp,
         from: mockAccount.address,
         to: mockAccount.address,
         type: 'Transfer',
