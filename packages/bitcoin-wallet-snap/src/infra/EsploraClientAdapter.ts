@@ -148,8 +148,6 @@ export class EsploraClientAdapter implements BlockchainClient {
         service: 'esplora',
         chainIdCaip: networkToScope[network],
         logger,
-        // No `trackError`: callers already report Esplora failures, and
-        // transaction sender lookups are best effort.
         analytics: analyticsService,
       });
     this.#policies = {

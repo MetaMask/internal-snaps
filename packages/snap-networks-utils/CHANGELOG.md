@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report `source` and `referrer` on every event, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin
 - **BREAKING:** the "Transaction Finalized" event now reports the terminal status as `status` instead of `transaction_status`
   - `unconfirmed` is reported as `submitted`, since the shared events have no value for an unsettled status
+- **BREAKING:** Remove the `trackError` option of `createFetchPolicy`, so a call that uses up its retries is no longer reported to Sentry ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
+  - The "Snap Service Degraded" event already tracks these calls. Remove `trackError` from your `createFetchPolicy` options.
+  - With `analytics`, `isReportedFetchPolicyError` returns `true` for every call that used up its retries, so callers skip reporting it.
 - **BREAKING:** `getTransactionSecurityProperties` no longer reports a scan's error message as `securityAlertDescription`, and `SecurityScanOutcome` no longer has an `error` field ([#673](https://github.com/MetaMask/internal-snaps/pull/673))
 
 ## [3.4.0]
