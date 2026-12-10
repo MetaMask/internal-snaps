@@ -68,9 +68,7 @@ export abstract class BaseTransactionScanService {
    * Tracks the analytics events of a completed scan: always a completed scan
    * event, plus an alert-detected event when the verdict is reportable.
    *
-   * Analytics are only tracked when the scan params carry an account type.
-   *
-   * @param params - The origin and account the scan belongs to.
+   * @param params - The origin and chain the scan belongs to.
    * @param scan - The mapped scan result.
    */
   protected async trackScanCompleted(
@@ -105,9 +103,9 @@ export abstract class BaseTransactionScanService {
 
   /**
    * Tracks the analytics events of a failed scan: a completed scan event with
-   * an error status, when the scan is tied to an account.
+   * an error status.
    *
-   * @param params - The origin and account the scan belongs to.
+   * @param params - The origin and chain the scan belongs to.
    */
   protected async trackScanFailed(params: BaseScanParams): Promise<void> {
     const { origin, scope } = params;
