@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Report `account_type: 'snap'` on every tracked event, so the shared transaction lifecycle events match the EVM `account_type` enum and the property is queryable
+- Report `account_type: 'snap'` on every tracked event, so the shared transaction lifecycle events match the EVM `account_type` enum and the property is queryable ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
   - Previously the Keyring CAIP account type (`stellar:account`) was reported, which is not a member of that enum
 
 ## [2.2.0]

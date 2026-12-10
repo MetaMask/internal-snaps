@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Report `account_type: 'snap'` on every tracked event, so the shared transaction lifecycle events match the EVM `account_type` enum and the property is queryable
+- Report `account_type: 'snap'` on every tracked event, so the shared transaction lifecycle events match the EVM `account_type` enum and the property is queryable ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
   - Previously the Keyring CAIP account type (`bip122:p2wpkh`, `bip122:p2tr`) was reported, which is not a member of that enum
-- The "Transaction Finalized" event reports its terminal status as `status` instead of `transaction_status`, matching the EVM clients and the value the shared transaction events declare
-- A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, the value the shared transaction events declare
-- Report `source` and `referrer` on every tracked event, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin
+- The "Transaction Finalized" event reports its terminal status as `status` instead of `transaction_status`, matching the EVM clients and the value the shared transaction events declare ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, the value the shared transaction events declare ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- Report `source` and `referrer` on every tracked event, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 
 ### Removed
 
