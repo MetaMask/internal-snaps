@@ -54,8 +54,7 @@ export class ComputeFeeHandler extends BaseClientRequestHandler<
   /**
    * Computes the fee for a swap envelope built by MetaMask CrossChain API and consumed by {@link SignAndSendTransactionHandler}.
    *
-   * TODO: XRPL swaps are not supported yet; {@link TransactionService.createValidatedSwapTransaction}
-   * always rejects. Kept so the RPC method remains available on this snap.
+   * Use the same unsigned `trade.txHex` and scope for fee estimation and signing.
    *
    * @param resolved - The resolved activated account and wallet ({@link ResolvedActivatedAccount}).
    * @param request - The JSON-RPC request containing transaction details.

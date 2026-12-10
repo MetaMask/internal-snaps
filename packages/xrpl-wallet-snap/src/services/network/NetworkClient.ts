@@ -431,6 +431,7 @@ class JsonRpcClient {
           method,
           rpcError.error,
           rpcError.error_message,
+          { searchedAll: rpcError.searched_all },
         );
       }
 

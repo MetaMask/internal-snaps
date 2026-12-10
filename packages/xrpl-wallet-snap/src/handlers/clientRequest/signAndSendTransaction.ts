@@ -5,6 +5,9 @@ import {
 } from '@metamask/snap-networks-utils';
 import type { AnalyticsService, Logger } from '@metamask/snap-networks-utils';
 import type { CaipAssetType } from '@metamask/utils';
+import { BigNumber } from 'bignumber.js';
+import { parseTransactionFlags } from 'xrpl';
+import type { Payment } from 'xrpl';
 
 import type {
   KnownCaip19AssetIdOrSlip44Id,
@@ -15,10 +18,16 @@ import type {
   AssetMetadataService,
   XrplAssetMetadata,
 } from '../../services/asset-metadata';
+import { XrplTransactionType } from '../../services/network';
 import { KeyringTransactionType } from '../../services/transaction/KeyringTransactionBuilder';
 import type { Transaction } from '../../services/transaction/Transaction';
 import type { TransactionService } from '../../services/transaction/TransactionService';
-import { trackError } from '../../utils';
+import {
+  isIouPaymentAmt,
+  normalizeTransactions,
+} from '../../services/transaction/utils';
+import { getSlip44AssetId, toCaip19IouAssetId, trackError } from '../../utils';
+import { toDisplayBalance } from '../../utils/currency';
 import type {
   AccountResolver,
   ResolvedActivatedAccount,
@@ -79,12 +88,9 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
   /**
    * Signs and submits the envelope built by MetaMask CrossChain API and quoted by {@link ComputeFeeHandler}.
    *
-   * TODO: XRPL swaps are not supported yet; {@link TransactionService.createValidatedSwapTransaction}
-   * always rejects. Kept so the RPC method remains available on this snap.
-   *
-   * CRITICAL SECURITY REQUIREMENT:
-   * This method does NOT request user confirmation. The caller is responsible
-   * for obtaining explicit user consent before invoking this method.
+   * Pass the same `trade.txHex` and scope used for `computeFee`.
+   * This method does NOT request user confirmation. The trusted client must
+   * verify the quote, display its details, and obtain explicit user approval.
    *
    * @param resolved - The resolved and activated account and wallet ({@link ResolvedActivatedAccount}).
    * @param request - The JSON-RPC request containing transaction details.
@@ -98,6 +104,12 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
   ): Promise<SignAndSendTransactionJsonRpcResponse> {
     const { wallet, onChainAccount, account } = resolved;
     const { transaction: encodedTransaction, scope, options } = request.params;
+    const { sourceAssetId, destAssetId } = options;
+    const swapAssetIds = { sourceAssetId, destAssetId };
+    const transactionType = resolveUnifiedSwapTransactionType(swapAssetIds);
+    if (transactionType === undefined) {
+      throw new Error('Unable to resolve the swap or bridge transaction type');
+    }
 
     const transaction =
       await this.#transactionService.createValidatedSwapTransaction({
@@ -113,19 +125,17 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
       signedTransaction,
     });
 
-    const { sourceAssetId, destAssetId } = options;
-    const swapAssetIds = { sourceAssetId, destAssetId };
-    const transactionType = resolveUnifiedSwapTransactionType(swapAssetIds);
-
-    if (transactionType === undefined) {
-      throw new Error('Unable to resolve the swap or bridge transaction type');
+    try {
+      await this.#analyticsService.trackTransactionSubmitted({
+        origin: DEFAULT_METAMASK_ORIGIN,
+        chainIdCaip: scope,
+        transactionType,
+      });
+    } catch (error) {
+      this.logger.warn('Failed to record XRPL transaction submission', {
+        error,
+      });
     }
-
-    await this.#analyticsService.trackTransactionSubmitted({
-      origin: DEFAULT_METAMASK_ORIGIN,
-      chainIdCaip: scope,
-      transactionType,
-    });
 
     await this.#savePendingTransaction({
       transactionId: transactionHash,
@@ -136,15 +146,19 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
       transactionType,
     });
 
-    // Schedule the track-transaction background event.
-    await TrackTransactionHandler.scheduleBackgroundEvent({
-      scope,
-      txId: transactionHash,
-      // Same-chain swaps reuse the sender address as the receiver; cross-chain swaps
-      // use a non-Xrpl receiver, so only the sender account id is tracked.
-      accountIdsOrAddresses: [account.id],
-      transactionType,
-    });
+    // Submission already succeeded; a scheduling failure must not trigger a resend.
+    try {
+      await TrackTransactionHandler.scheduleBackgroundEvent({
+        scope,
+        txId: transactionHash,
+        accountIdsOrAddresses: [account.id],
+        transactionType,
+      });
+    } catch (error) {
+      this.logger.warn('Failed to schedule XRPL transaction tracking', {
+        error,
+      });
+    }
 
     return {
       transactionId: transactionHash,
@@ -187,10 +201,10 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
           },
         });
       } else {
-        // If it is a native swap, we can extract the send and dest amounts from the transaction.
-        // For contract swaps, we will fallback to have sendAmount and destAmount to 0.
-        const { sendAmount, destAmount } =
-          this.#resolveSameChainSwapAmounts(transaction);
+        const { sendAmount, destAmount } = this.#resolveSameChainSwapAmounts(
+          transaction,
+          swapAssetIds,
+        );
 
         const { sourceAssetMetadata, destAssetMetadata } =
           await this.#resolveSameChainSwapAssetIds(
@@ -232,21 +246,85 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
     }
   }
 
-  #resolveSameChainSwapAmounts(_transaction: Transaction): {
-    sendAmount: string;
-    destAmount: string;
-  } {
-    // for any case we can detect if it is a swap transaction, we force the swap value to 0
-    // E.g: Swap with contract, Swap with payment.
-    const sendAmount = '0';
-    const destAmount = '0';
+  #resolveSameChainSwapAmounts(
+    transaction: Transaction,
+    { sourceAssetId, destAssetId }: SwapAssetIds,
+  ): { sendAmount: string; destAmount: string } {
+    const { scope } = transaction;
+    const payments = normalizeTransactions(transaction)
+      .map((leg) => leg.getRaw())
+      .filter((leg) => leg.TransactionType === XrplTransactionType.Payment);
+    const swap = payments.find(
+      (payment) =>
+        payment.Account === payment.Destination &&
+        payment.SendMax !== undefined &&
+        sourceAssetId !== destAssetId &&
+        this.#identifyPaymentAsset(scope, payment.SendMax) === sourceAssetId &&
+        this.#identifyPaymentAsset(scope, payment.Amount) === destAssetId,
+    );
+    if (swap?.SendMax === undefined) {
+      return { sendAmount: '0', destAmount: '0' };
+    }
 
-    // TODO: Implement the actual resolution of the swap amounts.
-
+    const delivery = swap.DeliverMin ?? swap.Amount;
+    const spend = this.#amountValue(swap.SendMax).plus(
+      this.#sumFeeDebits(payments, swap.Account, scope, sourceAssetId),
+    );
+    const receive = this.#amountValue(delivery).minus(
+      this.#sumFeeDebits(payments, swap.Account, scope, destAssetId),
+    );
+    // Match the API's zero floor when the fee exceeds the gross delivery floor.
+    const netReceive = BigNumber.max(0, receive);
     return {
-      sendAmount,
-      destAmount,
+      sendAmount:
+        typeof swap.SendMax === 'string'
+          ? toDisplayBalance(spend)
+          : spend.toFixed(),
+      destAmount:
+        typeof delivery === 'string'
+          ? toDisplayBalance(netReceive)
+          : netReceive.toFixed(),
     };
+  }
+
+  #sumFeeDebits(
+    payments: Payment[],
+    account: string,
+    scope: KnownCaip2ChainId,
+    assetId: CaipAssetType,
+  ): BigNumber {
+    // The Bridge API appends swap fees as direct payments to its fee wallet.
+    let total = new BigNumber(0);
+    for (const fee of payments) {
+      if (
+        fee.Account !== account ||
+        fee.Destination === account ||
+        fee.Paths !== undefined ||
+        Object.hasOwn(parseTransactionFlags(fee), 'tfPartialPayment') ||
+        this.#identifyPaymentAsset(scope, fee.Amount) !== assetId ||
+        this.#identifyPaymentAsset(scope, fee.SendMax ?? fee.Amount) !== assetId
+      ) {
+        continue;
+      }
+      total = total.plus(this.#amountValue(fee.SendMax ?? fee.Amount));
+    }
+    return total;
+  }
+
+  #identifyPaymentAsset(
+    scope: KnownCaip2ChainId,
+    amount: Payment['Amount'],
+  ): CaipAssetType | undefined {
+    if (typeof amount === 'string') {
+      return getSlip44AssetId(scope);
+    }
+    return isIouPaymentAmt(amount)
+      ? toCaip19IouAssetId(scope, amount.currency, amount.issuer)
+      : undefined;
+  }
+
+  #amountValue(amount: Payment['Amount']): BigNumber {
+    return new BigNumber(typeof amount === 'string' ? amount : amount.value);
   }
 
   async #resolveSameChainSwapAssetIds(
