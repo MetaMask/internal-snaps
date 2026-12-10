@@ -274,3 +274,14 @@ export {
   resolveInterface,
   getPreferences,
 } from './utils/snap/snapHelpers';
+export {
+  deriveMlDsa44Keys,
+  derivePqSeed,
+  deriveSlhDsaSha2_128sKeys,
+  ML_DSA_44_SEED_LENGTH,
+  signMlDsa44,
+  signSlhDsaSha2_128s,
+  SLH_DSA_SHA2_128S_SEED_LENGTH,
+  verifyMlDsa44,
+  verifySlhDsaSha2_128s,
+} from './utils/pq/pq';

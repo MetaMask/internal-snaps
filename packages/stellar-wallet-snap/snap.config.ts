@@ -74,6 +74,14 @@ const config: SnapConfig = {
       resolve: {
         alias: {
           eventsource: resolve(__dirname, 'src/shims/eventsource.ts'),
+          // The worktree shares node_modules with the main checkout, whose
+          // workspace-package symlinks point at the main checkout. Resolve
+          // snap-networks-utils exactly (`$`) to this worktree's built dist,
+          // leaving subpaths like performance-shim on normal resolution.
+          '@metamask/snap-networks-utils$': resolve(
+            __dirname,
+            '../snap-networks-utils/dist/index.mjs',
+          ),
         },
       },
     }),
