@@ -14,9 +14,10 @@ import { getBip32Entropy } from '../utils/snap';
 const PQ_SPIKE_MESSAGE = 'WPN-2717 spike message';
 
 /**
- * Experimental WPN-2717 spike entrypoint. Not part of the snap's user-facing
- * surface: it exists only to exercise @noble/post-quantum inside the real snap
- * runtime (SES compartment).
+ * Experimental WPN-2717 spike entrypoint, registered as a SIP-31 client
+ * request (no endowment needed, internal origin `metamask` only). Not part of
+ * the snap's user-facing surface: it exists only to exercise
+ * @noble/post-quantum inside the real snap runtime (SES compartment).
  *
  * @param request - The JSON-RPC request. Accepts the method `pqSpike` with no
  * params.
