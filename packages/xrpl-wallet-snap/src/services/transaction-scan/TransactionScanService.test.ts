@@ -828,7 +828,6 @@ describe('TransactionScanService', () => {
   });
 
   describe('analytics', () => {
-
     const benignResponse = {
       simulation: {
         status: 'Success',
@@ -989,8 +988,12 @@ describe('TransactionScanService', () => {
 
       await service.scanTransaction(scanParams);
 
-      expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(1);
-      expect(analyticsService.trackSecurityAlertDetected).not.toHaveBeenCalled();
+      expect(analyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(
+        analyticsService.trackSecurityAlertDetected,
+      ).not.toHaveBeenCalled();
     });
 
     it('tracks scan completed with error status when the scan fails', async () => {

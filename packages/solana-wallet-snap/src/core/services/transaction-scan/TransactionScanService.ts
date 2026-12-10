@@ -128,10 +128,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       // Only a requested security validation is a security scan. A
       // simulation-only request must not be reported as one.
       if (options.includes('validation')) {
-        await this.trackScanCompleted(
-          { origin, scope },
-          scan,
-        );
+        await this.trackScanCompleted({ origin, scope }, scan);
       }
 
       // Logo URLs are passed directly to Image component - no conversion needed

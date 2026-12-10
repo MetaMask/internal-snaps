@@ -6,9 +6,9 @@ import {
   TransactionStatus,
   TransactionType,
 } from '@metamask/keyring-api';
+import { SNAP_ACCOUNT_TYPE } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { DialogType, getJsonError } from '@metamask/snaps-sdk';
-import { SNAP_ACCOUNT_TYPE } from '@metamask/snap-networks-utils';
 import { mock } from 'vitest-mock-extended';
 
 import type {

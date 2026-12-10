@@ -1,5 +1,6 @@
 import { TransactionStatus, TransactionType } from '@metamask/keyring-api';
 import type { Json } from '@metamask/snaps-sdk';
+
 import type { TrackErrorFn } from '../../utils/errors';
 import type {
   FetchPolicyRetryReason,
@@ -137,7 +138,10 @@ const TRANSACTION_EVENT_STATUS = {
   [TransactionEventType.TransactionRejected]: 'rejected',
   [TransactionEventType.TransactionSubmitted]: 'submitted',
 } as const satisfies Record<
-  Exclude<TransactionEventType, typeof TransactionEventType.TransactionFinalized>,
+  Exclude<
+    TransactionEventType,
+    typeof TransactionEventType.TransactionFinalized
+  >,
   string
 >;
 

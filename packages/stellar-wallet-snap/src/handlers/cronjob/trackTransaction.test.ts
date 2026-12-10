@@ -162,7 +162,7 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      
+
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Confirmed,
     });
@@ -191,7 +191,7 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      
+
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Confirmed,
       transactionType: TransactionType.Send,
@@ -279,7 +279,7 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      
+
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Failed,
       transactionType: TransactionType.Send,
@@ -427,7 +427,7 @@ describe('TrackTransactionHandler', () => {
 
     expect(trackTransactionFinalized).toHaveBeenCalledWith({
       origin: DEFAULT_METAMASK_ORIGIN,
-      
+
       chainIdCaip: scope,
       transactionStatus: TransactionStatus.Failed,
     });

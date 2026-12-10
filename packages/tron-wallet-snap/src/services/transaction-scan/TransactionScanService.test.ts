@@ -1190,8 +1190,12 @@ describe('TransactionScanService', () => {
         scope: Network.Mainnet,
       });
 
-      expect(mockAnalyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(1);
-      expect(mockAnalyticsService.trackSecurityAlertDetected).not.toHaveBeenCalled();
+      expect(
+        mockAnalyticsService.trackSecurityScanCompleted,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        mockAnalyticsService.trackSecurityAlertDetected,
+      ).not.toHaveBeenCalled();
     });
 
     it('tracks detected security alerts', async () => {

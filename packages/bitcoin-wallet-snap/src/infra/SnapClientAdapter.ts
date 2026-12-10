@@ -7,6 +7,12 @@ import {
   TransactionType,
 } from '@metamask/keyring-api';
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
+import {
+  SNAP_ACCOUNT_TYPE,
+  toAnalyticsOrigin,
+  toAnalyticsStatus,
+  toAnalyticsTransactionType,
+} from '@metamask/snap-networks-utils';
 import type {
   GetClientStatusResult,
   ComponentOrElement,
@@ -16,12 +22,6 @@ import type {
   Json,
 } from '@metamask/snaps-sdk';
 import { DialogType } from '@metamask/snaps-sdk';
-import {
-  SNAP_ACCOUNT_TYPE,
-  toAnalyticsOrigin,
-  toAnalyticsStatus,
-  toAnalyticsTransactionType,
-} from '@metamask/snap-networks-utils';
 
 import type {
   BitcoinAccount,

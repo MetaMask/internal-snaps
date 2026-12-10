@@ -1004,8 +1004,12 @@ describe('TransactionScan', () => {
         origin: 'https://metamask.io',
       });
 
-      expect(mockAnalyticsService.trackSecurityScanCompleted).toHaveBeenCalledTimes(1);
-      expect(mockAnalyticsService.trackSecurityAlertDetected).not.toHaveBeenCalled();
+      expect(
+        mockAnalyticsService.trackSecurityScanCompleted,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        mockAnalyticsService.trackSecurityAlertDetected,
+      ).not.toHaveBeenCalled();
     });
 
     it('tracks security alert when malicious transaction is detected', async () => {

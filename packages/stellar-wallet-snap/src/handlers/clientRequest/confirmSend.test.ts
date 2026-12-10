@@ -1002,11 +1002,8 @@ describe('ConfirmSendHandler', () => {
     });
 
     it('tracks transaction rejected', async () => {
-      const {
-        handler,
-                trackTransactionRejectedSpy,
-        renderConfirmationDialog,
-      } = setup();
+      const { handler, trackTransactionRejectedSpy, renderConfirmationDialog } =
+        setup();
       renderConfirmationDialog.mockResolvedValue(false);
 
       await expect(handler.handle(baseRequest())).rejects.toThrow(
@@ -1031,11 +1028,8 @@ describe('ConfirmSendHandler', () => {
     });
 
     it('tracks transaction submitted after broadcast', async () => {
-      const {
-        handler,
-                trackTransactionSubmittedSpy,
-        sendTransaction,
-      } = setup();
+      const { handler, trackTransactionSubmittedSpy, sendTransaction } =
+        setup();
       await handler.handle(baseRequest());
 
       expect(trackTransactionSubmittedSpy).toHaveBeenCalledWith({

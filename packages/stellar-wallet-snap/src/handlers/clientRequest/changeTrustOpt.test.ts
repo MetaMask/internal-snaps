@@ -799,11 +799,8 @@ describe('ChangeTrustOptHandler', () => {
     });
 
     it('tracks transaction rejected', async () => {
-      const {
-        handler,
-                trackTransactionRejectedSpy,
-        renderConfirmationDialog,
-      } = setup();
+      const { handler, trackTransactionRejectedSpy, renderConfirmationDialog } =
+        setup();
       renderConfirmationDialog.mockResolvedValue(false);
 
       await expect(handler.handle(addRequest)).rejects.toThrow(
@@ -828,11 +825,8 @@ describe('ChangeTrustOptHandler', () => {
     });
 
     it('tracks transaction submitted after broadcast', async () => {
-      const {
-        handler,
-                trackTransactionSubmittedSpy,
-        sendTransaction,
-      } = setup();
+      const { handler, trackTransactionSubmittedSpy, sendTransaction } =
+        setup();
       await handler.handle(addRequest);
 
       expect(trackTransactionSubmittedSpy).toHaveBeenCalledWith({

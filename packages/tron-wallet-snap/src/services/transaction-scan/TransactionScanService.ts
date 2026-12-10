@@ -124,10 +124,7 @@ export class TransactionScanService extends BaseTransactionScanService {
 
       const scan = this.#mapScan(result, options);
 
-      await this.trackScanCompleted(
-        { origin, scope },
-        scan,
-      );
+      await this.trackScanCompleted({ origin, scope }, scan);
 
       return scan;
     } catch (error) {

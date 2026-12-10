@@ -166,7 +166,9 @@ describe('AnalyticsService', () => {
     });
 
     const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
-    expect(call.params.event.properties).not.toHaveProperty('transaction_status');
+    expect(call.params.event.properties).not.toHaveProperty(
+      'transaction_status',
+    );
     expect(call.params.event.properties).not.toHaveProperty('transaction_type');
   });
 
@@ -175,18 +177,15 @@ describe('AnalyticsService', () => {
     // A background job is wallet-internal, not a dapp request.
     ['cron', 'user'],
     ['https://dapp.example.com', 'dapp'],
-  ])(
-    'reports the origin %s as source %s',
-    async (origin, source) => {
-      await analytics.trackTransactionAdded({
-        origin,
-        chainIdCaip: 'tron:728126428',
-      });
+  ])('reports the origin %s as source %s', async (origin, source) => {
+    await analytics.trackTransactionAdded({
+      origin,
+      chainIdCaip: 'tron:728126428',
+    });
 
-      const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
-      expect(call.params.event.properties).toHaveProperty('source', source);
-    },
-  );
+    const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
+    expect(call.params.event.properties).toHaveProperty('source', source);
+  });
 
   it.each(['metamask', 'cron', 'https://dapp.example.com'])(
     'reports the origin %s as referrer',

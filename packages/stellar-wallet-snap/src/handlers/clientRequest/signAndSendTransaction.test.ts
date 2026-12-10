@@ -745,8 +745,7 @@ describe('SignAndSendTransactionHandler', () => {
 
   describe('tracks transaction events', () => {
     it('tracks transaction submitted', async () => {
-      const { handler, request, trackTransactionSubmittedSpy } =
-        setup();
+      const { handler, request, trackTransactionSubmittedSpy } = setup();
       await handler.handle(request);
       expect(trackTransactionSubmittedSpy).toHaveBeenCalledWith({
         chainIdCaip: scope,
