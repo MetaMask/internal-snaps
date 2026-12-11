@@ -31,7 +31,6 @@ import { OnAmountInputHandler } from './handlers/clientRequest/onAmountInput';
 import { SignAndSendTransactionHandler } from './handlers/clientRequest/signAndSendTransaction';
 import { SignProofOfOwnershipHandler } from './handlers/clientRequest/signProofOfOwnership';
 import { SignProofOfOwnershipBatchHandler } from './handlers/clientRequest/signProofOfOwnershipBatch';
-import { pqSignMessage } from './handlers/pqSpike';
 import type { ICronjobRequestHandler } from './handlers/cronjob/api';
 import { BackgroundEventMethod } from './handlers/cronjob/api';
 import {
@@ -46,6 +45,7 @@ import { TrackTransactionHandler } from './handlers/cronjob/trackTransaction';
 import type { IKeyringRequestHandler } from './handlers/keyring';
 import {
   MultichainMethod,
+  PqSignMessageHandler,
   SignAuthEntryHandler,
   SignMessageHandler,
   SignTransactionHandler,
@@ -195,6 +195,13 @@ const signMessageHandler = new SignMessageHandler({
   confirmationUIController,
 });
 
+// Experimental WPN-2717 spike (POC only); see handlers/keyring/pqSignMessage.ts.
+const pqSignMessageHandler = new PqSignMessageHandler({
+  logger,
+  accountResolver,
+  confirmationUIController,
+});
+
 const signAuthEntryHandler = new SignAuthEntryHandler({
   logger,
   accountResolver,
@@ -205,6 +212,7 @@ const keyringMethodHandlers: Record<MultichainMethod, IKeyringRequestHandler> =
   {
     [MultichainMethod.SignTransaction]: signTransactionHandler,
     [MultichainMethod.SignMessage]: signMessageHandler,
+    [MultichainMethod.PqSignMessage]: pqSignMessageHandler,
     [MultichainMethod.SignAuthEntry]: signAuthEntryHandler,
   };
 
@@ -351,8 +359,6 @@ const clientRequestMethodHandlers: Record<
   IClientRequestHandler
 > = {
   [ClientRequestMethod.ChangeTrustOpt]: changeTrustOptHandler,
-  // Experimental WPN-2717 spike (POC only); see handlers/pqSpike.ts.
-  [ClientRequestMethod.PqSignMessage]: { handle: pqSignMessage },
   [ClientRequestMethod.OnAddressInput]: onAddressInputHandler,
   [ClientRequestMethod.OnAmountInput]: onAmountInputHandler,
   [ClientRequestMethod.GetMaxSendableAmount]: getMaxSendableAmountHandler,

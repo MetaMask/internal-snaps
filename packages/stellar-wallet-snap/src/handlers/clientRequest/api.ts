@@ -81,12 +81,6 @@ export const ClientRequestMethod = {
   SignProofOfOwnershipBatch: 'signProofOfOwnershipBatch',
   /** -------------------------------- Stellar Specific -------------------------------- */
   ChangeTrustOpt: 'changeTrustOpt',
-  /**
-   * Experimental WPN-2717 spike (POC branch only): exercises
-   * `@noble/post-quantum` ML-DSA-44 inside the snap runtime. Client-only
-   * (SIP-31) so the extension can invoke it internally without permissions.
-   */
-  PqSignMessage: 'pqSignMessage',
 } as const;
 
 export type ClientRequestMethod =

@@ -10,7 +10,6 @@ import {
   cronjobHandler,
 } from './context';
 import { KEYRING_HANDLER_LOGGER_PREFIX } from './handlers';
-import { pqSignMessage } from './handlers/pqSpike';
 import { logger, withCatchAndThrowSnapError } from './utils';
 
 const keyringLogger = logger.withPrefix(KEYRING_HANDLER_LOGGER_PREFIX);
@@ -21,7 +20,6 @@ export const {
   onUserInput,
   onClientRequest,
   onCronjob,
-  onRpcRequest,
 } = wrapSnapHandlers(
   withCatchAndThrowSnapError,
   {
@@ -31,9 +29,6 @@ export const {
     onClientRequest: async ({ request }) =>
       clientRequestHandler.handle(request),
     onCronjob: async ({ request }) => cronjobHandler.handle(request),
-    // Experimental WPN-2717 spike entrypoint for allowlisted dapp origins
-    // (endowment:rpc); see handlers/pqSpike.ts.
-    onRpcRequest: async ({ request }) => pqSignMessage(request),
   },
     {
       onKeyringRequest: keyringLogger.error.bind(keyringLogger),
