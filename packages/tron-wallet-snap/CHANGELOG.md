@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Uncategorized
+
+- revert(tron): revert my Tron commits and the test coverage series ([#774](https://github.com/MetaMask/internal-snaps/pull/774))
+- chore(tron): hold tronweb protobuf output as unknown in expiration refresher ([#694](https://github.com/MetaMask/internal-snaps/pull/694))
+- chore(tron): hold tronweb protobuf output as unknown in send service ([#693](https://github.com/MetaMask/internal-snaps/pull/693))
+- test(tron): read typed mock calls in confirm transaction request render test ([#704](https://github.com/MetaMask/internal-snaps/pull/704))
+- chore(tron): narrow unknown errors in `sanitizeSensitiveError` ([#690](https://github.com/MetaMask/internal-snaps/pull/690))
+- feat: remove sentry errors from the fetchPolicy reporting ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
+- test(tron): expand cronjob and confirmation view unit test coverage [4/4] ([#769](https://github.com/MetaMask/internal-snaps/pull/769))
+- test(tron): expand handler unit test coverage [3/4] ([#768](https://github.com/MetaMask/internal-snaps/pull/768))
+- test(tron): expand service unit test coverage [2/4] ([#766](https://github.com/MetaMask/internal-snaps/pull/766))
+- test(tron): expand client and utility test coverage [1/4] ([#765](https://github.com/MetaMask/internal-snaps/pull/765))
+- chore(tron): look up known asset icons without the in operator ([#691](https://github.com/MetaMask/internal-snaps/pull/691))
+- chore(tron): type the derived keypair batch results array ([#688](https://github.com/MetaMask/internal-snaps/pull/688))
+- refactor(tron): use `AssetsController` `Asset` directly ([#764](https://github.com/MetaMask/internal-snaps/pull/764))
+- refactor(tron)!: remove deprecated assets code ([#737](https://github.com/MetaMask/internal-snaps/pull/737))
+- chore(deps): bump `@metamask/snaps-sdk` from `^12.0.1` to `^13.1.0` ([#730](https://github.com/MetaMask/internal-snaps/pull/730))
+- Release/26.0.0 ([#724](https://github.com/MetaMask/internal-snaps/pull/724))
+- test(tron): type send service test mocks ([#699](https://github.com/MetaMask/internal-snaps/pull/699))
+- chore(tron): type proof-of-ownership results and tronweb protobuf output ([#692](https://github.com/MetaMask/internal-snaps/pull/692))
+- chore(tron): type settled rejection reasons as `unknown` in snap assets adapter ([#689](https://github.com/MetaMask/internal-snaps/pull/689))
+- chore(tron): parse Price API responses as `unknown` before asserting ([#686](https://github.com/MetaMask/internal-snaps/pull/686))
+- chore(tron): parse Token API responses as `unknown` before asserting ([#687](https://github.com/MetaMask/internal-snaps/pull/687))
+
 ### Fixed
 
 - Quote a Send to an unknown destination against a hardcoded inactive account instead of the Tron zero address, since this breaks some tokens' simulations ([#776](https://github.com/MetaMask/internal-snaps/pull/776))
