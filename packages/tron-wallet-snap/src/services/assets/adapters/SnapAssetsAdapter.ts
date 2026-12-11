@@ -199,7 +199,7 @@ export class SnapAssetsAdapter {
 
     const isInactiveAccount = tronAccountInfoRequest.status === 'rejected';
     if (isInactiveAccount) {
-      const reason: unknown = tronAccountInfoRequest.reason;
+      const { reason } = tronAccountInfoRequest;
       if (!(reason instanceof TrongridAccountNotFoundError)) {
         throw new AssetFetchError('Failed to fetch account info', {
           cause: reason,
@@ -215,7 +215,7 @@ export class SnapAssetsAdapter {
     const trc20BalancesFallback = isInactiveAccount
       ? await this.#trongridApiClient
           .getTrc20BalancesByAddress(scope, account.address)
-          .catch(async (error: unknown) => {
+          .catch(async (error) => {
             await this.#snapClient.trackError(
               new Error('Failed to fetch TRC20 balances for inactive account', {
                 cause: error,
