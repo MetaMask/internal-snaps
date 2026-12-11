@@ -38,6 +38,10 @@
       "types": "./dist/utils/logger/Logger.d.mts",
       "default": "./dist/utils/logger/Logger.mjs"
     },
+    "./crypto": {
+      "types": "./dist/crypto/index.d.mts",
+      "default": "./dist/crypto/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -60,12 +64,14 @@
   "dependencies": {
     "@metamask/assets-controller": "^19.1.0",
     "@metamask/base-data-service": "^2.1.0",
+    "@metamask/cryptography": "^1.1.2",
     "@metamask/keyring-api": "^24.1.0",
     "@metamask/keyring-internal-api": "^12.0.0",
     "@metamask/remote-feature-flag-controller": "^7.0.0",
     "@metamask/snaps-sdk": "^13.1.0",
     "@metamask/superstruct": "^3.4.1",
     "@metamask/utils": "^12.0.2",
+    "@noble/post-quantum": "^0.8.0",
     "async-mutex": "^0.5.0",
     "bignumber.js": "^9.3.1",
     "lodash": "^4.17.21"
