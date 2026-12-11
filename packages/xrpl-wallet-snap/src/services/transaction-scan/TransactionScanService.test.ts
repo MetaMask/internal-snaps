@@ -993,7 +993,7 @@ describe('TransactionScanService', () => {
       });
     });
 
-    it('does not track analytics without an account', async () => {
+    it('does not track analytics when no account is provided', async () => {
       const { service, securityAlertsApiClient, analyticsService } = setup();
       securityAlertsApiClient.scanTransaction.mockResolvedValue(benignResponse);
 
