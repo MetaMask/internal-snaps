@@ -41,21 +41,28 @@ export const KnownCaip19Slip44IdMap: Record<
  * code on a trust line / issued amount.
  *
  * Native `XRP` is not allowed — use slip44 for the native asset.
+ * AMM LP-token codes (`0x03` + 152-bit hash) are not allowed.
+ *
+ * @see https://xrpl.org/docs/concepts/tokens/decentralized-exchange/automated-market-makers#amm-and-lp-tokens
  */
 export const CurrencyCodeStruct = definePattern(
   'CurrencyCode',
-  /^(?:(?!XRP$)[A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|[0-9A-Fa-f]{40})$/u,
+  /^(?:(?!XRP$)[A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|(?!03)[0-9A-Fa-f]{40})$/u,
 );
 
 /**
  * CAIP-19 token asset ID: {chainId}/token:{assetCode}-{issuerAddress}
  *
+ * AMM LP-token currency codes (`0x03` prefix) are rejected so callers cannot
+ * pass LP assets into send / trust-line / balance request params.
+ *
  * @see https://namespaces.chainagnostic.org/xrpl/caip19#trust-line-tokens-token
+ * @see https://xrpl.org/docs/concepts/tokens/decentralized-exchange/automated-market-makers#amm-and-lp-tokens
  */
 export const KnownCaip19IouAssetStruct =
   definePattern<`${KnownCaip2ChainId}/${typeof AssetType.Token}:${string}.${string}`>(
     'KnownCaip19IouAsset',
-    /^xrpl:0\/token:(?!XRP\.)(?:[A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|[0-9A-F]{40})\.r[1-9A-HJ-NP-Za-km-z]{24,34}$/u,
+    /^xrpl:0\/token:(?!XRP\.)(?:[A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|(?!03)[0-9A-F]{40})\.r[1-9A-HJ-NP-Za-km-z]{24,34}$/u,
   );
 
 /**

@@ -18,7 +18,51 @@ import {
 } from '../api/asset';
 import type { KnownCaip2ChainId } from '../api/network';
 import { KnownCaip2ChainIdStruct } from '../api/network';
-import { MAX_IOU_ASSET_CODE_LENGTH } from '../constants';
+import {
+  LP_TOKEN_CURRENCY_PREFIX,
+  MAX_IOU_ASSET_CODE_LENGTH,
+} from '../constants';
+
+/**
+ * Whether a currency code is an XRPL AMM LP token (`0x03` + 152-bit hash).
+ *
+ * Only the special 160-bit hex form is recognized. 3-character codes and
+ * ASCII-padded custom identifiers never match.
+ *
+ * @param assetCode - Currency code from a trust line or CAIP-19 IOU reference.
+ * @returns `true` when the code is a 40-hex LP token currency.
+ * @see https://xrpl.org/docs/concepts/tokens/decentralized-exchange/automated-market-makers#amm-and-lp-tokens
+ */
+export function isLpTokenCurrencyCode(assetCode: string): boolean {
+  return (
+    assetCode.length === MAX_IOU_ASSET_CODE_LENGTH &&
+    assetCode.toUpperCase().startsWith(LP_TOKEN_CURRENCY_PREFIX) &&
+    /^[0-9A-Fa-f]+$/u.test(assetCode)
+  );
+}
+
+/**
+ * Whether a CAIP-19 asset id is an XRPL AMM LP token.
+ *
+ * Uses the currency segment only (before `.issuer`). Does not require the id
+ * to pass {@link KnownCaip19IouAssetStruct}, so persisted LP rows can still be
+ * detected after LP codes are rejected at the API boundary.
+ *
+ * @param assetId - Candidate CAIP-19 asset id.
+ * @returns `true` when the token currency uses the LP `0x03` prefix.
+ */
+export function isLpTokenAssetId(assetId: string): boolean {
+  if (!assetId.includes('/token:')) {
+    return false;
+  }
+  try {
+    const { assetReference } = parseCaipAssetType(assetId);
+    const { assetCode } = parseIouAssetCodeIssuer(assetReference);
+    return isLpTokenCurrencyCode(assetCode);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Canonical trust-line currency code.
@@ -34,10 +78,13 @@ import { MAX_IOU_ASSET_CODE_LENGTH } from '../constants';
  * (for example `RLUSD`). Symbols remain valid only on 3-character codes,
  * which are accepted above.
  *
+ * AMM LP-token codes (`0x03` prefix) are rejected.
+ *
  * @param assetCode - 3-character code, custom identifier, or 160-bit hex code.
  * @returns Code stored on an IOU asset id.
  * @throws {Error} When the code is not a standard 3-character code, a 160-bit
- * hex code, or an alphanumeric custom identifier of 1–20 characters.
+ * hex code, or an alphanumeric custom identifier of 1–20 characters, or when
+ * the code is an LP token currency.
  * @example
  * ```
  * normalizeCurrencyCode('USD');
@@ -46,6 +93,7 @@ import { MAX_IOU_ASSET_CODE_LENGTH } from '../constants';
  * // '524C555344000000000000000000000000000000'
  * ```
  * @see https://xrpl.org/docs/references/protocol/data-types/currency-formats
+ * @see https://xrpl.org/docs/concepts/tokens/decentralized-exchange/automated-market-makers#amm-and-lp-tokens
  */
 export function normalizeCurrencyCode(assetCode: string): string {
   // Native XRP is never an IOU currency code (CAIP uses slip44 instead).
@@ -54,6 +102,9 @@ export function normalizeCurrencyCode(assetCode: string): string {
   }
 
   if (/^[0-9A-Fa-f]{40}$/u.test(assetCode)) {
+    if (isLpTokenCurrencyCode(assetCode)) {
+      throw new Error(`Invalid IOU asset code: ${String(assetCode)}`);
+    }
     return assetCode.toUpperCase();
   }
 
@@ -96,7 +147,8 @@ export function normalizeCurrencyCode(assetCode: string): string {
  * @see https://xrpl.org/docs/references/protocol/data-types/currency-formats
  */
 export function denormalizeCurrencyCode(assetCode: string): string {
-  if (!CurrencyCodeStruct.is(assetCode)) {
+  // LP codes fail {@link CurrencyCodeStruct}; keep an explicit check for clearer errors.
+  if (isLpTokenCurrencyCode(assetCode) || !CurrencyCodeStruct.is(assetCode)) {
     throw new Error(
       `Invalid currency code to denormalize: ${String(assetCode)}`,
     );

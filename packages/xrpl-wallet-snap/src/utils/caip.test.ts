@@ -1,14 +1,18 @@
 import {
   denormalizeCurrencyCode,
-  parseIouAssetCodeIssuer,
+  isLpTokenAssetId,
+  isLpTokenCurrencyCode,
   normalizeCurrencyCode,
-  toLedgerMptIssuanceId,
   normalizeMptIssuanceId,
+  parseIouAssetCodeIssuer,
+  toLedgerMptIssuanceId,
 } from './caip';
 
 const issuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
 const paddedId =
   '000000000000000005FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
+const lpCurrency = '03B20F3A7D26D33C6DA3503E5CCE3E67B102D4D2';
+const lpIssuer = 'rGHt6LT5v9DVaEAmFzj5ciuxuj41ZjLofs';
 
 describe('parseIouAssetCodeIssuer', () => {
   it('splits CODE.issuer', () => {
@@ -24,6 +28,38 @@ describe('parseIouAssetCodeIssuer', () => {
     expect(() =>
       parseIouAssetCodeIssuer('USD-rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh'),
     ).toThrow('Invalid asset reference');
+  });
+});
+
+describe('isLpTokenCurrencyCode', () => {
+  it('detects the AMM LP 0x03-prefixed 160-bit currency', () => {
+    expect(isLpTokenCurrencyCode(lpCurrency)).toBe(true);
+    expect(isLpTokenCurrencyCode(lpCurrency.toLowerCase())).toBe(true);
+  });
+
+  it('rejects standard and ASCII-padded currencies', () => {
+    expect(isLpTokenCurrencyCode('USD')).toBe(false);
+    expect(
+      isLpTokenCurrencyCode('524C555344000000000000000000000000000000'),
+    ).toBe(false);
+    expect(isLpTokenCurrencyCode(`03${'A'.repeat(37)}`)).toBe(false);
+  });
+});
+
+describe('isLpTokenAssetId', () => {
+  it('detects LP CAIP-19 token ids', () => {
+    expect(isLpTokenAssetId(`xrpl:0/token:${lpCurrency}.${lpIssuer}`)).toBe(
+      true,
+    );
+  });
+
+  it('rejects non-LP and non-token ids', () => {
+    expect(
+      isLpTokenAssetId(
+        'xrpl:0/token:524C555344000000000000000000000000000000.rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+      ),
+    ).toBe(false);
+    expect(isLpTokenAssetId('xrpl:0/slip44:144')).toBe(false);
   });
 });
 
@@ -62,6 +98,15 @@ describe('normalizeCurrencyCode', () => {
       'Invalid IOU asset code: XRP',
     );
   });
+
+  it('rejects AMM LP token currencies', () => {
+    expect(() => normalizeCurrencyCode(lpCurrency)).toThrow(
+      `Invalid IOU asset code: ${lpCurrency}`,
+    );
+    expect(() => normalizeCurrencyCode(lpCurrency.toLowerCase())).toThrow(
+      `Invalid IOU asset code: ${lpCurrency.toLowerCase()}`,
+    );
+  });
 });
 
 describe('denormalizeCurrencyCode', () => {
@@ -89,6 +134,12 @@ describe('denormalizeCurrencyCode', () => {
     );
     expect(() => denormalizeCurrencyCode('0'.repeat(40))).toThrow(
       `Invalid currency code to denormalize: ${'0'.repeat(40)}`,
+    );
+  });
+
+  it('rejects AMM LP token currencies', () => {
+    expect(() => denormalizeCurrencyCode(lpCurrency)).toThrow(
+      `Invalid currency code to denormalize: ${lpCurrency}`,
     );
   });
 });
