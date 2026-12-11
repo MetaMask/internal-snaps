@@ -5,7 +5,6 @@ import {
   BtcAccountType,
   BtcScope,
   TransactionStatus,
-  TransactionType,
 } from '@metamask/keyring-api';
 import type { Snap } from '@metamask/snaps-jest';
 import { installSnap } from '@metamask/snaps-jest';
@@ -105,7 +104,10 @@ describe('OnClientRequestHandler', () => {
         chain_id_caip: BtcScope.Regtest,
         message: 'Snap transaction submitted',
         origin: ORIGIN,
-        transaction_type: TransactionType.Send,
+        referrer: ORIGIN,
+        source: 'user',
+        status: 'submitted',
+        transaction_type: 'simpleSend',
         tx_id: transactionId,
       },
     });
@@ -126,8 +128,10 @@ describe('OnClientRequestHandler', () => {
         message: 'Snap transaction finalized',
         chain_id_caip: BtcScope.Regtest,
         account_type: BtcAccountType.P2wpkh,
-        transaction_type: TransactionType.Send,
-        transaction_status: TransactionStatus.Confirmed,
+        referrer: 'cron',
+        source: 'user',
+        status: TransactionStatus.Confirmed,
+        transaction_type: 'simpleSend',
         tx_id: transactionId,
       },
     });

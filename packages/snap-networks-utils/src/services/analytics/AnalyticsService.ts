@@ -1,4 +1,4 @@
-import type { TransactionType } from '@metamask/keyring-api';
+import { TransactionStatus, TransactionType } from '@metamask/keyring-api';
 import type { Json } from '@metamask/snaps-sdk';
 
 import type { TrackErrorFn } from '../../utils/errors';
@@ -7,6 +7,7 @@ import type {
   FetchPolicyService,
 } from '../../utils/fetchPolicy/createFetchPolicy';
 import type { Logger } from '../../utils/logger/Logger';
+import { DEFAULT_METAMASK_ORIGIN } from '../../utils/originPermissions/createOriginPermissions';
 import type { TransactionSecurityProperties } from '../security-alerts/utils';
 
 export const TransactionEventType = {
@@ -24,6 +25,142 @@ export const SecurityEventType = {
   SecurityAlertDetected: 'Security Alert Detected',
   SecurityScanCompleted: 'Security Scan Completed',
 } as const;
+
+/**
+ * Maps a Keyring transaction status onto the `status` values the shared
+ * transaction events use.
+ *
+ * The lifecycle events carry `status`, whose declared values are
+ * `unapproved | submitted | confirmed | dropped | failed | rejected`. The
+ * Keyring enum adds `unconfirmed`, which those events have no value for, so it
+ * is reported as `submitted`: both mean the transaction is on chain but not yet
+ * final.
+ *
+ * @param status - The Keyring transaction status.
+ * @returns The `status` to report on the event.
+ */
+export function toAnalyticsStatus(status: `${TransactionStatus}`): string {
+  switch (status) {
+    case TransactionStatus.Unconfirmed:
+      return TransactionStatus.Submitted;
+    default:
+      return status;
+  }
+}
+
+/**
+ * Maps a Keyring transaction type onto the `transaction_type` value the shared
+ * transaction events declare.
+ *
+ * The EVM clients report `simpleSend` for a plain transfer. The Keyring enum
+ * calls the same operation `send`, and `send` is not one of the values the
+ * shared events declare, so a Snap send was reported under a name the events do
+ * not describe. Every other Keyring value is reported as-is.
+ *
+ * @param transactionType - The Keyring transaction type.
+ * @returns The `transaction_type` to report on the event.
+ */
+export function toAnalyticsTransactionType(
+  transactionType: `${TransactionType}`,
+): string {
+  switch (transactionType) {
+    case TransactionType.Send:
+      return 'simpleSend';
+    default:
+      return transactionType;
+  }
+}
+
+/**
+ * Origin reported for a transaction that a Snap background job discovered
+ * rather than a user or a dapp.
+ */
+export const CRON_ORIGIN = 'cron';
+
+/**
+ * Reports who started a transaction, and the origin it came from.
+ *
+ * The EVM clients classify the origin as `user` when it is MetaMask and `dapp`
+ * otherwise, and report the raw origin as `referrer`. A Snap additionally
+ * reports `cron` for work a background job discovered. That is wallet-internal
+ * rather than a dapp request, so it is reported as `user`: classifying it as
+ * `dapp` would put routine background syncs into dapp attribution.
+ *
+ * `referrer` is always the origin, including for the `metamask` and `cron`
+ * pseudo-origins, matching the EVM clients, which report MetaMask as its own
+ * referrer too.
+ *
+ * @param origin - The origin that triggered the transaction.
+ * @returns The `source` and `referrer` fields to merge into an event.
+ */
+export function toAnalyticsOrigin(origin: string): {
+  source: string;
+  referrer: string;
+} {
+  const isDapp = origin !== DEFAULT_METAMASK_ORIGIN && origin !== CRON_ORIGIN;
+
+  return {
+    source: isDapp ? 'dapp' : 'user',
+    referrer: origin,
+  };
+}
+
+/**
+ * Values reported as `status` on each lifecycle event, before a transaction
+ * reaches a final state.
+ *
+ * The lifecycle events are shared with the EVM clients, which report the
+ * transaction state on every step: `unapproved` on "Transaction Added",
+ * `submitted` on "Transaction Submitted" and so on. A Snap does not track that
+ * state, so it reports the value the step implies instead, which keeps the
+ * events aligned without asking every emitter for a status they do not have.
+ *
+ * These are written as literals rather than `TransactionStatus` members because
+ * the Keyring enum has no `unapproved` or `rejected`, and it is the shared
+ * event values, not the Keyring ones, that the property declares.
+ *
+ * "Transaction Approved" reports `submitted` because `approved` is not one of
+ * the values the shared events declare. It is the only step whose implied value
+ * has to be approximated.
+ */
+const TRANSACTION_EVENT_STATUS = {
+  [TransactionEventType.TransactionAdded]: 'unapproved',
+  [TransactionEventType.TransactionApproved]: 'submitted',
+  [TransactionEventType.TransactionRejected]: 'rejected',
+  [TransactionEventType.TransactionSubmitted]: 'submitted',
+} as const satisfies Record<
+  Exclude<
+    TransactionEventType,
+    typeof TransactionEventType.TransactionFinalized
+  >,
+  string
+>;
+
+/**
+ * Reports the `status` implied by a lifecycle event, for an emitter that builds
+ * its own payload instead of going through {@link AnalyticsService}.
+ *
+ * Returns `undefined` for an event that has no implied status, which is the case
+ * for events outside the transaction lifecycle, such as "Transaction Received".
+ * Those events carry no `status` at all.
+ *
+ * See {@link TRANSACTION_EVENT_STATUS} for why each step has the value it does.
+ *
+ * @param event - The lifecycle event being tracked.
+ * @returns The `status` to report on the event, or `undefined` when it has none.
+ */
+export function toAnalyticsEventStatus(
+  event: Exclude<
+    TransactionEventType,
+    typeof TransactionEventType.TransactionFinalized
+  >,
+): string;
+export function toAnalyticsEventStatus(event: string): string | undefined;
+export function toAnalyticsEventStatus(event: string): string | undefined {
+  return TRANSACTION_EVENT_STATUS[
+    event as keyof typeof TRANSACTION_EVENT_STATUS
+  ];
+}
 
 export type SecurityEventType =
   (typeof SecurityEventType)[keyof typeof SecurityEventType];
@@ -75,7 +212,8 @@ export type TransactionEventProperties = AccountEventProperties & {
 } & TransactionSecurityProperties;
 
 export type TransactionFinalizedEventProperties = TransactionEventProperties & {
-  transactionStatus?: string;
+  /** Final status, in the `status` values the shared transaction events use. */
+  transactionStatus?: `${TransactionStatus}`;
 };
 
 export type SecurityAlertDetectedEventProperties = AccountEventProperties & {
@@ -311,14 +449,15 @@ export class AnalyticsService<
     await this.trackEvent(TransactionEventType.TransactionFinalized, {
       message: 'Snap transaction finalized',
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: accountType,
       chain_id_caip: chainIdCaip,
       ...(transactionStatus === undefined
         ? {}
-        : { transaction_status: transactionStatus }),
+        : { status: toAnalyticsStatus(transactionStatus) }),
       ...(transactionType === undefined
         ? {}
-        : { transaction_type: transactionType }),
+        : { transaction_type: toAnalyticsTransactionType(transactionType) }),
       ...toSecurityEventProperties(securityProperties),
     });
   }
@@ -350,6 +489,7 @@ export class AnalyticsService<
     await this.trackEvent(SecurityEventType.SecurityAlertDetected, {
       message: 'Snap security alert detected',
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: accountType,
       chain_id_caip: chainIdCaip,
       security_alert_response: securityAlertResponse,
@@ -383,6 +523,7 @@ export class AnalyticsService<
     await this.trackEvent(SecurityEventType.SecurityScanCompleted, {
       message: 'Snap security scan completed',
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: accountType,
       chain_id_caip: chainIdCaip,
       scan_status: scanStatus,
@@ -485,7 +626,10 @@ export class AnalyticsService<
    * @param properties.securityAlertDescription - Optional Blockaid description. Omitted when the response has none.
    */
   async #trackTransactionEvent(
-    event: TransactionEventType,
+    event: Exclude<
+      TransactionEventType,
+      typeof TransactionEventType.TransactionFinalized
+    >,
     message: string,
     {
       origin,
@@ -498,11 +642,13 @@ export class AnalyticsService<
     await this.trackEvent(event, {
       message,
       origin,
+      ...toAnalyticsOrigin(origin),
       account_type: accountType,
       chain_id_caip: chainIdCaip,
+      status: TRANSACTION_EVENT_STATUS[event],
       ...(transactionType === undefined
         ? {}
-        : { transaction_type: transactionType }),
+        : { transaction_type: toAnalyticsTransactionType(transactionType) }),
       ...toSecurityEventProperties(securityProperties),
     });
   }

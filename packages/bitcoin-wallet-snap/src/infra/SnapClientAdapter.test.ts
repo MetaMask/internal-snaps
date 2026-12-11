@@ -74,6 +74,8 @@ describe('SnapClientAdapter', () => {
             event: TrackingSnapEvent.TransactionReceived,
             properties: {
               origin: 'metamask',
+              referrer: 'metamask',
+              source: 'user',
               message: 'Snap transaction received',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: 'bip122:p2wpkh',
@@ -119,10 +121,12 @@ describe('SnapClientAdapter', () => {
             event: TrackingSnapEvent.MissedTransactionsDiscovered,
             properties: {
               origin: 'metamask',
+              referrer: 'metamask',
+              source: 'user',
               message: 'Snap discovered missed transaction',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: 'bip122:p2wpkh',
-              transaction_type: 'send',
+              transaction_type: 'simpleSend',
               transaction_hash: 'txid-123',
             },
           },
@@ -132,7 +136,7 @@ describe('SnapClientAdapter', () => {
       expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
-    it('includes transaction_status when provided', async () => {
+    it('includes status when provided', async () => {
       const { snapClient, mockRequest } = setupTest();
 
       const account = mock<BitcoinAccount>({
@@ -160,11 +164,13 @@ describe('SnapClientAdapter', () => {
             event: TrackingSnapEvent.TransactionFinalized,
             properties: {
               origin: 'metamask',
+              referrer: 'metamask',
+              source: 'user',
               message: 'Snap transaction finalized',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: 'bip122:p2wpkh',
-              transaction_type: 'send',
-              transaction_status: 'confirmed',
+              transaction_type: 'simpleSend',
+              status: 'confirmed',
               tx_id: 'txid-123',
             },
           },
@@ -172,7 +178,7 @@ describe('SnapClientAdapter', () => {
       });
     });
 
-    it('omits transaction_status when not provided', async () => {
+    it('reports the status the event implies when no status is provided', async () => {
       const { snapClient, mockRequest } = setupTest();
 
       const account = mock<BitcoinAccount>({
@@ -193,7 +199,7 @@ describe('SnapClientAdapter', () => {
       );
 
       const { properties } = mockRequest.mock.calls[0]?.[0]?.params.event ?? {};
-      expect(properties).not.toHaveProperty('transaction_status');
+      expect(properties).toHaveProperty('status', 'submitted');
     });
 
     it("doesn't throw and logs when building properties fails", async () => {
@@ -279,10 +285,13 @@ describe('SnapClientAdapter', () => {
             event: TrackingSnapEvent.TransactionAdded,
             properties: {
               origin: 'https://dapp.test',
+              referrer: 'https://dapp.test',
+              source: 'dapp',
               message: 'Snap transaction added',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: 'bip122:p2wpkh',
-              transaction_type: 'send',
+              status: 'unapproved',
+              transaction_type: 'simpleSend',
             },
           },
         },
@@ -340,10 +349,13 @@ describe('SnapClientAdapter', () => {
             event: TrackingSnapEvent.TransactionApproved,
             properties: {
               origin: 'metamask',
+              referrer: 'metamask',
+              source: 'user',
               message: 'Snap transaction approved',
               chain_id_caip: 'bip122:000000000933ea01ad0ee984209779ba',
               account_type: 'bip122:p2tr',
-              transaction_type: 'send',
+              status: 'submitted',
+              transaction_type: 'simpleSend',
             },
           },
         },
@@ -401,10 +413,13 @@ describe('SnapClientAdapter', () => {
             event: TrackingSnapEvent.TransactionRejected,
             properties: {
               origin: 'metamask',
+              referrer: 'metamask',
+              source: 'user',
               message: 'Snap transaction rejected',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               account_type: 'bip122:p2wpkh',
-              transaction_type: 'send',
+              status: 'rejected',
+              transaction_type: 'simpleSend',
             },
           },
         },

@@ -11,6 +11,10 @@ export {
 export {
   AnalyticsService,
   SecurityEventType,
+  toAnalyticsEventStatus,
+  toAnalyticsOrigin,
+  toAnalyticsStatus,
+  toAnalyticsTransactionType,
   TransactionEventType,
 } from './services/analytics/AnalyticsService';
 export type {
