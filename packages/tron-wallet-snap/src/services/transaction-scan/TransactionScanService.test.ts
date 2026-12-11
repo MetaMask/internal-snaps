@@ -1169,6 +1169,7 @@ describe('TransactionScanService', () => {
           transactionRawData: createWellFormedTransactionRawData(),
           origin: 'https://example.com',
           scope: Network.Mainnet,
+          account: mockAccount,
           options: ['simulation'],
         }),
       ).toBeNull();
