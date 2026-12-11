@@ -31,7 +31,7 @@ import { OnAmountInputHandler } from './handlers/clientRequest/onAmountInput';
 import { SignAndSendTransactionHandler } from './handlers/clientRequest/signAndSendTransaction';
 import { SignProofOfOwnershipHandler } from './handlers/clientRequest/signProofOfOwnership';
 import { SignProofOfOwnershipBatchHandler } from './handlers/clientRequest/signProofOfOwnershipBatch';
-import { pqSpike } from './handlers/pqSpike';
+import { pqSignMessage } from './handlers/pqSpike';
 import type { ICronjobRequestHandler } from './handlers/cronjob/api';
 import { BackgroundEventMethod } from './handlers/cronjob/api';
 import {
@@ -352,7 +352,7 @@ const clientRequestMethodHandlers: Record<
 > = {
   [ClientRequestMethod.ChangeTrustOpt]: changeTrustOptHandler,
   // Experimental WPN-2717 spike (POC only); see handlers/pqSpike.ts.
-  [ClientRequestMethod.PqSpike]: { handle: pqSpike },
+  [ClientRequestMethod.PqSignMessage]: { handle: pqSignMessage },
   [ClientRequestMethod.OnAddressInput]: onAddressInputHandler,
   [ClientRequestMethod.OnAmountInput]: onAmountInputHandler,
   [ClientRequestMethod.GetMaxSendableAmount]: getMaxSendableAmountHandler,

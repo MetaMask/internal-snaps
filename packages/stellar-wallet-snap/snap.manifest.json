@@ -7,7 +7,7 @@
     "url": "https://github.com/MetaMask/internal-snaps.git"
   },
   "source": {
-    "shasum": "dlP66e6OEeDfC+yjj8ZKflHO1rfrb7uTdLfBFv+mhIA=",
+    "shasum": "KUBBiAtMMBzSFPWLe0MWNwwHO/sTjV7ulJQ4u9A5dAc=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
@@ -38,6 +38,9 @@
         "curve": "ed25519"
       }
     ],
+    "endowment:rpc": {
+      "allowedOrigins": ["http://localhost:8081"]
+    },
     "endowment:network-access": {},
     "snap_manageAccounts": {},
     "snap_manageState": {},

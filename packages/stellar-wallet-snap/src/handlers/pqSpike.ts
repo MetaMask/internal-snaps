@@ -14,21 +14,28 @@ import { getBip32Entropy } from '../utils/snap';
 const PQ_SPIKE_MESSAGE = 'WPN-2717 spike message';
 
 /**
- * Experimental WPN-2717 spike entrypoint, registered as a SIP-31 client
- * request (no endowment needed, internal origin `metamask` only). Not part of
- * the snap's user-facing surface: it exists only to exercise
- * @noble/post-quantum inside the real snap runtime (SES compartment).
+ * Experimental WPN-2717 spike entrypoint. Not part of the snap's user-facing
+ * surface: it exists only to exercise @noble/post-quantum inside the real snap
+ * runtime (SES compartment). Exposed twice: as a SIP-31 client request
+ * (internal origin `metamask`) and as an RPC method for allowlisted dapp
+ * origins (endowment:rpc, localhost test dapp only, POC branch).
  *
- * @param request - The JSON-RPC request. Accepts the method `pqSpike` with no
- * params.
- * @returns `{ ok, publicKeyHex, verified }` on success, or `{ ok: false,
- * error }` when the spike fails.
- * @throws {MethodNotFoundError} If the method is not `pqSpike`.
+ * @param request - The JSON-RPC request. Accepts the method `pqSignMessage`
+ * with optional params `{ message: string }`.
+ * @returns `{ ok, publicKeyHex, signatureHex, verified }` on success, or
+ * `{ ok: false, error }` when the spike fails.
+ * @throws {MethodNotFoundError} If the method is not `pqSignMessage`.
  */
-export async function pqSpike(request: JsonRpcRequest): Promise<Json> {
-  if (request.method !== 'pqSpike') {
+export async function pqSignMessage(request: JsonRpcRequest): Promise<Json> {
+  if (request.method !== 'pqSignMessage') {
     throw ensureError(new MethodNotFoundError());
   }
+
+  const params = request.params as { message?: unknown } | undefined;
+  const messageText =
+    typeof params?.message === 'string' && params.message !== ''
+      ? params.message
+      : PQ_SPIKE_MESSAGE;
 
   try {
     // Reuses the snap's existing entropy permission (m/44'/148', ed25519).
@@ -44,13 +51,14 @@ export async function pqSpike(request: JsonRpcRequest): Promise<Json> {
 
     const entropy = hexToBytes(node.privateKey);
     const { publicKey, secretKey } = deriveMlDsa44Keys(entropy);
-    const message = new TextEncoder().encode(PQ_SPIKE_MESSAGE);
+    const message = new TextEncoder().encode(messageText);
     const signature = signMlDsa44(message, secretKey);
     const verified = verifyMlDsa44(signature, message, publicKey);
 
     return {
       ok: true,
       publicKeyHex: bytesToHex(publicKey),
+      signatureHex: bytesToHex(signature),
       verified,
     };
   } catch (error) {

@@ -86,7 +86,7 @@ export const ClientRequestMethod = {
    * `@noble/post-quantum` ML-DSA-44 inside the snap runtime. Client-only
    * (SIP-31) so the extension can invoke it internally without permissions.
    */
-  PqSpike: 'pqSpike',
+  PqSignMessage: 'pqSignMessage',
 } as const;
 
 export type ClientRequestMethod =
