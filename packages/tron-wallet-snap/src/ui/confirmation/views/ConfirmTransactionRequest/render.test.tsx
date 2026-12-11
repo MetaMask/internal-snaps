@@ -389,7 +389,7 @@ describe('ConfirmTransactionRequest render', () => {
         expect(mockSnapClient.updateInterface).toHaveBeenCalled();
 
         const updateCall = mockSnapClient.updateInterface.mock.calls[0];
-        const contextArg = updateCall?.[2];
+        const contextArg = updateCall?.[2] as any;
         expect(contextArg?.scanFetchStatus).toBe(FetchStatus.Error);
         expect(contextArg?.scan).toBeNull();
       },
@@ -477,13 +477,13 @@ describe('ConfirmTransactionRequest render', () => {
 
       await callRender({ transactionRawData: trc20RawData });
 
-      expect(mockTransactionScanService.scanTransaction).toHaveBeenCalledWith(
-        expect.objectContaining({ transactionRawData: trc20RawData }),
-      );
+      const callArgs = mockTransactionScanService.scanTransaction.mock
+        .calls[0]?.[0] as any;
+      const rawData = callArgs?.transactionRawData;
 
-      expect(trc20RawData.contract[0]?.type).toBe('TriggerSmartContract');
+      expect(rawData?.contract[0]?.type).toBe('TriggerSmartContract');
 
-      const scanParams = extractScanParametersFromTransactionData(trc20RawData);
+      const scanParams = extractScanParametersFromTransactionData(rawData);
       expect(scanParams?.data).toBeDefined();
       expect(scanParams?.data).toMatch(/^0xa9059cbb/u);
     });
