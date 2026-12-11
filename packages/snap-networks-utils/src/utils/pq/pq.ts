@@ -1,13 +1,13 @@
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdfSha256 } from '@metamask/cryptography/hkdf';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 
 /**
  * Experimental post-quantum module for the WPN-2717 spike. Not production code.
  *
- * Seed derivation is spike-local: HKDF-SHA256 over snap entropy with a
- * per-scheme info tag, modeled on the Solana PQ key registry spec style. It is
+ * Seed derivation is spike-local: HKDF-SHA256 (via @metamask/cryptography,
+ * WebCrypto-backed) over snap entropy with a per-scheme info tag, modeled on
+ * the Solana PQ key registry spec style. It is
  * NOT ERC-8499 (which covers SLH-DSA seeds derived from a BIP-39 mnemonic) and
  * NOT the final Solana registry derivation; conformance to either is a
  * separate experiment.
@@ -25,18 +25,18 @@ const HKDF_SALT = new TextEncoder().encode('WPN-2717 PQ spike');
  * Derives a scheme seed from input entropy using HKDF-SHA256 with the given
  * per-scheme info tag.
  *
- * @param entropy - Input entropy bytes.
+ * @param entropy - Input entropy bytes (at least 32 bytes; enforced by
+ * @metamask/cryptography).
  * @param infoTag - Per-scheme HKDF info tag, e.g. `'ml-dsa-44'`.
  * @param length - Seed length in bytes required by the scheme.
  * @returns The derived seed.
  */
-export function derivePqSeed(
+export async function derivePqSeed(
   entropy: Uint8Array,
   infoTag: string,
   length: number,
-): Uint8Array {
-  return hkdf(
-    sha256,
+): Promise<Uint8Array> {
+  return hkdfSha256(
     entropy,
     HKDF_SALT,
     new TextEncoder().encode(infoTag),
@@ -50,12 +50,12 @@ export function derivePqSeed(
  * @param entropy - Input entropy bytes.
  * @returns The keypair.
  */
-export function deriveMlDsa44Keys(entropy: Uint8Array): {
+export async function deriveMlDsa44Keys(entropy: Uint8Array): Promise<{
   publicKey: Uint8Array;
   secretKey: Uint8Array;
-} {
+}> {
   return ml_dsa44.keygen(
-    derivePqSeed(entropy, 'ml-dsa-44', ML_DSA_44_SEED_LENGTH),
+    await derivePqSeed(entropy, 'ml-dsa-44', ML_DSA_44_SEED_LENGTH),
   );
 }
 
@@ -96,12 +96,12 @@ export function verifyMlDsa44(
  * @param entropy - Input entropy bytes.
  * @returns The keypair.
  */
-export function deriveSlhDsaSha2_128sKeys(entropy: Uint8Array): {
+export async function deriveSlhDsaSha2_128sKeys(entropy: Uint8Array): Promise<{
   publicKey: Uint8Array;
   secretKey: Uint8Array;
-} {
+}> {
   return slh_dsa_sha2_128s.keygen(
-    derivePqSeed(entropy, 'slh-dsa-sha2-128s', SLH_DSA_SHA2_128S_SEED_LENGTH),
+    await derivePqSeed(entropy, 'slh-dsa-sha2-128s', SLH_DSA_SHA2_128S_SEED_LENGTH),
   );
 }
 

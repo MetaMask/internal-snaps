@@ -105,7 +105,7 @@ describe('PqSignMessageHandler', () => {
     const result = await handler.handle(buildRequest(mockAccount.id));
 
     // Same derivation as the handler: HKDF over the account seed.
-    const { publicKey, secretKey } = deriveMlDsa44Keys(
+    const { publicKey, secretKey } = await deriveMlDsa44Keys(
       StrKey.decodeEd25519SecretSeed(wallet.secret),
     );
     const signature = signMlDsa44(

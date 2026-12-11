@@ -72,7 +72,7 @@ export class PqSignMessageHandler extends BaseSep43KeyringHandler<
 
     // Same account key material as the ed25519 flow, fed to the PQ derivation.
     const accountSeed = StrKey.decodeEd25519SecretSeed(wallet.secret);
-    const { publicKey, secretKey } = deriveMlDsa44Keys(accountSeed);
+    const { publicKey, secretKey } = await deriveMlDsa44Keys(accountSeed);
     const messageBytes = new TextEncoder().encode(message);
     const signature = signMlDsa44(messageBytes, secretKey);
     verifyMlDsa44(signature, messageBytes, publicKey);
