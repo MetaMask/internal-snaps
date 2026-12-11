@@ -4139,6 +4139,7 @@ __metadata:
     "@metamask/keyring-api": "npm:^24.1.0"
     "@metamask/keyring-snap-sdk": "npm:^10.0.0"
     "@metamask/messenger": "npm:^3.0.0"
+    "@metamask/remote-feature-flag-controller": "npm:^7.0.0"
     "@metamask/snap-networks-utils": "npm:^3.4.0"
     "@metamask/snaps-cli": "npm:^8.4.1"
     "@metamask/snaps-sdk": "npm:^13.1.0"
@@ -4157,7 +4158,6 @@ __metadata:
     typescript: "npm:~5.8.3"
     vite: "npm:^8.3.5"
     vitest: "npm:^5.0.5"
-    vitest-mock-extended: "npm:^5.1.1"
     webpack: "npm:5.107.2"
   languageName: unknown
   linkType: soft

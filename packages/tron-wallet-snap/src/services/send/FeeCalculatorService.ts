@@ -735,67 +735,6 @@ export class FeeCalculatorService {
   }
 
   /**
-   * Available Energy and Bandwidth for the transaction owner.
-   *
-   * Used when callers do not supply them. A failed read fails closed to zero
-   * so the fee is estimated worst-case rather than acting on stale resources.
-   *
-   * @param scope - Network scope.
-   * @param transaction - The transaction whose owner resources are needed.
-   * @returns Available Energy and Bandwidth.
-   */
-  async #getAvailableResources(
-    scope: Network,
-    transaction: Transaction,
-  ): Promise<{ energy: BigNumber; bandwidth: BigNumber }> {
-    const ownerAddress = this.#getTransactionOwnerAddress(transaction);
-
-    if (!ownerAddress) {
-      return { energy: ZERO, bandwidth: ZERO };
-    }
-
-    try {
-      const resources = await this.#tronHttpClient.getAccountResources(
-        scope,
-        this.#toBase58Address(ownerAddress),
-      );
-
-      const energyLimit = resources.EnergyLimit ?? 0;
-      const energyUsed = resources.EnergyUsed ?? 0;
-      const bandwidthLimit =
-        (resources.freeNetLimit ?? 0) + (resources.NetLimit ?? 0);
-      const bandwidthUsed =
-        (resources.freeNetUsed ?? 0) + (resources.NetUsed ?? 0);
-
-      return {
-        energy: BigNumber.max(0, energyLimit - energyUsed),
-        bandwidth: BigNumber.max(0, bandwidthLimit - bandwidthUsed),
-      };
-    } catch (error) {
-      await this.#snapClient.trackError(error as Error);
-      this.#logger.error(
-        { error, ownerAddress },
-        'Failed to fetch account resources; estimating fees worst-case',
-      );
-      return { energy: ZERO, bandwidth: ZERO };
-    }
-  }
-
-  /**
-   * The transaction owner address (hex or Base58), when present.
-   *
-   * @param transaction - The transaction to inspect.
-   * @returns The owner address, if the transaction has one.
-   */
-  #getTransactionOwnerAddress(transaction: Transaction): string | undefined {
-    const value = transaction.raw_data?.contract?.[0]?.parameter?.value as
-      | { owner_address?: string }
-      | undefined;
-
-    return value?.owner_address;
-  }
-
-  /**
    * Assess whether this transaction activates any new accounts.
    *
    * Native TRX and TRC-10 transfers to never-funded addresses create the
@@ -1049,10 +988,8 @@ export class FeeCalculatorService {
    * @param params - The parameters for the fee calculation
    * @param params.scope - The network scope for the transaction
    * @param params.transaction - The transaction (signed or unsigned)
-   * @param params.availableEnergy - Available energy for the transaction owner.
-   * Fetched from the chain when omitted.
-   * @param params.availableBandwidth - Available bandwidth for the transaction
-   * owner. Fetched from the chain when omitted.
+   * @param params.availableEnergy - Available energy from account
+   * @param params.availableBandwidth - Available bandwidth from account
    * @param params.feeLimit - Optional fee limit in SUN to use for fallback energy calculation
    * @param params.skipAccountActivation - Skip recipient activation assessment.
    * Use for quote-only probes whose recipient is not the real destination; the
@@ -1069,8 +1006,8 @@ export class FeeCalculatorService {
   }: {
     scope: Network;
     transaction: Transaction;
-    availableEnergy?: BigNumber;
-    availableBandwidth?: BigNumber;
+    availableEnergy: BigNumber;
+    availableBandwidth: BigNumber;
     feeLimit?: number;
     skipAccountActivation?: boolean;
   }): Promise<ComputeFeeResult> {
@@ -1078,13 +1015,6 @@ export class FeeCalculatorService {
       'Calculating fee for transaction ',
       JSON.stringify(transaction),
     );
-
-    const fetchedResources =
-      availableEnergy === undefined || availableBandwidth === undefined
-        ? await this.#getAvailableResources(scope, transaction)
-        : undefined;
-    const energy = availableEnergy ?? fetchedResources?.energy ?? ZERO;
-    const bandwidth = availableBandwidth ?? fetchedResources?.bandwidth ?? ZERO;
 
     // resources the transaction is expected to consume
     const energyNeeded = await this.#calculateEnergy(
@@ -1120,11 +1050,14 @@ export class FeeCalculatorService {
     } else {
       bandwidthNeeded = this.#calculateBandwidth(transaction);
       const hasEnoughBandwidth =
-        bandwidth.isGreaterThanOrEqualTo(bandwidthNeeded);
+        availableBandwidth.isGreaterThanOrEqualTo(bandwidthNeeded);
       bandwidthToPayInTRX = hasEnoughBandwidth ? ZERO : bandwidthNeeded;
     }
 
-    const energyToPayInTRX = BigNumber.max(energyNeeded.minus(energy), ZERO);
+    const energyToPayInTRX = BigNumber.max(
+      energyNeeded.minus(availableEnergy),
+      ZERO,
+    );
 
     /**
      * First, overages in bandwidth and energy
@@ -1175,9 +1108,9 @@ export class FeeCalculatorService {
     }
 
     /**
-     * Build the fees array - TRX MUST always be first element, even if 0
+     * Build result array - TRX MUST always be first element, even if 0
      */
-    const fees: ComputeFeeResult['fees'] = [
+    const result: ComputeFeeResult = [
       {
         type: FeeType.Base,
         asset: {
@@ -1189,14 +1122,38 @@ export class FeeCalculatorService {
       },
     ];
 
-    return {
-      fees,
-      // Energy and Bandwidth are reported regardless of whether they are
-      // covered by staked resources or paid for in TRX.
-      resources: {
-        energy: energyNeeded.toString(),
-        bandwidth: bandwidthNeeded.toString(),
-      },
-    };
+    /**
+     * Add the estimated energy consumption, regardless of whether it is
+     * covered by staked energy or paid for in TRX.
+     */
+    if (energyNeeded.isGreaterThan(0)) {
+      result.push({
+        type: FeeType.Base,
+        asset: {
+          unit: Networks[scope].energy.symbol,
+          type: Networks[scope].energy.id,
+          amount: energyNeeded.toString(),
+          fungible: true as const,
+        },
+      });
+    }
+
+    /**
+     * Add the estimated bandwidth consumption, regardless of whether it is
+     * covered by free bandwidth or paid for in TRX.
+     */
+    if (bandwidthNeeded.isGreaterThan(0)) {
+      result.push({
+        type: FeeType.Base,
+        asset: {
+          unit: Networks[scope].bandwidth.symbol,
+          type: Networks[scope].bandwidth.id,
+          amount: bandwidthNeeded.toString(),
+          fungible: true as const,
+        },
+      });
+    }
+
+    return result;
   }
 }

@@ -1,11 +1,9 @@
 import { InvalidParamsError } from '@metamask/snaps-sdk';
 import { is } from '@metamask/superstruct';
-import { TronWeb, Types as TronwebTypes } from 'tronweb';
+import { Types as TronwebTypes } from 'tronweb';
 
 import {
-  assertTransactionSignerConsistency,
   assertTransactionStructure,
-  extractTransactionOwnerAddress,
   getTransactionTrxValue,
   TransactionRawDataStruct,
 } from './transaction';
@@ -139,70 +137,5 @@ describe('getTransactionTrxValue', () => {
     };
 
     expect(getTransactionTrxValue(rawData).toString()).toBe('0');
-  });
-});
-
-describe('extractTransactionOwnerAddress', () => {
-  it('returns null when the contract has no owner address', () => {
-    const rawData = buildRawData();
-    rawData.contract[0] = {
-      type: TronwebTypes.ContractType.TransferContract,
-      parameter: {
-        type_url: 'type.googleapis.com/protocol.TransferContract',
-        value: {
-          to_address: '4191bba2f3f6e1c4d5c8e8f5b6a7c8d9e0f1a2b3c4',
-          amount: 1000000,
-        },
-      },
-    } as unknown as (typeof rawData.contract)[number];
-
-    expect(extractTransactionOwnerAddress(rawData)).toBeNull();
-  });
-
-  it('returns null when the owner address cannot be decoded', () => {
-    const rawData = buildRawData();
-    rawData.contract[0] = {
-      type: TronwebTypes.ContractType.TransferContract,
-      parameter: {
-        type_url: 'type.googleapis.com/protocol.TransferContract',
-        value: {
-          owner_address: 'not-a-hex-address',
-          to_address: '4191bba2f3f6e1c4d5c8e8f5b6a7c8d9e0f1a2b3c4',
-          amount: 1000000,
-        },
-      },
-    };
-    const realAddress = TronWeb.address;
-    vi.spyOn(TronWeb, 'address', 'get').mockReturnValue({
-      ...realAddress,
-      fromHex: vi.fn(() => {
-        throw new Error('invalid address');
-      }),
-    });
-
-    expect(extractTransactionOwnerAddress(rawData)).toBeNull();
-  });
-});
-
-describe('assertTransactionSignerConsistency', () => {
-  it('throws when the transaction has no owner address', () => {
-    const rawData = buildRawData();
-    rawData.contract[0] = {
-      type: TronwebTypes.ContractType.TransferContract,
-      parameter: {
-        type_url: 'type.googleapis.com/protocol.TransferContract',
-        value: {
-          to_address: '4191bba2f3f6e1c4d5c8e8f5b6a7c8d9e0f1a2b3c4',
-          amount: 1000000,
-        },
-      },
-    } as unknown as (typeof rawData.contract)[number];
-
-    expect(() =>
-      assertTransactionSignerConsistency(rawData, 'TAddress'),
-    ).toThrow(InvalidParamsError);
-    expect(() =>
-      assertTransactionSignerConsistency(rawData, 'TAddress'),
-    ).toThrow('Transaction is missing owner_address');
   });
 });

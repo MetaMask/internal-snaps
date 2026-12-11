@@ -333,6 +333,25 @@ describe('FeeCalculatorService', () => {
   });
 
   describe('computeFee', () => {
+    const expectedMainnetBandwidthFee = {
+      type: FeeType.Base,
+      asset: {
+        unit: 'BANDWIDTH',
+        type: 'tron:728126428/slip44:bandwidth',
+        amount: '266',
+        fungible: true,
+      },
+    };
+    const expectedMainnetActivationBandwidthFee = {
+      type: FeeType.Base,
+      asset: {
+        unit: 'BANDWIDTH',
+        type: 'tron:728126428/slip44:bandwidth',
+        amount: '100',
+        fungible: true,
+      },
+    };
+
     const mockStakedBandwidth = (
       tronHttpClient: MockTronHttpClient,
       netLimit: number,
@@ -345,6 +364,15 @@ describe('FeeCalculatorService', () => {
         freeNetLimit,
         freeNetUsed: 0,
       });
+    };
+    const expectedMainnetContractBandwidthFee = {
+      type: FeeType.Base,
+      asset: {
+        unit: 'BANDWIDTH',
+        type: 'tron:728126428/slip44:bandwidth',
+        amount: '345',
+        fungible: true,
+      },
     };
 
     describe('TransferContract scenarios (no energy needed)', () => {
@@ -363,128 +391,27 @@ describe('FeeCalculatorService', () => {
 
           // TRX is always first (even if 0), then bandwidth consumption
           // Native transfer: 132 bytes (raw_data_hex / 2) + 134 = 266 bytes
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '0',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '0',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'BANDWIDTH',
+                type: 'tron:728126428/slip44:bandwidth',
+                amount: '266',
+                fungible: true,
+              },
+            },
+          ]);
         });
-      });
-
-      it('fetches account resources including daily free bandwidth when omitted', async () => {
-        await withFeeCalculatorService(
-          async ({ feeCalculatorService, tronHttpClient }) => {
-            const transaction = getTransactionExample('native');
-
-            tronHttpClient.getAccountResources.mockResolvedValue({
-              freeNetLimit: 600,
-              freeNetUsed: 0,
-              NetLimit: 0,
-              NetUsed: 0,
-            });
-
-            const result = await feeCalculatorService.computeFee({
-              scope: Network.Mainnet,
-              transaction,
-            });
-
-            expect(tronHttpClient.getAccountResources).toHaveBeenCalledWith(
-              Network.Mainnet,
-              'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx',
-            );
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0',
-                    fungible: true,
-                  },
-                },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
-          },
-        );
-      });
-
-      it('estimates fees worst-case when fetching account resources fails', async () => {
-        await withFeeCalculatorService(
-          async ({ feeCalculatorService, tronHttpClient, snapClient }) => {
-            const transaction = getTransactionExample('native');
-            const error = new Error('Resource fetch failed');
-
-            tronHttpClient.getAccountResources.mockRejectedValue(error);
-
-            const result = await feeCalculatorService.computeFee({
-              scope: Network.Mainnet,
-              transaction,
-            });
-
-            expect(snapClient.trackError).toHaveBeenCalledWith(error);
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0.266',
-                    fungible: true,
-                  },
-                },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
-          },
-        );
-      });
-
-      it('estimates fees worst-case when transaction has no owner address', async () => {
-        await withFeeCalculatorService(
-          async ({ feeCalculatorService, tronHttpClient }) => {
-            const baseTx = getTransactionExample('native');
-            const transaction = {
-              ...baseTx,
-              raw_data: {
-                ...baseTx.raw_data,
-                contract: [],
-              },
-            } as unknown as Transaction;
-
-            const result = await feeCalculatorService.computeFee({
-              scope: Network.Mainnet,
-              transaction,
-            });
-
-            expect(tronHttpClient.getAccountResources).not.toHaveBeenCalled();
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0.266',
-                    fungible: true,
-                  },
-                },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
-          },
-        );
       });
 
       it('not enough bandwidth', async () => {
@@ -504,20 +431,18 @@ describe('FeeCalculatorService', () => {
           // Bandwidth needed: 266 bytes
           // No bandwidth consumed (since we don't have enough)
           // TRX cost: 266 * 1000 SUN = 266,000 SUN = 0.266 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '0.266',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '0.266',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            expectedMainnetBandwidthFee,
+          ]);
         });
       });
     });
@@ -574,20 +499,26 @@ describe('FeeCalculatorService', () => {
             });
 
             // System contracts should only have TRX (0) and bandwidth, no energy
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '0',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '266',
+                  fungible: true,
+                },
+              },
+            ]);
           });
         },
       );
@@ -610,20 +541,18 @@ describe('FeeCalculatorService', () => {
           // System contracts should only pay for bandwidth in TRX, no energy cost
           // Bandwidth needed: 266 bytes
           // TRX cost: 266 * 1000 SUN = 266,000 SUN = 0.266 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '0.266',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '0.266',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            expectedMainnetBandwidthFee,
+          ]);
         });
       });
     });
@@ -647,20 +576,35 @@ describe('FeeCalculatorService', () => {
           // Energy consumed: 100000, overage: 30000
           // TRX cost: 30000 * 100 SUN = 3,000,000 SUN = 3 TRX
           // Bandwidth: 211 bytes (raw_data_hex / 2) + 134 = 345 bytes
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '3',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '3',
+                fungible: true,
               },
-            ],
-            resources: { energy: '130000', bandwidth: '345' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'ENERGY',
+                type: 'tron:728126428/slip44:energy',
+                amount: '130000',
+                fungible: true,
+              },
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'BANDWIDTH',
+                type: 'tron:728126428/slip44:bandwidth',
+                amount: '345',
+                fungible: true,
+              },
+            },
+          ]);
         });
       });
 
@@ -682,20 +626,35 @@ describe('FeeCalculatorService', () => {
           // Energy: 130000 (hardcoded), available: 30000
           // Energy consumed: 30000, overage: 100000
           // TRX cost: 100000 * 100 SUN = 10,000,000 SUN = 10 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '10',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '10',
+                fungible: true,
               },
-            ],
-            resources: { energy: '130000', bandwidth: '345' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'ENERGY',
+                type: 'tron:728126428/slip44:energy',
+                amount: '130000',
+                fungible: true,
+              },
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'BANDWIDTH',
+                type: 'tron:728126428/slip44:bandwidth',
+                amount: '345',
+                fungible: true,
+              },
+            },
+          ]);
         });
       });
 
@@ -722,20 +681,27 @@ describe('FeeCalculatorService', () => {
           // New behavior: Not enough bandwidth (100 < 345), so ALL bandwidth is paid in TRX
           // Bandwidth TRX cost: 345 * 1000 SUN = 345,000 SUN = 0.345 TRX
           // Total TRX cost: 3.345 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '3.345',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '3.345',
+                fungible: true,
               },
-            ],
-            resources: { energy: '130000', bandwidth: '345' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'ENERGY',
+                type: 'tron:728126428/slip44:energy',
+                amount: '130000',
+                fungible: true,
+              },
+            },
+            expectedMainnetContractBandwidthFee,
+          ]);
         });
       });
 
@@ -759,20 +725,27 @@ describe('FeeCalculatorService', () => {
           // New behavior: Not enough bandwidth (100 < 345), so ALL bandwidth is paid in TRX
           // Bandwidth TRX cost: 345 * 1000 SUN = 345,000 SUN = 0.345 TRX
           // Total: 10.345 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '10.345',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '10.345',
+                fungible: true,
               },
-            ],
-            resources: { energy: '130000', bandwidth: '345' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'ENERGY',
+                type: 'tron:728126428/slip44:energy',
+                amount: '130000',
+                fungible: true,
+              },
+            },
+            expectedMainnetContractBandwidthFee,
+          ]);
         });
       });
     });
@@ -793,20 +766,18 @@ describe('FeeCalculatorService', () => {
 
           // Should only have TRX cost, no zero amount fees
           // 266 bandwidth * 1000 SUN = 266,000 SUN = 0.266 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '0.266',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '0.266',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            expectedMainnetBandwidthFee,
+          ]);
         });
       });
 
@@ -823,20 +794,26 @@ describe('FeeCalculatorService', () => {
             availableBandwidth,
           });
 
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:2494104990/slip44:195',
-                  amount: '0',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:2494104990/slip44:195',
+                amount: '0',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'BANDWIDTH',
+                type: 'tron:2494104990/slip44:bandwidth',
+                amount: '266',
+                fungible: true,
+              },
+            },
+          ]);
         });
       });
 
@@ -874,20 +851,35 @@ describe('FeeCalculatorService', () => {
             // Energy consumed: 100000, overage: 30000
             // TRX cost: 30000 * 100 SUN = 3,000,000 SUN = 3 TRX
             // Bandwidth: 345 bytes consumed
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '3',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '3',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '130000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '130000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -925,20 +917,27 @@ describe('FeeCalculatorService', () => {
             // New behavior: Not enough bandwidth (100 < 345), so ALL bandwidth is paid in TRX
             // Bandwidth TRX cost: 345 * 1000 SUN = 345,000 SUN = 0.345 TRX
             // Total TRX cost: 3.345 TRX
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '3.345',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '3.345',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '130000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '130000',
+                  fungible: true,
+                },
+              },
+              expectedMainnetContractBandwidthFee,
+            ]);
           },
         );
       });
@@ -956,20 +955,26 @@ describe('FeeCalculatorService', () => {
             availableBandwidth,
           });
 
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '0',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '0',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'BANDWIDTH',
+                type: 'tron:728126428/slip44:bandwidth',
+                amount: '266',
+                fungible: true,
+              },
+            },
+          ]);
         });
       });
     });
@@ -1000,20 +1005,18 @@ describe('FeeCalculatorService', () => {
               availableBandwidth,
             });
 
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '100' },
-            });
+              },
+              expectedMainnetActivationBandwidthFee,
+            ]);
           },
         );
       });
@@ -1049,20 +1052,18 @@ describe('FeeCalculatorService', () => {
               availableBandwidth: BigNumber(1000000),
             });
 
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '100' },
-            });
+              },
+              expectedMainnetActivationBandwidthFee,
+            ]);
           },
         );
       });
@@ -1086,20 +1087,17 @@ describe('FeeCalculatorService', () => {
               availableBandwidth: BigNumber(600),
             });
 
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1.1',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1.1',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '0' },
-            });
+              },
+            ]);
           },
         );
       });
@@ -1171,20 +1169,26 @@ describe('FeeCalculatorService', () => {
             expect(
               trongridApiClient.getAccountInfoByAddress,
             ).not.toHaveBeenCalled();
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '0',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '266',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1212,20 +1216,17 @@ describe('FeeCalculatorService', () => {
               availableBandwidth,
             });
 
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1.1',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1.1',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '0' },
-            });
+              },
+            ]);
           },
         );
       });
@@ -1249,20 +1250,18 @@ describe('FeeCalculatorService', () => {
               availableBandwidth: BigNumber(1000000),
             });
 
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '100' },
-            });
+              },
+              expectedMainnetActivationBandwidthFee,
+            ]);
           },
         );
       });
@@ -1288,20 +1287,26 @@ describe('FeeCalculatorService', () => {
             });
 
             // Should have TRX first (0 since no activation fee), then bandwidth consumption
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '0',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '266',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1333,20 +1338,35 @@ describe('FeeCalculatorService', () => {
             });
 
             // Should have TRX first (0), then energy and bandwidth consumption
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '0',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '130000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '130000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
 
             // getAccountInfoByAddress should not have been called for TRC20
             expect(
@@ -1385,20 +1405,35 @@ describe('FeeCalculatorService', () => {
             // Available energy: 50,000
             // Energy consumed: 50,000, overage: 50,000
             // TRX cost: 50,000 * 100 SUN = 5,000,000 SUN = 5 TRX
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '5',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '5',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '100000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '100000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1427,20 +1462,35 @@ describe('FeeCalculatorService', () => {
             // Available energy: 30,000
             // Energy consumed: 30,000, overage: 100,000
             // TRX cost: 100,000 * 100 SUN = 10,000,000 SUN = 10 TRX
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '10',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '10',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '130000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '130000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1467,7 +1517,7 @@ describe('FeeCalculatorService', () => {
 
             // Simulation FAILED → fallback 130000 energy, all owed by user
             // TRX cost: 130000 * 100 SUN / 1,000,000 = 13 TRX
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -1556,20 +1606,35 @@ describe('FeeCalculatorService', () => {
             // Available energy: 50,000
             // Energy consumed: 50,000, overage: 15,000
             // TRX cost: 15,000 * 100 SUN = 1,500,000 SUN = 1.5 TRX
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1.5',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1.5',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '65000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '65000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1599,20 +1664,26 @@ describe('FeeCalculatorService', () => {
             // Should use the actual simulation result (0 energy), not fall back
             // Energy consumed: 0 from available, no overage
             // TRX is 0 but still first
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '0',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '0',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1646,20 +1717,35 @@ describe('FeeCalculatorService', () => {
             // Available energy: 20,000
             // Energy consumed: 20,000, overage: 30,000
             // TRX cost: 30,000 * 100 SUN = 3,000,000 SUN = 3 TRX
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '3',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '3',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '50000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '50000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1703,20 +1789,35 @@ describe('FeeCalculatorService', () => {
             // TRX cost: 10,000 * 420 SUN / 1,000,000 = 4.2 TRX
             // But getEnergyFee is missing from chain params, so it uses fallback 100 SUN
             // TRX cost: 10,000 * 100 SUN / 1,000,000 = 1 TRX
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '1',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '1',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '10000', bandwidth: '345' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'ENERGY',
+                  type: 'tron:728126428/slip44:energy',
+                  amount: '10000',
+                  fungible: true,
+                },
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '345',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -1758,7 +1859,7 @@ describe('FeeCalculatorService', () => {
 
             // User pays 50% of 80000 = 40000 energy
             // TRX cost: 40000 * 100 SUN = 4,000,000 SUN = 4 TRX
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -1807,7 +1908,7 @@ describe('FeeCalculatorService', () => {
 
             // User pays 50000 energy (100000 - 50000 cap)
             // TRX cost: 50000 * 100 SUN = 5,000,000 SUN = 5 TRX
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -1844,7 +1945,7 @@ describe('FeeCalculatorService', () => {
 
             // User pays 100% of 80000 energy
             // TRX cost: 80000 * 100 SUN = 8,000,000 SUN = 8 TRX
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -1884,7 +1985,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // User pays 100% (default when consume_user_resource_percent is missing)
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -1924,7 +2025,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // User pays 100% (no subsidy when origin_energy_limit is 0/missing)
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -1963,7 +2064,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // User pays 100% (fallback on error)
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2010,7 +2111,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // User pays 0 energy, only bandwidth
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2050,7 +2151,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // User pays 100%
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2101,7 +2202,7 @@ describe('FeeCalculatorService', () => {
             // User needs 50000 (after 50% sharing)
             // User has 30000 staked, burns TRX for 20000
             // TRX cost: 20000 * 100 SUN = 2,000,000 SUN = 2 TRX
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2112,7 +2213,15 @@ describe('FeeCalculatorService', () => {
             });
 
             // Energy consumed from staking
-            expect(result.resources.energy).toBe('50000');
+            expect(result[1]).toStrictEqual({
+              type: FeeType.Base,
+              asset: {
+                unit: 'ENERGY',
+                type: 'tron:728126428/slip44:energy',
+                amount: '50000',
+                fungible: true,
+              },
+            });
           },
         );
       });
@@ -2156,7 +2265,7 @@ describe('FeeCalculatorService', () => {
 
               // User pays 70000 energy (100000 - 30000 deployer available)
               // TRX cost: 70000 * 100 SUN = 7,000,000 SUN = 7 TRX
-              expect(result.fees[0]).toStrictEqual({
+              expect(result[0]).toStrictEqual({
                 type: FeeType.Base,
                 asset: {
                   unit: 'TRX',
@@ -2207,7 +2316,7 @@ describe('FeeCalculatorService', () => {
 
               // User pays 50000 energy (capped by origin_energy_limit, not deployer available)
               // TRX cost: 50000 * 100 SUN = 5,000,000 SUN = 5 TRX
-              expect(result.fees[0]).toStrictEqual({
+              expect(result[0]).toStrictEqual({
                 type: FeeType.Base,
                 asset: {
                   unit: 'TRX',
@@ -2250,7 +2359,7 @@ describe('FeeCalculatorService', () => {
 
               // Can't verify deployer energy, so user pays 100%
               // TRX cost: 80000 * 100 SUN = 8,000,000 SUN = 8 TRX
-              expect(result.fees[0]).toStrictEqual({
+              expect(result[0]).toStrictEqual({
                 type: FeeType.Base,
                 asset: {
                   unit: 'TRX',
@@ -2300,7 +2409,7 @@ describe('FeeCalculatorService', () => {
 
               // Can't verify deployer energy, so user pays 100%
               // TRX cost: 80000 * 100 SUN = 8,000,000 SUN = 8 TRX
-              expect(result.fees[0]).toStrictEqual({
+              expect(result[0]).toStrictEqual({
                 type: FeeType.Base,
                 asset: {
                   unit: 'TRX',
@@ -2381,7 +2490,7 @@ describe('FeeCalculatorService', () => {
 
               // Deployer claims 100% but has 0 energy, so user pays 100%
               // TRX cost: 80000 * 100 SUN = 8,000,000 SUN = 8 TRX
-              expect(result.fees[0]).toStrictEqual({
+              expect(result[0]).toStrictEqual({
                 type: FeeType.Base,
                 asset: {
                   unit: 'TRX',
@@ -2426,7 +2535,7 @@ describe('FeeCalculatorService', () => {
 
               // Deployer has 0 available energy (no EnergyLimit field)
               // User pays 80000 - 0 = 80000 (all of it)
-              expect(result.fees[0]).toStrictEqual({
+              expect(result[0]).toStrictEqual({
                 type: FeeType.Base,
                 asset: {
                   unit: 'TRX',
@@ -2485,20 +2594,26 @@ describe('FeeCalculatorService', () => {
               availableBandwidth,
             });
 
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '9999',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '9999',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '266' },
-            });
+              },
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'BANDWIDTH',
+                  type: 'tron:728126428/slip44:bandwidth',
+                  amount: '266',
+                  fungible: true,
+                },
+              },
+            ]);
           },
         );
       });
@@ -2518,7 +2633,7 @@ describe('FeeCalculatorService', () => {
               availableBandwidth: BigNumber(1000000),
             });
 
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2548,7 +2663,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // Bandwidth: 266 * 1000 SUN = 0.266 TRX + 9999 TRX upgrade = 9999.266 TRX
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2577,7 +2692,7 @@ describe('FeeCalculatorService', () => {
               availableBandwidth: BigNumber(1000000),
             });
 
-            expect(result.fees[0]?.asset.amount).toBe('5000');
+            expect(result[0]?.asset.amount).toBe('5000');
           },
         );
       });
@@ -2591,7 +2706,7 @@ describe('FeeCalculatorService', () => {
             availableBandwidth: BigNumber(1000000),
           });
 
-          expect(result.fees[0]?.asset.amount).toBe('0');
+          expect(result[0]?.asset.amount).toBe('0');
         });
       });
 
@@ -2614,7 +2729,7 @@ describe('FeeCalculatorService', () => {
 
             // Enough bandwidth so we never need getTransactionFee; upgrade fee
             // still discloses the default burn via fallback.
-            expect(result.fees[0]?.asset.amount).toBe('9999');
+            expect(result[0]?.asset.amount).toBe('9999');
           },
         );
       });
@@ -2650,20 +2765,26 @@ describe('FeeCalculatorService', () => {
           });
 
           // TRX: 1 (memo fee), bandwidth consumed
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '1',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '1',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'BANDWIDTH',
+                type: 'tron:728126428/slip44:bandwidth',
+                amount: '266',
+                fungible: true,
+              },
+            },
+          ]);
         });
       });
 
@@ -2684,20 +2805,18 @@ describe('FeeCalculatorService', () => {
           });
 
           // Bandwidth cost: 266 * 1000 SUN = 0.266 TRX + 1 TRX memo = 1.266 TRX
-          expect(result).toStrictEqual({
-            fees: [
-              {
-                type: FeeType.Base,
-                asset: {
-                  unit: 'TRX',
-                  type: 'tron:728126428/slip44:195',
-                  amount: '1.266',
-                  fungible: true,
-                },
+          expect(result).toStrictEqual([
+            {
+              type: FeeType.Base,
+              asset: {
+                unit: 'TRX',
+                type: 'tron:728126428/slip44:195',
+                amount: '1.266',
+                fungible: true,
               },
-            ],
-            resources: { energy: '0', bandwidth: '266' },
-          });
+            },
+            expectedMainnetBandwidthFee,
+          ]);
         });
       });
 
@@ -2728,20 +2847,18 @@ describe('FeeCalculatorService', () => {
             });
 
             // 1 TRX activation + 1 TRX memo = 2 TRX, 100 create-account Bandwidth
-            expect(result).toStrictEqual({
-              fees: [
-                {
-                  type: FeeType.Base,
-                  asset: {
-                    unit: 'TRX',
-                    type: 'tron:728126428/slip44:195',
-                    amount: '2',
-                    fungible: true,
-                  },
+            expect(result).toStrictEqual([
+              {
+                type: FeeType.Base,
+                asset: {
+                  unit: 'TRX',
+                  type: 'tron:728126428/slip44:195',
+                  amount: '2',
+                  fungible: true,
                 },
-              ],
-              resources: { energy: '0', bandwidth: '100' },
-            });
+              },
+              expectedMainnetActivationBandwidthFee,
+            ]);
           },
         );
       });
@@ -2760,7 +2877,7 @@ describe('FeeCalculatorService', () => {
           });
 
           // No memo fee, TRX should be 0
-          expect(result.fees[0]?.asset.amount).toBe('0');
+          expect(result[0]?.asset.amount).toBe('0');
         });
       });
 
@@ -2781,7 +2898,7 @@ describe('FeeCalculatorService', () => {
           });
 
           // No memo fee, TRX should be 0
-          expect(result.fees[0]?.asset.amount).toBe('0');
+          expect(result[0]?.asset.amount).toBe('0');
         });
       });
 
@@ -2811,7 +2928,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // 1 TRX memo fee on top of energy (fully covered by staked)
-            expect(result.fees[0]).toStrictEqual({
+            expect(result[0]).toStrictEqual({
               type: FeeType.Base,
               asset: {
                 unit: 'TRX',
@@ -2888,7 +3005,7 @@ describe('FeeCalculatorService', () => {
             });
 
             // Cached floor: 266 bytes * 2000 SUN / 1e6 = 0.532 TRX
-            expect(result.fees[0]?.asset.amount).toBe('0.532');
+            expect(result[0]?.asset.amount).toBe('0.532');
             expect(
               trongridApiClient.peekCachedChainParameters,
             ).toHaveBeenCalledWith(Network.Mainnet);
@@ -3043,129 +3160,6 @@ describe('FeeCalculatorService', () => {
           },
         );
       });
-    });
-  });
-
-  describe('coverage edge cases', () => {
-    it('includes actual signature bytes for signed transactions', async () => {
-      await withFeeCalculatorService(async ({ feeCalculatorService }) => {
-        const transaction = {
-          ...getTransactionExample('native'),
-          signature: ['ab'.repeat(65), 'cd'.repeat(65)],
-        } as Transaction;
-
-        const result = await feeCalculatorService.computeFee({
-          scope: Network.Mainnet,
-          transaction,
-          availableEnergy: ZERO,
-          availableBandwidth: BigNumber(1_000_000),
-        });
-
-        // 132 raw bytes + 130 signature bytes + 64 + 5 protobuf overhead.
-        expect(result.resources.bandwidth).toBe('331');
-      });
-    });
-
-    it('warns and uses a conservative estimate for unknown contract types', async () => {
-      await withFeeCalculatorService(async ({ feeCalculatorService }) => {
-        const base = getTransactionExample('native');
-        const transaction = {
-          ...base,
-          raw_data: {
-            ...base.raw_data,
-            contract: [
-              {
-                type: 'MysteryContract',
-                parameter: {
-                  value: { owner_address: `41${'a'.repeat(40)}` },
-                },
-              },
-            ],
-          },
-        } as unknown as Transaction;
-
-        const result = await feeCalculatorService.computeFee({
-          scope: Network.Mainnet,
-          transaction,
-          availableEnergy: ZERO,
-          availableBandwidth: BigNumber(1_000_000),
-        });
-
-        expect(mockLogger.warn).toHaveBeenCalledWith(
-          '[💸 FeeCalculatorService]',
-          'Unknown contract type: MysteryContract, using conservative estimate',
-        );
-        expect(result.resources.energy).toBe('130000');
-      });
-    });
-
-    it('falls back to a conservative estimate when the contract has no data', async () => {
-      await withFeeCalculatorService(async ({ feeCalculatorService }) => {
-        const base = getTransactionExample('trc20');
-        const transaction = {
-          ...base,
-          raw_data: {
-            ...base.raw_data,
-            contract: [
-              {
-                type: 'TriggerSmartContract',
-                parameter: {
-                  value: {
-                    owner_address: `41${'a'.repeat(40)}`,
-                    contract_address: `41${'b'.repeat(40)}`,
-                  },
-                },
-              },
-            ],
-          },
-        } as unknown as Transaction;
-
-        const result = await feeCalculatorService.computeFee({
-          scope: Network.Mainnet,
-          transaction,
-          availableEnergy: ZERO,
-          availableBandwidth: BigNumber(1_000_000),
-        });
-
-        expect(mockLogger.warn).toHaveBeenCalledWith(
-          '[💸 FeeCalculatorService]',
-          'No data field found in contract, using fallback',
-        );
-        expect(result.resources.energy).toBe('130000');
-      });
-    });
-
-    it('returns the activation burn when the sender address is unknown', async () => {
-      await withFeeCalculatorService(
-        async ({ feeCalculatorService, tronHttpClient }) => {
-          const result = await feeCalculatorService.getAccountActivationFee({
-            scope: Network.Mainnet,
-            toAddress: undefined,
-            senderAddress: undefined,
-          });
-
-          expect(tronHttpClient.getAccountResources).not.toHaveBeenCalled();
-          expect(result.trxFee.toString()).toBe('1.1');
-        },
-      );
-    });
-
-    it('keeps an unconvertible sender address for the resource lookup', async () => {
-      await withFeeCalculatorService(
-        async ({ feeCalculatorService, tronHttpClient }) => {
-          const result = await feeCalculatorService.getAccountActivationFee({
-            scope: Network.Mainnet,
-            toAddress: undefined,
-            senderAddress: 'not-hex',
-          });
-
-          expect(tronHttpClient.getAccountResources).toHaveBeenCalledWith(
-            Network.Mainnet,
-            'not-hex',
-          );
-          expect(result.trxFee.toString()).toBe('1.1');
-        },
-      );
     });
   });
 });

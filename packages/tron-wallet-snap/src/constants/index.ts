@@ -1,3 +1,4 @@
+import type { CaipAssetType } from '@metamask/keyring-api';
 import { InvalidParamsError } from '@metamask/snaps-sdk';
 import { BigNumber } from 'bignumber.js';
 
@@ -24,7 +25,14 @@ export const FEE_LIMIT = 101_000_000;
  */
 export const FALLBACK_FEE = 37_000_000;
 
-export const NULL_ADDRESS = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
+/**
+ * Destination used to quote a send whose recipient is not known yet. The Tron
+ * zero address cannot be used because token contracts, USDT in particular,
+ * reject transfers to it and the fee simulation reverts. This is a generated
+ * Mainnet address with no account and no transactions, so it stays inactive
+ * and prices the transfer as a first-time recipient.
+ */
+export const INACTIVE_ACCOUNT_ADDRESS = 'TRyXGPbtYou2SjEki7Bk9NYF8BFRrFv7mu';
 export const CONSENSYS_SR_NODE_ADDRESS = 'TVMwGfdDz58VvM7yTzGMWWSHsmofSxa9jH';
 
 /**
@@ -438,3 +446,43 @@ export const Networks = {
     maximumEnergy: TokenMetadata[KnownCaip19Id.MaximumEnergyShasta],
   },
 } as const;
+
+export const SNAP_OWNED_ASSETS: readonly CaipAssetType[] = [
+  KnownCaip19Id.TrxStakedForBandwidthMainnet,
+  KnownCaip19Id.TrxStakedForBandwidthNile,
+  KnownCaip19Id.TrxStakedForBandwidthShasta,
+  KnownCaip19Id.TrxStakedForEnergyMainnet,
+  KnownCaip19Id.TrxStakedForEnergyNile,
+  KnownCaip19Id.TrxStakedForEnergyShasta,
+  KnownCaip19Id.TrxReadyForWithdrawalMainnet,
+  KnownCaip19Id.TrxReadyForWithdrawalNile,
+  KnownCaip19Id.TrxReadyForWithdrawalShasta,
+  KnownCaip19Id.TrxStakingRewardsMainnet,
+  KnownCaip19Id.TrxStakingRewardsNile,
+  KnownCaip19Id.TrxStakingRewardsShasta,
+  KnownCaip19Id.TrxInLockPeriodMainnet,
+  KnownCaip19Id.TrxInLockPeriodNile,
+  KnownCaip19Id.TrxInLockPeriodShasta,
+  KnownCaip19Id.BandwidthMainnet,
+  KnownCaip19Id.BandwidthNile,
+  KnownCaip19Id.BandwidthShasta,
+  KnownCaip19Id.MaximumBandwidthMainnet,
+  KnownCaip19Id.MaximumBandwidthNile,
+  KnownCaip19Id.MaximumBandwidthShasta,
+  KnownCaip19Id.EnergyMainnet,
+  KnownCaip19Id.EnergyNile,
+  KnownCaip19Id.EnergyShasta,
+  KnownCaip19Id.MaximumEnergyMainnet,
+  KnownCaip19Id.MaximumEnergyNile,
+  KnownCaip19Id.MaximumEnergyShasta,
+];
+
+/** @deprecated Use {@link SNAP_OWNED_ASSETS} instead. */
+export const SPECIAL_ASSETS = SNAP_OWNED_ASSETS;
+
+export const ESSENTIAL_ASSETS: string[] = [
+  KnownCaip19Id.TrxMainnet,
+  KnownCaip19Id.TrxNile,
+  KnownCaip19Id.TrxShasta,
+  ...SNAP_OWNED_ASSETS,
+];

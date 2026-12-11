@@ -319,7 +319,7 @@ export class TransactionExpirationRefresherService {
       ...transaction,
       raw_data: rawData,
     };
-    const transactionPb: unknown =
+    const transactionPb =
       tronWeb.utils.transaction.txJsonToPb(refreshedTransaction);
 
     return {

@@ -44,7 +44,6 @@ export const ConfirmSignTransaction = ({
     scan,
     scanFetchStatus,
     fees,
-    resources,
     tokenPrices,
     tokenPricesFetchStatus,
     isInsufficientBalance,
@@ -177,7 +176,6 @@ export const ConfirmSignTransaction = ({
           {/* Fees */}
           <Fees
             fees={fees}
-            resources={resources}
             preferences={preferences}
             tokenPrices={tokenPrices}
             tokenPricesFetchStatus={tokenPricesFetchStatus}

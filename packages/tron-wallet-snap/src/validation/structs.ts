@@ -116,21 +116,6 @@ export const GetAccounBalancesResponseStruct = record(
   object({
     amount: PositiveNumberStringStruct,
     unit: string(),
-    metadata: optional(
-      object({
-        energy: optional(object({ available: string(), limit: string() })),
-        bandwidth: optional(object({ available: string(), limit: string() })),
-        staking: optional(
-          object({
-            energy: string(),
-            bandwidth: string(),
-            rewards: string(),
-            inLockPeriod: string(),
-            readyForWithdrawal: string(),
-          }),
-        ),
-      }),
-    ),
   }),
 );
 

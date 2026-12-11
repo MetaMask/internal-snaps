@@ -10,10 +10,7 @@ import { computeAddress } from 'ethers';
 import { TronWeb } from 'tronweb';
 import type { MockedFunction } from 'vitest';
 
-import {
-  createTronBip44AddressDeriver,
-  createTronBip44KeypairDeriver,
-} from './deriveTronFromCoinTypeNode';
+import { createTronBip44AddressDeriver } from './deriveTronFromCoinTypeNode';
 
 // `TronWeb.address` is a getter that returns a new object on every read.
 const realAddress = TronWeb.address;
@@ -130,25 +127,5 @@ describe('createTronBip44AddressDeriver', () => {
     await expect(
       createTronBip44AddressDeriver({} as JsonBIP44Node),
     ).rejects.toThrow('unexpected parse failure');
-  });
-
-  it('throws a sanitized error when the keypair node lacks a public key', async () => {
-    const mockChangeNode = {
-      derive: vi.fn().mockResolvedValue({
-        privateKey: '0xabc',
-        publicKey: undefined,
-      }),
-    };
-    const mockCoinTypeNode = {
-      derive: vi.fn().mockResolvedValue(mockChangeNode),
-    };
-
-    vi.spyOn(BIP44Node, 'fromJSON').mockResolvedValue(
-      mockCoinTypeNode as never,
-    );
-
-    const derive = await createTronBip44KeypairDeriver({} as JsonBIP44Node);
-
-    await expect(derive(0)).rejects.toThrow(SANITIZED_DERIVATION_ERROR);
   });
 });
