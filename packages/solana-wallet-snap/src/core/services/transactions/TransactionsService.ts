@@ -1,19 +1,19 @@
+import type { Asset } from '@metamask/assets-controller';
 import { KeyringEvent } from '@metamask/keyring-api';
 import type { Transaction } from '@metamask/keyring-api';
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import type { ExtendedKeyringAccount } from '@metamask/snap-networks-utils';
+import { parseCaipAssetType } from '@metamask/utils';
 import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { TOKEN_2022_PROGRAM_ADDRESS } from '@solana-program/token-2022';
 import type { Address, Commitment, Signature, Slot } from '@solana/kit';
 import { address as asAddress, signature as asSignature } from '@solana/kit';
 import { get, groupBy } from 'lodash';
 
-import type { AssetEntity } from '../../../entities';
 import { MAX_SUPPORTED_TRANSACTION_VERSION } from '../../constants/solana';
 import type { Network } from '../../constants/solana';
 import type { SolanaTransaction } from '../../types/solana';
 import { trackError } from '../../utils/errors';
-import { tokenAddressToCaip19 } from '../../utils/tokenAddressToCaip19';
 import type { AccountsService } from '../accounts';
 import type { AssetsService } from '../assets/AssetsService';
 import type { SolanaConnection } from '../connection';
@@ -80,12 +80,12 @@ export class TransactionsService {
    * @returns The transactions for the given assets.
    */
   async fetchAssetsTransactions(
-    assets: AssetEntity[],
+    assets: { accountId: string; asset: Asset }[],
     options?: {
       limit?: number;
     },
   ): Promise<Transaction[]> {
-    const assetTypes = assets.map((asset) => asset.assetType);
+    const assetTypes = assets.map(({ asset }) => asset.id);
 
     const [accounts, assetsMetadata, savedTransactions] = await Promise.all([
       this.#accountsService.getAll(),
@@ -97,25 +97,16 @@ export class TransactionsService {
       accounts.find((account) => account.id === id);
 
     const findLatestTransactionForAsset = async (
-      asset: AssetEntity,
+      accountId: string,
+      asset: Asset,
     ): Promise<Transaction | null> => {
-      const { network } = asset;
-      const addressOrMint = 'mint' in asset ? asset.mint : asset.address;
-
       const existingTransaction = savedTransactions
         .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
         .find(
           (tx) =>
-            tx.from.some(
-              (from) =>
-                tokenAddressToCaip19(network, addressOrMint) ===
-                get(from, 'asset.type'),
-            ) ||
-            tx.to.some(
-              (to) =>
-                tokenAddressToCaip19(network, addressOrMint) ===
-                get(to, 'asset.type'),
-            ),
+            tx.account === accountId &&
+            (tx.from.some((from) => asset.id === get(from, 'asset.type')) ||
+              tx.to.some((to) => asset.id === get(to, 'asset.type'))),
         );
 
       if (!existingTransaction) {
@@ -183,24 +174,40 @@ export class TransactionsService {
         signature: Signature;
         blockTime: number;
       };
-      asset: AssetEntity;
+      accountId: string;
+      asset: Asset;
     };
 
-    const fetchSignaturesForAsset = async (
-      asset: AssetEntity,
-    ): Promise<SignatureWithAsset[]> => {
-      const { network } = asset;
-      const account = findAccountById(asset.keyringAccountId);
+    const fetchSignaturesForAsset = async ({
+      accountId,
+      asset,
+    }: {
+      accountId: string;
+      asset: Asset;
+    }): Promise<SignatureWithAsset[]> => {
+      const network = asset.chainId as Network;
+      const account = findAccountById(accountId);
 
       if (!account) {
         return [];
       }
 
-      const addresses =
-        'mint' in asset
-          ? ((await getTokenAccounts(account, network)).get(asset.mint) ?? [])
-          : [asAddress(asset.address)];
-      const latestTransaction = await findLatestTransactionForAsset(asset);
+      const { assetNamespace, assetReference } = parseCaipAssetType(asset.id);
+      let addresses: Address[];
+      if (assetNamespace === 'slip44') {
+        addresses = [asAddress(account.address)];
+      } else if (assetNamespace === 'token') {
+        addresses =
+          (await getTokenAccounts(account, network)).get(assetReference) ?? [];
+      } else {
+        // Unsupported asset namespaces (e.g. `nft`) have no signature source.
+        return [];
+      }
+
+      const latestTransaction = await findLatestTransactionForAsset(
+        accountId,
+        asset,
+      );
 
       const latestSignature = latestTransaction
         ? asSignature(latestTransaction.id)
@@ -220,6 +227,7 @@ export class TransactionsService {
               signature: item.signature,
               blockTime: Number(item.blockTime ?? 0),
             },
+            accountId,
             asset,
           }));
         }),
@@ -247,7 +255,7 @@ export class TransactionsService {
         signatures.map(
           (item) =>
             [
-              `${item.asset.keyringAccountId}:${item.asset.network}:${item.signatureResponse.signature}`,
+              `${item.accountId}:${item.asset.chainId}:${item.signatureResponse.signature}`,
               item,
             ] as const,
         ),
@@ -266,16 +274,17 @@ export class TransactionsService {
 
     type TransactionWithAsset = {
       transaction: SolanaTransaction | null;
-      asset: AssetEntity;
+      accountId: string;
+      asset: Asset;
     };
 
     const fetchTransaction = async (
       signatureWithAsset: SignatureWithAsset,
     ): Promise<TransactionWithAsset | null> => {
       try {
-        const { signatureResponse, asset } = signatureWithAsset;
+        const { signatureResponse, accountId, asset } = signatureWithAsset;
         const transaction = await this.#connection
-          .getRpc(asset.network)
+          .getRpc(asset.chainId as Network)
           .getTransaction(asSignature(signatureResponse.signature), {
             encoding: 'json',
             maxSupportedTransactionVersion: MAX_SUPPORTED_TRANSACTION_VERSION,
@@ -283,6 +292,7 @@ export class TransactionsService {
           .send();
         return {
           transaction: transaction as SolanaTransaction | null,
+          accountId,
           asset,
         };
       } catch (error) {
@@ -298,18 +308,18 @@ export class TransactionsService {
     const mapTransaction = async (
       transactionWithAsset: TransactionWithAsset,
     ): Promise<Transaction | null> => {
-      const { transaction, asset } = transactionWithAsset;
+      const { transaction, accountId, asset } = transactionWithAsset;
       if (!transaction) {
         return null;
       }
-      const account = findAccountById(asset.keyringAccountId);
+      const account = findAccountById(accountId);
       if (!account) {
         return null;
       }
       return this.#transactionMapper.mapRpcTransaction(
         transaction,
         account,
-        asset.network,
+        asset.chainId as Network,
         assetsMetadata,
       );
     };

@@ -70,6 +70,11 @@ describe('PriceApiClient', () => {
     };
 
     describe('when the data is not cached', () => {
+      it('returns an empty object without fetching when no token is requested', async () => {
+        expect(await client.getMultipleSpotPrices([], 'usd')).toStrictEqual({});
+        expect(mockFetch).not.toHaveBeenCalled();
+      });
+
       it('fetches multiple spot prices successfully', async () => {
         mockFetch.mockResolvedValueOnce({
           ok: true,

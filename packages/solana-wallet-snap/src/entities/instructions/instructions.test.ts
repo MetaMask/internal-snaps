@@ -15,6 +15,7 @@ import {
   extractInstructionsFromUnknownBase64String,
   parseInstruction,
   toIInstruction,
+  truncateInstructionData,
 } from './instructions';
 
 describe('toIInstruction', () => {
@@ -338,4 +339,16 @@ describe('extractInstructionsFromBase64String', () => {
       expect(trackError).toHaveBeenCalledWith(expect.any(Error));
     },
   );
+});
+
+describe('truncateInstructionData', () => {
+  it('returns data that is at most 12 characters long unchanged', () => {
+    expect(truncateInstructionData('123456789012')).toBe('123456789012');
+    expect(truncateInstructionData('short')).toBe('short');
+    expect(truncateInstructionData('')).toBe('');
+  });
+
+  it('truncates longer data in the middle', () => {
+    expect(truncateInstructionData('1234567890123')).toBe('12345...90123');
+  });
 });

@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import type { KeyringRequest } from '@metamask/keyring-api';
 import { AccountCreationType, SolMethod } from '@metamask/keyring-api';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
@@ -12,12 +13,11 @@ import { signature } from '@solana/kit';
 import bs58 from 'bs58';
 import type { Mocked } from 'vitest';
 
-import type { AssetEntity } from '../../../entities';
 import type { Caip10Address } from '../../constants/solana';
 import { KnownCaip19Id, Network } from '../../constants/solana';
 import type {
+  AccountsSynchronizer,
   AssetsService,
-  KeyringAccountMonitor,
   TransactionsService,
 } from '../../services';
 import type { ConfirmationHandler } from '../../services/confirmation/ConfirmationHandler';
@@ -26,11 +26,11 @@ import type { UnencryptedStateValue } from '../../services/state/stateTypes';
 import { MOCK_SIGN_AND_SEND_TRANSACTION_REQUEST } from '../../services/wallet/mocks';
 import type { WalletService } from '../../services/wallet/WalletService';
 import {
-  MOCK_ASSET_ENTITIES,
-  MOCK_ASSET_ENTITY_0,
-  MOCK_ASSET_ENTITY_1,
-  MOCK_ASSET_ENTITY_2,
-} from '../../test/mocks/asset-entities';
+  MOCK_ASSET_0,
+  MOCK_ASSET_1,
+  MOCK_ASSET_2,
+  MOCK_ASSETS,
+} from '../../test/mocks/assets';
 import {
   MOCK_SEED_PHRASE_2_ENTROPY_SOURCE,
   MOCK_SEED_PHRASE_ENTROPY_SOURCE,
@@ -74,7 +74,7 @@ describe('SolanaKeyring', () => {
   let mockAssetsService: AssetsService;
   let mockConfirmationHandler: ConfirmationHandler;
   let mockTransactionsService: Mocked<TransactionsService>;
-  let mockKeyringAccountMonitor: KeyringAccountMonitor;
+  let mockAccountsSynchronizer: Mocked<AccountsSynchronizer>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -83,7 +83,7 @@ describe('SolanaKeyring', () => {
     );
     vi.spyOn(Errors, 'trackError').mockResolvedValue('tracked-error-id');
     vi.spyOn(Bip32Entropy, 'getBip32Entropy').mockImplementation((params) =>
-      getBip32EntropyMock(params as never),
+      getBip32EntropyMock(params),
     );
     vi.spyOn(Bip32Entropy, 'getSolanaCoinTypeNode').mockImplementation(
       (entropySource) => getSolanaCoinTypeNodeMock(entropySource),
@@ -102,11 +102,10 @@ describe('SolanaKeyring', () => {
     });
 
     mockAssetsService = {
-      fetchAccountAssetsFromRpc: vi.fn().mockResolvedValue(MOCK_ASSET_ENTITIES),
-      saveMany: vi.fn(),
-      getAccountAssets: vi.fn(),
+      fetchAccountAssetsFromRpc: vi.fn().mockResolvedValue(MOCK_ASSETS),
       getAccountAssetsByIDs: vi.fn(),
-      getNativeAssetTypes: vi.fn().mockReturnValue([KnownCaip19Id.SolMainnet]),
+      getAccountAssetByID: vi.fn(),
+      getAssetsMetadata: vi.fn(),
     } as unknown as AssetsService;
 
     mockWalletService = {
@@ -125,9 +124,9 @@ describe('SolanaKeyring', () => {
       fetchLatestSignatures: vi.fn(),
     } as unknown as Mocked<TransactionsService>;
 
-    mockKeyringAccountMonitor = {
-      setMonitoredAccounts: vi.fn(),
-    } as unknown as KeyringAccountMonitor;
+    mockAccountsSynchronizer = {
+      synchronize: vi.fn().mockResolvedValue(undefined),
+    } as unknown as Mocked<AccountsSynchronizer>;
 
     keyring = new SolanaKeyring({
       state: mockState,
@@ -136,7 +135,7 @@ describe('SolanaKeyring', () => {
       assetsService: mockAssetsService,
       walletService: mockWalletService,
       confirmationHandler: mockConfirmationHandler,
-      keyringAccountMonitor: mockKeyringAccountMonitor,
+      accountsSynchronizer: mockAccountsSynchronizer,
     });
   });
 
@@ -145,7 +144,7 @@ describe('SolanaKeyring', () => {
       vi.spyOn(
         mockAssetsService,
         'fetchAccountAssetsFromRpc',
-      ).mockResolvedValue(MOCK_ASSET_ENTITIES);
+      ).mockResolvedValue(MOCK_ASSETS);
 
       const result = await keyring.getAccountAssets(
         MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
@@ -155,9 +154,9 @@ describe('SolanaKeyring', () => {
         MOCK_SOLANA_KEYRING_ACCOUNT_0,
       );
       expect(result).toStrictEqual([
-        MOCK_ASSET_ENTITY_0.assetType,
-        MOCK_ASSET_ENTITY_1.assetType,
-        MOCK_ASSET_ENTITY_2.assetType,
+        MOCK_ASSET_0.id,
+        MOCK_ASSET_1.id,
+        MOCK_ASSET_2.id,
       ]);
     });
 
@@ -177,15 +176,15 @@ describe('SolanaKeyring', () => {
         mockAssetsService,
         'fetchAccountAssetsFromRpc',
       ).mockResolvedValue([
-        MOCK_ASSET_ENTITY_1, // Token asset with non-zero balance
-        { ...MOCK_ASSET_ENTITY_2, rawAmount: '0' }, // Token asset with zero balance
+        MOCK_ASSET_1, // Token asset with non-zero balance
+        { ...MOCK_ASSET_2, balance: { amount: '0' } }, // Token asset with zero balance
       ]);
 
       const result = await keyring.getAccountAssets(
         MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
       );
 
-      expect(result).toStrictEqual([MOCK_ASSET_ENTITY_1.assetType]);
+      expect(result).toStrictEqual([MOCK_ASSET_1.id]);
     });
 
     it('keeps the native asset even if it has zero balance', async () => {
@@ -193,15 +192,15 @@ describe('SolanaKeyring', () => {
         mockAssetsService,
         'fetchAccountAssetsFromRpc',
       ).mockResolvedValue([
-        { ...MOCK_ASSET_ENTITY_0, rawAmount: '0' }, // Native asset with zero balance
-        { ...MOCK_ASSET_ENTITY_1, rawAmount: '0' }, // Token asset with zero balance
+        { ...MOCK_ASSET_0, balance: { amount: '0' } }, // Native asset with zero balance
+        { ...MOCK_ASSET_1, balance: { amount: '0' } }, // Token asset with zero balance
       ]);
 
       const result = await keyring.getAccountAssets(
         MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
       );
 
-      expect(result).toStrictEqual([MOCK_ASSET_ENTITY_0.assetType]);
+      expect(result).toStrictEqual([MOCK_ASSET_0.id]);
     });
 
     it('throws and error if the account provided is not a uuid', async () => {
@@ -318,9 +317,6 @@ describe('SolanaKeyring', () => {
     it('deletes an account', async () => {
       const accountId = MOCK_SOLANA_KEYRING_ACCOUNT_1.id;
       await mockState.setKey(`transactions.${accountId}`, []);
-      await mockState.setKey(`assetEntities.${accountId}`, [
-        MOCK_ASSET_ENTITY_1,
-      ]);
 
       const accountBeforeDeletion = await keyring.getAccount(accountId);
       expect(accountBeforeDeletion).toBeDefined();
@@ -332,9 +328,6 @@ describe('SolanaKeyring', () => {
       );
       expect(
         await mockState.getKey(`transactions.${accountId}`),
-      ).toBeUndefined();
-      expect(
-        await mockState.getKey(`assetEntities.${accountId}`),
       ).toBeUndefined();
     });
 
@@ -367,9 +360,9 @@ describe('SolanaKeyring', () => {
 
     it('rejects invalid responses', async () => {
       const invalidAsset = {
-        ...MOCK_ASSET_ENTITY_0,
-        symbol: 4,
-      } as unknown as AssetEntity;
+        ...MOCK_ASSET_0,
+        metadata: { ...MOCK_ASSET_0.metadata, symbol: 4 },
+      } as unknown as Asset;
 
       vi.spyOn(
         mockAssetsService,
@@ -387,20 +380,20 @@ describe('SolanaKeyring', () => {
       vi.spyOn(
         mockAssetsService,
         'fetchAccountAssetsFromRpc',
-      ).mockResolvedValue(MOCK_ASSET_ENTITIES);
+      ).mockResolvedValue(MOCK_ASSETS);
 
       const result = await keyring.getAccountBalances(
         MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        [MOCK_ASSET_ENTITY_1.assetType],
+        [MOCK_ASSET_1.id],
       );
 
       expect(mockAssetsService.fetchAccountAssetsFromRpc).toHaveBeenCalledWith(
         MOCK_SOLANA_KEYRING_ACCOUNT_0,
       );
       expect(result).toStrictEqual({
-        [MOCK_ASSET_ENTITY_1.assetType]: {
-          amount: MOCK_ASSET_ENTITY_1.uiAmount,
-          unit: MOCK_ASSET_ENTITY_1.symbol,
+        [MOCK_ASSET_1.id]: {
+          amount: MOCK_ASSET_1.balance.amount,
+          unit: MOCK_ASSET_1.metadata.symbol,
         },
       });
     });
@@ -423,19 +416,19 @@ describe('SolanaKeyring', () => {
         mockAssetsService,
         'fetchAccountAssetsFromRpc',
       ).mockResolvedValue([
-        MOCK_ASSET_ENTITY_1, // Token asset with non-zero balance
-        { ...MOCK_ASSET_ENTITY_2, rawAmount: '0' }, // Token asset with zero balance
+        MOCK_ASSET_1, // Token asset with non-zero balance
+        { ...MOCK_ASSET_2, balance: { amount: '0' } }, // Token asset with zero balance
       ]);
 
       const result = await keyring.getAccountBalances(
         MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        [MOCK_ASSET_ENTITY_1.assetType, MOCK_ASSET_ENTITY_2.assetType],
+        [MOCK_ASSET_1.id, MOCK_ASSET_2.id],
       );
 
       expect(result).toStrictEqual({
-        [MOCK_ASSET_ENTITY_1.assetType]: {
-          amount: MOCK_ASSET_ENTITY_1.uiAmount,
-          unit: MOCK_ASSET_ENTITY_1.symbol,
+        [MOCK_ASSET_1.id]: {
+          amount: MOCK_ASSET_1.balance.amount,
+          unit: MOCK_ASSET_1.metadata.symbol,
         },
       });
     });
@@ -445,19 +438,19 @@ describe('SolanaKeyring', () => {
         mockAssetsService,
         'fetchAccountAssetsFromRpc',
       ).mockResolvedValue([
-        { ...MOCK_ASSET_ENTITY_0, rawAmount: '0' }, // Native asset with zero balance
-        { ...MOCK_ASSET_ENTITY_1, rawAmount: '0' }, // Token asset with zero balance
+        { ...MOCK_ASSET_0, balance: { amount: '0' } }, // Native asset with zero balance
+        { ...MOCK_ASSET_1, balance: { amount: '0' } }, // Token asset with zero balance
       ]);
 
       const result = await keyring.getAccountBalances(
         MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
-        [MOCK_ASSET_ENTITY_0.assetType, MOCK_ASSET_ENTITY_1.assetType],
+        [MOCK_ASSET_0.id, MOCK_ASSET_1.id],
       );
 
       expect(result).toStrictEqual({
-        [MOCK_ASSET_ENTITY_0.assetType]: {
-          amount: MOCK_ASSET_ENTITY_0.uiAmount,
-          unit: MOCK_ASSET_ENTITY_0.symbol,
+        [MOCK_ASSET_0.id]: {
+          amount: '0',
+          unit: MOCK_ASSET_0.metadata.symbol,
         },
       });
     });
@@ -845,15 +838,27 @@ describe('SolanaKeyring', () => {
   });
 
   describe('setSelectedAccounts', () => {
-    it('sets the monitored accounts', async () => {
+    it('synchronizes the selected accounts', async () => {
       const accountIds = MOCK_SOLANA_KEYRING_ACCOUNTS.map(
         (account) => account.id,
       );
       await keyring.setSelectedAccounts(accountIds);
 
-      expect(
-        mockKeyringAccountMonitor.setMonitoredAccounts,
-      ).toHaveBeenCalledWith(accountIds);
+      expect(mockAccountsSynchronizer.synchronize).toHaveBeenCalledWith(
+        MOCK_SOLANA_KEYRING_ACCOUNTS,
+      );
+    });
+
+    it('does not fail when the background synchronization fails', async () => {
+      mockAccountsSynchronizer.synchronize.mockRejectedValueOnce(
+        new Error('network error'),
+      );
+
+      const result = await keyring.setSelectedAccounts([
+        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+      ]);
+
+      expect(result).toBeUndefined();
     });
 
     it('rejects if an account id is not valid', async () => {
@@ -873,9 +878,7 @@ describe('SolanaKeyring', () => {
         ]),
       ).rejects.toThrow(InvalidParamsError);
 
-      expect(
-        mockKeyringAccountMonitor.setMonitoredAccounts,
-      ).not.toHaveBeenCalled();
+      expect(mockAccountsSynchronizer.synchronize).not.toHaveBeenCalled();
     });
   });
 

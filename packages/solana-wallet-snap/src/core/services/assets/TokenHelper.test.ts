@@ -168,4 +168,82 @@ describe('TokenHelper', () => {
       });
     });
   });
+
+  describe('amountToUiAmountForMint', () => {
+    it('converts lamports to the UI amount', async () => {
+      vi.spyOn(mockConnection, 'fetchMint').mockResolvedValue(
+        createMockMintAccount(),
+      );
+
+      const amount = await tokenHelper.amountToUiAmountForMint(
+        mockMint,
+        Network.Mainnet,
+        lamports(1000000n),
+      );
+
+      expect(amount).toBe('1');
+    });
+
+    it('accounts for a scaled UI amount multiplier', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2022-01-01T00:00:00.000Z'));
+
+      const mockMintAccount = createMockMintAccount();
+      mockMintAccount.data.extensions = {
+        __option: 'Some',
+        value: [
+          {
+            __kind: 'ScaledUiAmountConfig' as const,
+            multiplier: 1.5,
+            newMultiplier: 2,
+            newMultiplierEffectiveTimestamp: 0n,
+            authority: mockMint,
+          },
+        ],
+      };
+      vi.spyOn(mockConnection, 'fetchMint').mockResolvedValue(mockMintAccount);
+
+      const amount = await tokenHelper.amountToUiAmountForMint(
+        mockMint,
+        Network.Mainnet,
+        lamports(500000000n),
+      );
+
+      expect(amount).toBe('1000');
+    });
+  });
+
+  describe('fallback conversions', () => {
+    it('uses 9 decimals when the mint data is missing', async () => {
+      vi.spyOn(mockConnection, 'fetchMint').mockResolvedValue({
+        ...createMockMintAccount(),
+        data: undefined,
+      } as unknown as Account<Mint, Address>);
+
+      expect(
+        await tokenHelper.uiAmountToAmountForMint(
+          mockMint,
+          Network.Mainnet,
+          '1',
+        ),
+      ).toBe(lamports(1000000000n));
+    });
+
+    it('uses the mint decimals when the extension is unknown', async () => {
+      const mockMintAccount = createMockMintAccount();
+      mockMintAccount.data.extensions = {
+        __option: 'Some',
+        value: [{ __kind: 'UnsupportedConfig' } as never],
+      };
+      vi.spyOn(mockConnection, 'fetchMint').mockResolvedValue(mockMintAccount);
+
+      expect(
+        await tokenHelper.uiAmountToAmountForMint(
+          mockMint,
+          Network.Mainnet,
+          '1',
+        ),
+      ).toBe(lamports(1000000n));
+    });
+  });
 });

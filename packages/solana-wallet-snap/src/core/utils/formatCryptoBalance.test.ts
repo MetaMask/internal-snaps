@@ -62,5 +62,9 @@ describe('formatCryptoBalance', () => {
       expect(formatCryptoBalance('invalid', locale)).toBe('0');
       expect(formatCryptoBalance(NaN, locale)).toBe('0');
     });
+
+    it('returns zero when the locale is invalid', () => {
+      expect(formatCryptoBalance(1234, 'invalid-locale!')).toBe('0');
+    });
   });
 });

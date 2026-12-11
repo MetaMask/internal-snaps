@@ -46,12 +46,16 @@ export class AccountsSynchronizer {
     return this.#coalescer.run(key, async () => {
       this.#logger.info('Synchronizing accounts', accountsToSync);
 
-      // While the assets migration is active, saving is silent: the
-      // AssetsController owns the client's asset view then.
       const responses = await Promise.allSettled(
-        accountsToSync.map(async (account) =>
-          this.#assetsService.fetchAccountAssets(account),
-        ),
+        accountsToSync.map(async (account) => {
+          const accountAssets = await this.#assetsService.getAccountAssets(
+            account.id,
+          );
+          return accountAssets.map((asset) => ({
+            accountId: account.id,
+            asset,
+          }));
+        }),
       );
 
       const assets = responses.flatMap((item) =>
@@ -63,17 +67,6 @@ export class AccountsSynchronizer {
         responses,
         accountsToSync.map(({ id }) => id),
       );
-
-      try {
-        await this.#assetsService.saveMany(assets);
-      } catch (error) {
-        // Save failures are batch-level (not attributable to one account), so
-        // they are tracked standalone. The error is rethrown to preserve the
-        // original behavior.
-        await trackError(new Error('Failed to save assets', { cause: error }));
-
-        throw error;
-      }
 
       let transactions: Transaction[];
       try {

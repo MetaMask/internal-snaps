@@ -7,7 +7,7 @@
     "url": "https://github.com/MetaMask/internal-snaps.git"
   },
   "source": {
-    "shasum": "HenRbC16MUpgqfvbxKL8GnQ3fj4CGkThclPZzafC7+I=",
+    "shasum": "Tu1lPJMxl6bMWgocQL1BIanmfITPr+SL0lmX5h6RfY8=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
@@ -90,14 +90,13 @@
     "snap_getPreferences": {},
     "endowment:messenger": {
       "actions": [
-        "RemoteFeatureFlagController:getState",
         "AssetsController:getAccountAssetByID",
         "AssetsController:getAccountAssetsByIDs",
         "AssetsController:getAccountAssetsByScope",
-        "AssetsController:getAssets"
+        "AssetsController:getAssetMetadata"
       ]
     }
   },
-  "platformVersion": "12.0.1",
+  "platformVersion": "13.1.0",
   "manifestVersion": "0.1"
 }

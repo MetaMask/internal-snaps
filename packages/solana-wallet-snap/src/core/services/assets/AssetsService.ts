@@ -1,127 +1,82 @@
-import {
-  SNAPS_ASSETS_MIGRATION_FLAG_KEYS,
-  SnapsAssetsMigrationStage,
-  parseSnapsAssetsMigrationStage,
+import type {
+  Asset,
+  AssetMetadata,
+  Caip19AssetId,
 } from '@metamask/assets-controller';
 import type {
+  AssetsProvider,
   ExtendedKeyringAccount,
-  RemoteFeatureFlagsProvider,
+  ICache,
+  Serializable,
 } from '@metamask/snap-networks-utils';
-/* eslint-disable jsdoc/require-returns */
+import type { FungibleAssetMetadata } from '@metamask/snaps-sdk';
 import type { CaipAssetType, CaipChainId } from '@metamask/utils';
+import { Duration } from '@metamask/utils';
+import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
+import { TOKEN_2022_PROGRAM_ADDRESS } from '@solana-program/token-2022';
+import type { Address } from '@solana/kit';
+import { address as asAddress } from '@solana/kit';
+import { BigNumber } from 'bignumber.js';
 
-import type { AssetEntity } from '../../../entities';
-import type { CoreAssetsAdapter } from './adapters/CoreAssetsAdapter';
-import { SnapAssetsAdapter } from './adapters/SnapAssetsAdapter';
-import type { AssetMetadata } from './types';
+import type { TokenApiClient } from '../../clients/token-api-client/TokenApiClient';
+import type { Network } from '../../constants/solana';
+import { Networks, SolanaCaip19Tokens } from '../../constants/solana';
+import { useCache } from '../../utils/caching';
+import { fromTokenUnits } from '../../utils/fromTokenUnit';
+import { tokenAddressToCaip19 } from '../../utils/tokenAddressToCaip19';
+import type { ConfigProvider } from '../config';
+import type { SolanaConnection } from '../connection';
 
 /**
- * Assets domain facade. Reads and sync fetch/save use the Snap adapter while
- * migration is off. Once migration is active, reads go through the Core
- * adapter (the AssetsController).
+ * The fields of a token account that the service uses, kept serializable so
+ * the token account lookups can be cached.
+ */
+type TokenAccountWithMetadata = {
+  scope: Network;
+  assetType: ReturnType<typeof tokenAddressToCaip19>;
+  mint: string;
+  amount: string;
+  decimals: number;
+  uiAmountString: string | null;
+} & Serializable;
+
+/**
+ * Reads assets from the AssetsController, which owns all Solana asset state.
+ * The live RPC fetch is the fallback for the keyring asset methods.
  */
 export class AssetsService {
-  readonly #snapAdapter: SnapAssetsAdapter;
+  readonly #configProvider: ConfigProvider;
 
-  readonly #coreAdapter: CoreAssetsAdapter;
+  readonly #assetsProvider: AssetsProvider;
 
-  readonly #remoteFeatureFlagsProvider: RemoteFeatureFlagsProvider;
+  readonly #connection: SolanaConnection;
 
-  readonly cacheTtlsMilliseconds: typeof SnapAssetsAdapter.cacheTtlsMilliseconds;
+  readonly #tokenApiClient: TokenApiClient;
+
+  readonly #cache: ICache<Serializable>;
+
+  public static readonly cacheTtlsMilliseconds = {
+    tokenAccountsByOwner: 5 * Duration.Second,
+  };
 
   constructor({
-    snapAdapter,
-    coreAdapter,
-    remoteFeatureFlagsProvider,
+    configProvider,
+    assetsProvider,
+    connection,
+    tokenApiClient,
+    cache,
   }: {
-    snapAdapter: SnapAssetsAdapter;
-    coreAdapter: CoreAssetsAdapter;
-    remoteFeatureFlagsProvider: RemoteFeatureFlagsProvider;
+    configProvider: ConfigProvider;
+    assetsProvider: AssetsProvider;
+    connection: SolanaConnection;
+    tokenApiClient: TokenApiClient;
+    cache: ICache<Serializable>;
   }) {
-    this.#snapAdapter = snapAdapter;
-    this.#coreAdapter = coreAdapter;
-    this.#remoteFeatureFlagsProvider = remoteFeatureFlagsProvider;
-    this.cacheTtlsMilliseconds = SnapAssetsAdapter.cacheTtlsMilliseconds;
-  }
-
-  /**
-   * Whether the Solana assets migration is active, as told by the per-network
-   * migration remote feature flag. Once active, asset reads go through the
-   * Core adapter, and saving the Snap's own asset state is silent: local
-   * state stays warm, but no keyring events are emitted.
-   */
-  async isAssetsMigrationEnabled(): Promise<boolean> {
-    const flagValue = await this.#remoteFeatureFlagsProvider.getFeatureFlag(
-      SNAPS_ASSETS_MIGRATION_FLAG_KEYS.solana,
-    );
-
-    return (
-      parseSnapsAssetsMigrationStage(flagValue) !==
-      SnapsAssetsMigrationStage.Off
-    );
-  }
-
-  static hasChanged(asset: AssetEntity, assetsLookup: AssetEntity[]): boolean {
-    return SnapAssetsAdapter.hasChanged(asset, assetsLookup);
-  }
-
-  async getAssetsMetadata(
-    assetTypes: CaipAssetType[],
-  ): Promise<Record<CaipAssetType, AssetMetadata | null>> {
-    return this.#snapAdapter.getAssetsMetadata(assetTypes);
-  }
-
-  /**
-   * Fetches live assets and balances for the given account from the chain.
-   * Migration-aware: once the assets migration is active, the fetch goes
-   * through the AssetsController fetch pipeline; until then, it hits the
-   * Solana RPC nodes directly through the Snap adapter.
-   *
-   * @param account - The account to fetch live assets for.
-   * @returns The live assets.
-   */
-  async fetchAccountAssets(
-    account: ExtendedKeyringAccount,
-  ): Promise<AssetEntity[]> {
-    return this.#snapAdapter.fetchAccountAssets(account);
-  }
-
-  /**
-   * Fetches live assets and balances for the given account directly from the
-   * Solana RPC nodes through the Snap adapter. The fallback path for live
-   * asset fetching: it never consults the assets migration feature flag.
-   *
-   * @param account - The account to fetch live assets for.
-   * @returns The live assets.
-   */
-  async fetchAccountAssetsFromRpc(
-    account: ExtendedKeyringAccount,
-  ): Promise<AssetEntity[]> {
-    return this.#snapAdapter.fetchAccountAssets(account);
-  }
-
-  async save(asset: AssetEntity): Promise<void> {
-    await this.saveMany([asset]);
-  }
-
-  /**
-   * Persists the given assets to the Snap's local state. While the assets
-   * migration is active, this is silent: the AssetsController owns the
-   * client's asset view, so no keyring events are emitted. Otherwise, the
-   * corresponding keyring events are emitted too.
-   *
-   * @param assets - The assets to persist.
-   */
-  async saveMany(assets: AssetEntity[]): Promise<void> {
-    if (await this.isAssetsMigrationEnabled()) {
-      return this.#snapAdapter.saveMany(assets);
-    }
-
-    return this.#snapAdapter.saveManyAndEmit(assets);
-  }
-
-  async getAll(): Promise<AssetEntity[]> {
-    return this.#snapAdapter.getAll();
+    this.#configProvider = configProvider;
+    this.#assetsProvider = assetsProvider;
+    this.#connection = connection;
+    this.#tokenApiClient = tokenApiClient;
+    this.#cache = cache;
   }
 
   /**
@@ -129,74 +84,275 @@ export class AssetsService {
    *
    * @param accountId - Keyring account ID.
    * @param assetId - CAIP-19 asset ID.
+   * @returns The controller asset, or `null` when missing.
    */
   async getAccountAssetByID(
     accountId: string,
     assetId: CaipAssetType,
-  ): Promise<AssetEntity | null> {
-    if (await this.isAssetsMigrationEnabled()) {
-      return this.#coreAdapter.getAccountAssetByID(accountId, assetId);
-    }
+  ): Promise<Asset | null> {
+    const asset = await this.#assetsProvider.getAccountAssetByID(
+      accountId,
+      assetId,
+    );
 
-    return this.#snapAdapter.getAccountAssetByID(accountId, assetId);
+    return asset ?? null;
   }
 
   /**
    * Returns account assets for the given CAIP-19 IDs, keyed by asset ID.
-   * Missing assets are `null`.
    *
    * @param accountId - Keyring account ID.
    * @param assetIds - CAIP-19 asset IDs to resolve.
+   * @returns Controller assets keyed by CAIP-19 ID.
    */
   async getAccountAssetsByIDs(
     accountId: string,
     assetIds: CaipAssetType[],
-  ): Promise<Record<CaipAssetType, AssetEntity | null>> {
-    if (await this.isAssetsMigrationEnabled()) {
-      const assets = await this.#coreAdapter.getAccountAssetsByIDs(
-        accountId,
-        assetIds,
-      );
-
-      return Object.fromEntries(
-        assetIds.map((assetId, index) => [assetId, assets[index] ?? null]),
-      ) as Record<CaipAssetType, AssetEntity | null>;
+  ): Promise<Partial<Record<Caip19AssetId, Asset>>> {
+    if (assetIds.length === 0) {
+      return {};
     }
 
-    return this.#snapAdapter.getAccountAssetsByIDs(accountId, assetIds);
+    return this.#assetsProvider.getAccountAssetsByIDs(accountId, assetIds);
   }
 
   /**
-   * Returns controller-backed assets for an account on the given Solana scope.
+   * Returns account assets for the given Solana scope.
    *
    * @param scope - CAIP-2 chain ID to filter results.
    * @param accountId - Keyring account ID.
+   * @returns The account assets on the scope.
    */
   async getAccountAssetsByScope(
     scope: CaipChainId,
     accountId: string,
-  ): Promise<AssetEntity[]> {
-    if (await this.isAssetsMigrationEnabled()) {
-      return this.#coreAdapter.getAccountAssetsByScope(scope, accountId);
-    }
+  ): Promise<Asset[]> {
+    const assets = await this.#assetsProvider.getAccountAssetsByScope(
+      scope,
+      accountId,
+    );
 
-    return this.#snapAdapter.getAccountAssetsByScope(scope, accountId);
+    return Object.values(assets);
   }
 
   /**
    * Returns assets for an account across all active Solana networks.
    *
    * @param accountId - Keyring account ID.
+   * @returns The account assets across active networks.
    */
-  async getAccountAssets(accountId: string): Promise<AssetEntity[]> {
-    if (await this.isAssetsMigrationEnabled()) {
-      return this.#coreAdapter.getAccountAssets(accountId);
-    }
+  async getAccountAssets(accountId: string): Promise<Asset[]> {
+    const scopes = await this.#configProvider.getActiveNetworks();
+    const assets = await Promise.all(
+      scopes.map(async (scope) =>
+        this.getAccountAssetsByScope(scope, accountId),
+      ),
+    );
 
-    return this.#snapAdapter.getAccountAssets(accountId);
+    return assets.flat();
   }
 
-  async findByAccount(account: ExtendedKeyringAccount): Promise<AssetEntity[]> {
-    return this.#snapAdapter.findByAccount(account);
+  /**
+   * Returns asset metadata from the AssetsController, keyed by CAIP-19 ID.
+   * Assets the controller does not know about are `null`.
+   *
+   * @param assetTypes - CAIP-19 asset IDs to resolve metadata for.
+   * @returns Metadata keyed by CAIP-19 ID, `null` when unavailable.
+   */
+  async getAssetsMetadata(
+    assetTypes: CaipAssetType[],
+  ): Promise<Record<CaipAssetType, AssetMetadata | null>> {
+    const entries = await Promise.all(
+      assetTypes.map(async (assetType) => {
+        try {
+          const metadata =
+            await this.#assetsProvider.getAssetMetadata(assetType);
+
+          return [assetType, metadata ?? null] as const;
+        } catch {
+          return [assetType, null] as const;
+        }
+      }),
+    );
+
+    return Object.fromEntries(entries);
+  }
+
+  /**
+   * Fetches all live assets and balances for the given account from the
+   * Solana RPC nodes. The fallback path for live asset fetching, used by the
+   * keyring asset methods when the AssetsController cannot serve them. It
+   * fails as a whole when an RPC call fails, so a partial or empty result is
+   * never mistaken for the real balances.
+   *
+   * @param account - The account to fetch live assets for.
+   * @returns The live assets and balances of the account in controller format.
+   */
+  async fetchAccountAssetsFromRpc(
+    account: ExtendedKeyringAccount,
+  ): Promise<Asset[]> {
+    const scopes = await this.#configProvider.getActiveNetworks();
+
+    const [nativeAssets, tokenAccounts] = await Promise.all([
+      Promise.all(
+        scopes.map(async (scope) => this.#fetchNativeAsset(account, scope)),
+      ),
+      this.#fetchTokenAccountsMultiple(account, scopes),
+    ]);
+
+    let tokenMetadata: Record<string, FungibleAssetMetadata | undefined> = {};
+    try {
+      tokenMetadata = await this.#tokenApiClient.getTokensMetadata(
+        tokenAccounts.map(({ assetType }) => assetType),
+      );
+    } catch {
+      // The symbols are cosmetic: serve live balances even when the Token API
+      // is unavailable.
+    }
+
+    const tokenAssetsByKey = new Map<string, Asset>();
+
+    for (const {
+      assetType,
+      scope,
+      mint,
+      amount,
+      decimals,
+      uiAmountString,
+    } of tokenAccounts) {
+      const key = `${scope}:${mint}`;
+      const existingAsset = tokenAssetsByKey.get(key);
+      const uiAmount = uiAmountString ?? fromTokenUnits(amount, decimals);
+
+      if (existingAsset) {
+        existingAsset.balance.amount = new BigNumber(
+          existingAsset.balance.amount,
+        )
+          .plus(uiAmount)
+          .toFixed();
+        continue;
+      }
+
+      const metadata = tokenMetadata[assetType];
+
+      tokenAssetsByKey.set(key, {
+        id: assetType,
+        chainId: scope,
+        balance: {
+          amount: uiAmount,
+        },
+        metadata: {
+          type: 'spl',
+          name: metadata?.name ?? 'UNKNOWN',
+          symbol: metadata?.symbol ?? 'UNKNOWN',
+          decimals,
+          ...(metadata?.iconUrl ? { image: metadata.iconUrl } : {}),
+        },
+        price: {
+          assetPriceType: 'fungible',
+          price: 0,
+          lastUpdated: 0,
+          usdPrice: 0,
+        },
+        fiatValue: 0,
+      });
+    }
+
+    return [...nativeAssets, ...tokenAssetsByKey.values()];
+  }
+
+  async #fetchNativeAsset(
+    account: ExtendedKeyringAccount,
+    scope: Network,
+  ): Promise<Asset> {
+    const { value } = await this.#connection
+      .getRpc(scope)
+      .getBalance(asAddress(account.address))
+      .send();
+
+    const { symbol, decimals } = Networks[scope].nativeToken;
+
+    return {
+      id: `${scope}/${SolanaCaip19Tokens.SOL}`,
+      chainId: scope,
+      balance: {
+        amount: fromTokenUnits(value, decimals),
+      },
+      metadata: {
+        type: 'native',
+        symbol,
+        name: 'Solana',
+        decimals,
+      },
+      price: {
+        assetPriceType: 'fungible',
+        price: 0,
+        lastUpdated: 0,
+        usdPrice: 0,
+      },
+      fiatValue: 0,
+    };
+  }
+
+  async #fetchTokenAccountsMultiple(
+    account: ExtendedKeyringAccount,
+    scopes: Network[],
+  ): Promise<TokenAccountWithMetadata[]> {
+    const fetchTokenAccountsCached = useCache<
+      [ExtendedKeyringAccount, Address, Network],
+      TokenAccountWithMetadata[]
+    >(this.#fetchTokenAccounts.bind(this), this.#cache, {
+      functionName: 'AssetsService:fetchTokenAccounts',
+      ttlMilliseconds: AssetsService.cacheTtlsMilliseconds.tokenAccountsByOwner,
+      generateCacheKey: (functionName, args) => {
+        const [owner, programId, scope] = args as [
+          ExtendedKeyringAccount,
+          Address,
+          Network,
+        ];
+        return `${functionName}:${owner.id}:${programId}:${scope}`;
+      },
+    });
+
+    const programIds = [TOKEN_PROGRAM_ADDRESS, TOKEN_2022_PROGRAM_ADDRESS];
+    const combinations = programIds.flatMap((programId) =>
+      scopes.map((scope) => ({ programId, scope })),
+    );
+
+    const responses = await Promise.all(
+      combinations.map(async ({ programId, scope }) =>
+        fetchTokenAccountsCached(account, programId, scope),
+      ),
+    );
+
+    return responses.flat();
+  }
+
+  async #fetchTokenAccounts(
+    account: ExtendedKeyringAccount,
+    programId: Address,
+    scope: Network,
+  ): Promise<TokenAccountWithMetadata[]> {
+    const response = await this.#connection
+      .getRpc(scope)
+      .getTokenAccountsByOwner(
+        asAddress(account.address),
+        { programId },
+        { encoding: 'jsonParsed' },
+      )
+      .send();
+
+    return response.value.map((token) => {
+      const { mint, tokenAmount } = token.account.data.parsed.info;
+
+      return {
+        scope,
+        assetType: tokenAddressToCaip19(scope, mint),
+        mint,
+        amount: tokenAmount.amount,
+        decimals: tokenAmount.decimals,
+        uiAmountString: tokenAmount.uiAmountString,
+      };
+    });
   }
 }

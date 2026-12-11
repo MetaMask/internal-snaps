@@ -131,6 +131,18 @@ describe('GuardedXMLHttpRequest', () => {
   });
 
   it.each([
+    ['data', `https://${ENDPOINT}/api/v3/data/`],
+    ['banners sync', `https://${ENDPOINT}/api/v3/banners/sync`],
+  ])('allows POST requests to the %s path', async (_, url) => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{}'));
+
+    expect(await send({ url }).result).toBe('load');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
     ['a GET request', { method: 'GET' }],
     ['another path', { url: `https://${ENDPOINT}/api/v3/content_cards/sync` }],
     ['a query string', { url: `${DATA_URL}?a=b` }],

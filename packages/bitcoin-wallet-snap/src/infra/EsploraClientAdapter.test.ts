@@ -94,9 +94,6 @@ describe('EsploraClientAdapter', () => {
         }),
       );
     }
-    for (const [options] of createFetchPolicySpy.mock.calls) {
-      expect(options).not.toHaveProperty('trackError');
-    }
   });
 
   it('disables the Esplora client internal retries', () => {

@@ -20,7 +20,7 @@ jobs:
       - name: Check pull request merge queue status
         id: check-skip-merge-queue
         if: github.event_name == 'merge_group'
-        uses: MetaMask/github-tools/.github/actions/check-skip-merge-queue@93edec1bb8b415968cef809d8607bdddcd639cc3 # v1.22.1
+        uses: MetaMask/github-tools/.github/actions/check-skip-merge-queue@b7854360b165e38c0b243b2c4b575b746adf291c # v1.30.0
 
   check-workflows:
     name: Check workflows
@@ -189,9 +189,9 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      pull-requests: read
     uses: ./.github/workflows/publish-release.yml
     secrets:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
       DEFAULT_ADDRESS_TYPE: ${{ secrets.DEFAULT_ADDRESS_TYPE }}
       ESPLORA_BITCOIN: ${{ secrets.ESPLORA_BITCOIN }}

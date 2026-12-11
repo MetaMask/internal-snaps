@@ -11,9 +11,28 @@ import type { UnencryptedStateValue } from './stateTypes';
  */
 export const registerStateMigration = (
   eventEmitter: EventEmitter,
-  state: Pick<IStateManager<UnencryptedStateValue>, 'deleteKey'>,
+  state: Pick<IStateManager<UnencryptedStateValue>, 'deleteKeys' | 'getKey'>,
 ): void => {
-  const migrateState = async (): Promise<void> => state.deleteKey('assets');
+  const migrateState = async (): Promise<void> => {
+    const subscriptions =
+      await state.getKey<UnencryptedStateValue['subscriptions']>(
+        'subscriptions',
+      );
+
+    // Balance subscriptions belonged to the removed KeyringAccountMonitor.
+    const staleSubscriptionKeys = Object.values(subscriptions ?? {})
+      .filter(
+        ({ method }) =>
+          method === 'accountSubscribe' || method === 'programSubscribe',
+      )
+      .map(({ id }) => `subscriptions.${id}`);
+
+    await state.deleteKeys([
+      'assets',
+      'assetEntities',
+      ...staleSubscriptionKeys,
+    ]);
+  };
 
   eventEmitter.on('onStart', migrateState);
   eventEmitter.on('onUpdate', migrateState);

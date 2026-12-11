@@ -359,11 +359,6 @@
       "count": 1
     }
   },
-  "packages/solana-wallet-snap/src/core/clients/nft-api/NftApiClient.ts": {
-    "typescript/explicit-function-return-type": {
-      "count": 5
-    }
-  },
   "packages/solana-wallet-snap/src/core/clients/price-api/PriceApiClient.test.ts": {
     "no-unused-vars": {
       "count": 1
@@ -452,9 +447,6 @@
     "typescript/no-explicit-any": {
       "count": 1
     },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "typescript/no-unsafe-member-access": {
       "count": 1
     }
@@ -522,25 +514,6 @@
       "count": 4
     }
   },
-  "packages/solana-wallet-snap/src/core/services/assets/AssetsService.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 4
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 3
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 1
-    },
-    "vitest/no-disabled-tests": {
-      "count": 2
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/assets/AssetsService.ts": {
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/solana-wallet-snap/src/core/services/assets/TokenHelper.test.ts": {
     "typescript/no-explicit-any": {
       "count": 1
@@ -564,35 +537,6 @@
     },
     "typescript/no-unsafe-member-access": {
       "count": 8
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/assets/adapters/CoreAssetsAdapter.test.ts": {
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "vitest/no-conditional-in-test": {
-      "count": 3
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/assets/adapters/SnapAssetsAdapter.test.ts": {
-    "vitest/no-conditional-in-test": {
-      "count": 1
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/assets/adapters/SnapAssetsAdapter.ts": {
-    "no-unused-private-class-members": {
-      "count": 2
-    },
-    "typescript/await-thenable": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/assets/utils/mapControllerAsset.ts": {
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "packages/solana-wallet-snap/src/core/services/config/ConfigProvider.test.ts": {
@@ -713,19 +657,6 @@
   },
   "packages/solana-wallet-snap/src/core/services/signer/mocks/scenarios/types.ts": {
     "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/subscriptions/KeyringAccountMonitor.test.ts": {
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-call": {
-      "count": 3
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/subscriptions/KeyringAccountMonitor.ts": {
-    "typescript/explicit-function-return-type": {
       "count": 1
     }
   },
@@ -876,11 +807,6 @@
     },
     "vitest/no-conditional-in-test": {
       "count": 4
-    }
-  },
-  "packages/solana-wallet-snap/src/core/services/transactions/TransactionsService.ts": {
-    "internal-snaps/no-in-operator": {
-      "count": 2
     }
   },
   "packages/solana-wallet-snap/src/core/services/transactions/utils/isSpam.test.ts": {
@@ -1131,7 +1057,7 @@
   },
   "packages/solana-wallet-snap/src/features/confirmation/components/TransactionDetails/TransactionDetails.tsx": {
     "typescript/no-unsafe-return": {
-      "count": 8
+      "count": 3
     }
   },
   "packages/solana-wallet-snap/src/features/confirmation/utils/analyzeFeePayment.ts": {
@@ -1825,6 +1751,11 @@
       "count": 1
     }
   },
+  "packages/tron-wallet-snap/src/clients/price-api/PriceApiClient.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
   "packages/tron-wallet-snap/src/clients/security-alerts-api/utils.ts": {
     "internal-snaps/no-in-operator": {
       "count": 5
@@ -1833,6 +1764,11 @@
   "packages/tron-wallet-snap/src/clients/snap/SnapClient.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 2
+    }
+  },
+  "packages/tron-wallet-snap/src/clients/token-api/TokenApiClient.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
     }
   },
   "packages/tron-wallet-snap/src/clients/tron-http/TronHttpClient.ts": {
@@ -1845,6 +1781,11 @@
       "count": 4
     }
   },
+  "packages/tron-wallet-snap/src/handlers/clientRequest/clientRequest.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
   "packages/tron-wallet-snap/src/services/accounts/AccountsService.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1
@@ -1853,6 +1794,11 @@
   "packages/tron-wallet-snap/src/services/assets/AssetsService.test.ts": {
     "typescript/no-unsafe-return": {
       "count": 4
+    }
+  },
+  "packages/tron-wallet-snap/src/services/assets/adapters/SnapAssetsAdapter.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
     }
   },
   "packages/tron-wallet-snap/src/services/confirmation/ConfirmationHandler.ts": {
@@ -1883,6 +1829,23 @@
     },
     "typescript/no-unsafe-member-access": {
       "count": 3
+    }
+  },
+  "packages/tron-wallet-snap/src/services/send/SendService.test.ts": {
+    "typescript/no-explicit-any": {
+      "count": 15
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 10
+    },
+    "typescript/no-unsafe-call": {
+      "count": 50
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 96
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
     }
   },
   "packages/tron-wallet-snap/src/services/send/SendService.ts": {

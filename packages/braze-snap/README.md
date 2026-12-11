@@ -46,7 +46,15 @@ const { flushed } = await snapController.handleRequest({
 
 The SDK reports no user agent, platform, or browser language, so Braze only records the device time zone.
 
-To sign a user out, the client stops the snap and clears its state. The snap does not need to reach Braze for that.
+To sign a user out, the client clears the snap's unencrypted state. The snap does not need to reach Braze for that.
+
+### `getBanner`
+
+Refresh banners for `placementId` (waiting up to 5 seconds, or settling immediately on cached/rate-limited/disabled responses) and return plain fields (`id`, `placementId`, `isControl`, `title`, `body`, `imageUrl`, `ctaLabel`, `deeplink`) when the SDK is identified as `profileId`. Campaign HTML is never returned.
+
+### `logBannerInteraction`
+
+Log an `impression`, `click`, or `dismiss` interaction on the active banner matching `bannerId` and `profileId`. Emits the matching custom event (`Banner Display`, `Banner Select`, or `Banner Dismissed`) for non-control banners and flushes only when the SDK accepts the interaction, returning `{ logged, flushed }`.
 
 ## How it works
 
@@ -67,17 +75,17 @@ The SDK expects browser globals. The bundler replaces every reference to `window
 
 The snap treats the SDK and the responses from Braze as untrusted.
 
-| Concern                                 | Mitigation                                                                                                                                                                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The SDK reads wallet data               | The SDK only sees the profile ID, the language, and the config passed in each request. The snap has no permission besides network access and its own state.                                                                             |
-| The SDK writes to the DOM               | There is no DOM. `document` only resolves URLs, has no cookies, and returns inert element stubs for non-anchor tags. The SDK is initialized without Font Awesome and without user-supplied JavaScript.                                  |
-| The SDK sends data elsewhere            | Free `fetch` and `window.fetch` are replaced with a blocked shim, and `GuardedXMLHttpRequest` only sends `POST` requests to `https://<endpoint>/api/v3/data/`, with a 20 second timeout, without credentials, redirects, or a referrer. |
-| A Braze response is unexpected          | Responses are only parsed by the SDK, inside the sandbox.                                                                                                                                                                               |
-| The SDK writes storage often or a lot   | The SDK writes to memory. The snap persists the `ab.storage.*` keys, except the in-app message triggers MetaMask does not show, alongside `appliedLanguage`, once per request, only when they changed.                                  |
-| The SDK keeps running in the background | Network access only exists during a request, and requests still running when it ends are aborted. The client stops idle snaps.                                                                                                          |
-| Another dapp or snap calls the snap     | The snap only exports `onClientRequest` and has no `endowment:rpc` permission, so MetaMask blocks all non-client origins.                                                                                                               |
-| The client sends unexpected params      | Params are validated against structs. The endpoint must be a bare host, so the config cannot inject a path or credentials.                                                                                                              |
-| Several extension pages run the SDK     | Only the background calls the snap, and the snap serializes requests, so a single SDK instance runs.                                                                                                                                    |
+| Concern                                 | Mitigation                                                                                                                                                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The SDK reads wallet data               | The SDK only sees the profile ID, the language, and the config passed in each request. The snap has no permission besides network access and its own state.                                                                                                                          |
+| The SDK writes to the DOM               | There is no DOM. `document` only resolves URLs, has no cookies, and returns inert element stubs for non-anchor tags. The SDK is initialized without Font Awesome and without user-supplied JavaScript.                                                                               |
+| The SDK sends data elsewhere            | Free `fetch` and `window.fetch` are replaced with a blocked shim, and `GuardedXMLHttpRequest` only sends `POST` requests to `https://<endpoint>/api/v3/data/` and `https://<endpoint>/api/v3/banners/sync`, with a 20 second timeout, without credentials, redirects, or a referrer. |
+| A Braze response is unexpected          | Responses are only parsed by the SDK, inside the sandbox.                                                                                                                                                                                                                            |
+| The SDK writes storage often or a lot   | The SDK writes to memory. The snap persists the `ab.storage.*` keys, except the in-app message triggers MetaMask does not show, alongside `appliedLanguage`, once per request, only when they changed.                                                                               |
+| The SDK keeps running in the background | Network access only exists during a request, and requests still running when it ends are aborted. The client stops idle snaps.                                                                                                                                                       |
+| Another dapp or snap calls the snap     | The snap only exports `onClientRequest` and has no `endowment:rpc` permission, so MetaMask blocks all non-client origins.                                                                                                                                                            |
+| The client sends unexpected params      | Params are validated against structs. The endpoint must be a bare host, so the config cannot inject a path or credentials.                                                                                                                                                           |
+| Several extension pages run the SDK     | Only the background calls the snap, and the snap serializes requests, so a single SDK instance runs.                                                                                                                                                                                 |
 
 The SDK storage holds the Braze device ID, user ID (the canonical profile ID), session, and the device time zone. The snap adds the last language it set for the user. It is unencrypted so persisting Braze state does not require the wallet's encryption key or trigger an unlock prompt.
 

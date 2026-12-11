@@ -18,7 +18,6 @@ import {
 import type {
   BitcoinAccount,
   Logger,
-  RescanState,
   SnapClient,
   SnapState,
   SyncResult,
@@ -46,7 +45,9 @@ const FullScanAccountRequest = object({
   accountId: string(),
 });
 
-const RescanStateStruct: Describe<RescanState> = object({
+type StoredRescanState = NonNullable<SnapState['rescanV1']>;
+
+const RescanStateStruct: Describe<StoredRescanState> = object({
   pending: array(string()),
 });
 
@@ -303,7 +304,8 @@ export class CronHandler {
    * the selected pending accounts, since their IDs use the stored casing.
    */
   async #repairNextAccount(accounts: BitcoinAccount[]): Promise<void> {
-    const stored = await this.#unencryptedState.getKey<RescanState>('rescanV1');
+    const stored =
+      await this.#unencryptedState.getKey<StoredRescanState>('rescanV1');
     const hasValidRescanState = is(stored, RescanStateStruct);
 
     if (hasValidRescanState && stored.pending.length === 0) {

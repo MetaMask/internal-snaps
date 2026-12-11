@@ -70,6 +70,15 @@ export default createConfig({
       },
     },
 
+    // Ambient declaration files (e.g. image module declarations) contain no
+    // imports or exports by definition.
+    {
+      files: ['**/*.d.ts'],
+      rules: {
+        'import/unambiguous': 'off',
+      },
+    },
+
     {
       files: ['packages/*/src/**/*.ts'],
       excludeFiles: ['**/*.test.ts', '**/tests/**'],

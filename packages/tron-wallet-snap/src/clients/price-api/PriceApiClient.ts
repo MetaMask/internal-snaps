@@ -112,7 +112,7 @@ export class PriceApiClient {
             this.#fetch,
           );
 
-          const spotPrices: unknown = JSON.parse(responseBody);
+          const spotPrices = JSON.parse(responseBody);
           assert(spotPrices, SpotPricesStruct);
 
           return spotPrices;

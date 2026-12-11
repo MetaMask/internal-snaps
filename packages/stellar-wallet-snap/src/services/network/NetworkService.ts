@@ -88,8 +88,8 @@ export class NetworkService {
           service: 'stellar_horizon',
           chainIdCaip: scope,
           logger: this.#logger,
-          // No `trackError`: the SDK rethrows Horizon read failures as new
-          // errors without `cause`, so callers would report them again.
+          // The SDK rethrows Horizon read failures as new errors without
+          // `cause`, so callers still report Horizon give-ups to Sentry.
           analytics: analyticsService,
         }),
         this.#getNetworkConfig(scope).horizonUrl,

@@ -406,6 +406,26 @@ describe('NetworkService', () => {
       });
     });
 
+    it('checks the requested ledger and preserves whether it was searched', async () => {
+      const { service, fetchTransactionInfo } = createNetworkServiceTest();
+      fetchTransactionInfo.mockRejectedValue(
+        new RpcResponseException('tx', 'txnNotFound', 'missing', {
+          searchedAll: true,
+        }),
+      );
+
+      await expect(
+        service.fetchTransaction(transactionHash, KnownCaip2ChainId.Mainnet, {
+          ledgerIndex: 42,
+        }),
+      ).rejects.toMatchObject({ searchedAll: true });
+      expect(fetchTransactionInfo).toHaveBeenCalledWith({
+        transaction: transactionHash,
+        min_ledger: 42,
+        max_ledger: 42,
+      });
+    });
+
     it('throws TransactionNotFoundException when the hash is missing', async () => {
       const { service, fetchTransactionInfo } = createNetworkServiceTest();
       fetchTransactionInfo.mockRejectedValue(

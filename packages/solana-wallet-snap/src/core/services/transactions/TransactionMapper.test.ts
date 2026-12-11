@@ -1,5 +1,12 @@
+import type { AssetMetadata } from '@metamask/assets-controller';
 import { assert } from '@metamask/utils';
+import { COMPUTE_BUDGET_PROGRAM_ADDRESS } from '@solana-program/compute-budget';
+import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
+import { TOKEN_2022_PROGRAM_ADDRESS } from '@solana-program/token-2022';
 import { address as asAddress, lamports } from '@solana/kit';
+import type { Base58EncodedBytes } from '@solana/kit';
+import bs58 from 'bs58';
 import type { Mocked } from 'vitest';
 
 import { KnownCaip19Id, Network, Networks } from '../../constants/solana';
@@ -24,8 +31,10 @@ import type { SolanaTransaction } from '../../types/solana';
 import * as Errors from '../../utils/errors';
 import { trackError } from '../../utils/errors';
 import logger from '../../utils/logger';
+import { tokenAddressToCaip19 } from '../../utils/tokenAddressToCaip19';
 import type { AssetsService, TokenHelper } from '../assets';
 import { TransactionMapper } from './TransactionMapper';
+import { isSpam } from './utils/isSpam';
 
 type WithTransactionMapperCallback<ReturnValue> = (payload: {
   transactionMapper: TransactionMapper;
@@ -1706,6 +1715,751 @@ describe('TransactionMapper', () => {
     });
   });
 
+  describe('zero amount native transfers', () => {
+    const SENDER = 'BLw3RweJmfbTapJRgnPRvd962YDjFYAnVGd1p5hmZ5tP';
+    const RECIPIENT = 'FDUGdV6bjhvw5gbirXCvqbTSWK9999kcrZcrHoCQzXJK';
+
+    const encodeInstructionData = (
+      opcode: number,
+      amount = 0n,
+    ): Base58EncodedBytes => {
+      const bytes = new Uint8Array(12);
+      new DataView(bytes.buffer).setUint32(0, opcode, true);
+      new DataView(bytes.buffer).setBigUint64(4, amount, true);
+      return bs58.encode(bytes) as Base58EncodedBytes;
+    };
+
+    /**
+     * Builds a transaction in which only the fee was deducted from the sender,
+     * so balance diffs find no movements.
+     *
+     * @param overrides - Overrides for the instruction, account keys and meta.
+     * @param overrides.instruction - The instruction to use.
+     * @param overrides.accountKeys - The account keys to use.
+     * @param overrides.loadedAddresses - The loaded addresses to use.
+     * @returns The transaction.
+     */
+    const buildZeroTransfer = (
+      overrides: {
+        instruction?: Partial<
+          SolanaTransaction['transaction']['message']['instructions'][number]
+        >;
+        accountKeys?: SolanaTransaction['transaction']['message']['accountKeys'];
+        loadedAddresses?: NonNullable<
+          SolanaTransaction['meta']
+        >['loadedAddresses'];
+      } = {},
+    ): SolanaTransaction => ({
+      ...EXPECTED_NATIVE_SOL_TRANSFER_DATA,
+      meta: {
+        ...EXPECTED_NATIVE_SOL_TRANSFER_DATA.meta,
+        postBalances: [lamports(3383865040n), lamports(0n), lamports(1n)],
+        loadedAddresses: overrides.loadedAddresses,
+      } as SolanaTransaction['meta'],
+      transaction: {
+        ...EXPECTED_NATIVE_SOL_TRANSFER_DATA.transaction,
+        message: {
+          ...EXPECTED_NATIVE_SOL_TRANSFER_DATA.transaction.message,
+          accountKeys:
+            overrides.accountKeys ??
+            EXPECTED_NATIVE_SOL_TRANSFER_DATA.transaction.message.accountKeys,
+          instructions: [
+            {
+              accounts: [0, 1],
+              data: encodeInstructionData(2),
+              programIdIndex: 2,
+              stackHeight: null,
+              ...overrides.instruction,
+            },
+          ],
+        },
+      },
+    });
+
+    it('maps a 0 SOL transfer as a send', async () => {
+      const result = await transactionMapper.mapRpcTransaction(
+        buildZeroTransfer(),
+        mockAccount,
+        Network.Mainnet,
+      );
+
+      expect(result?.type).toBe('send');
+      expect(result?.from).toStrictEqual([
+        {
+          address: SENDER,
+          asset: {
+            fungible: true,
+            type: Networks[Network.Mainnet].nativeToken.caip19Id,
+            unit: Networks[Network.Mainnet].nativeToken.symbol,
+            amount: '0',
+          },
+        },
+      ]);
+      expect(result?.to).toStrictEqual([
+        {
+          address: RECIPIENT,
+          asset: {
+            fungible: true,
+            type: Networks[Network.Mainnet].nativeToken.caip19Id,
+            unit: Networks[Network.Mainnet].nativeToken.symbol,
+            amount: '0',
+          },
+        },
+      ]);
+    });
+
+    it('maps a 0 SOL transfer as a send when the accounts are in loaded addresses', async () => {
+      const result = await transactionMapper.mapRpcTransaction(
+        buildZeroTransfer({
+          accountKeys: [asAddress(SENDER), asAddress(SYSTEM_PROGRAM_ADDRESS)],
+          loadedAddresses: {
+            writable: [asAddress(RECIPIENT)],
+            readonly: [],
+          },
+          instruction: { accounts: [0, 2], programIdIndex: 1 },
+        }),
+        mockAccount,
+        Network.Mainnet,
+      );
+
+      expect(result?.type).toBe('send');
+      expect(result?.to).toStrictEqual([
+        expect.objectContaining({ address: RECIPIENT }),
+      ]);
+    });
+
+    it('maps a 0 SOL transfer to yourself as a send', async () => {
+      const result = await transactionMapper.mapRpcTransaction(
+        buildZeroTransfer({ instruction: { accounts: [0, 0] } }),
+        mockAccount,
+        Network.Mainnet,
+      );
+
+      expect(result?.type).toBe('send');
+      expect(result?.from).toStrictEqual([
+        expect.objectContaining({
+          address: SENDER,
+          asset: expect.objectContaining({ amount: '0' }),
+        }),
+      ]);
+      expect(result?.to).toStrictEqual([
+        expect.objectContaining({
+          address: SENDER,
+          asset: expect.objectContaining({ amount: '0' }),
+        }),
+      ]);
+    });
+
+    it('maps a 0 SOL transfer received from another address as a receive', async () => {
+      const result = await transactionMapper.mapRpcTransaction(
+        buildZeroTransfer(),
+        { ...mockAccount, address: RECIPIENT },
+        Network.Mainnet,
+      );
+
+      expect(result?.type).toBe('receive');
+    });
+
+    it.each([
+      [
+        'the program is not the system program',
+        { programIdIndex: 1 },
+        undefined,
+      ],
+      ['the instruction has no accounts', { accounts: [] }, undefined],
+      ['the instruction has one account', { accounts: [0] }, undefined],
+      ['an account index is out of range', { accounts: [0, 99] }, undefined],
+      [
+        'the instruction is not a transfer',
+        { data: encodeInstructionData(0) },
+        undefined,
+      ],
+      [
+        'the instruction transfers a non-zero amount',
+        { data: encodeInstructionData(2, 1n) },
+        undefined,
+      ],
+      [
+        'the source and destination addresses are the same',
+        {},
+        [
+          EXPECTED_NATIVE_SOL_TRANSFER_DATA.transaction.message.accountKeys[0],
+          EXPECTED_NATIVE_SOL_TRANSFER_DATA.transaction.message.accountKeys[0],
+          EXPECTED_NATIVE_SOL_TRANSFER_DATA.transaction.message.accountKeys[2],
+        ],
+      ],
+    ])('does not map a send when %s', async (_, instruction, accountKeys) => {
+      const result = await transactionMapper.mapRpcTransaction(
+        buildZeroTransfer({
+          instruction,
+          accountKeys:
+            accountKeys as SolanaTransaction['transaction']['message']['accountKeys'],
+        }),
+        mockAccount,
+        Network.Mainnet,
+      );
+
+      expect(result?.type).toBe('unknown');
+      expect(result?.from).toStrictEqual([]);
+      expect(result?.to).toStrictEqual([]);
+    });
+
+    describe('alongside SPL transfers', () => {
+      const RECEIVER = 'BXT1K8kzYXWMi6ihg7m9UqiHW4iJbJ69zumELHE9oBLe';
+
+      /**
+       * Builds a USDC send from SENDER to RECEIVER, with an extra 0 SOL system
+       * transfer between the two accounts.
+       *
+       * @param accounts - The [from, to] account indexes of the 0 SOL transfer.
+       * @returns The transaction.
+       */
+      const buildUsdcWithZeroSol = (
+        accounts: [number, number],
+      ): SolanaTransaction => {
+        const base = EXPECTED_SEND_USDC_TRANSFER_DATA;
+        const { message } = base.transaction;
+
+        return {
+          ...base,
+          transaction: {
+            ...base.transaction,
+            message: {
+              ...message,
+              accountKeys: [
+                ...message.accountKeys,
+                asAddress(RECEIVER),
+                SYSTEM_PROGRAM_ADDRESS,
+              ],
+              instructions: [
+                ...message.instructions,
+                {
+                  accounts,
+                  data: encodeInstructionData(2),
+                  programIdIndex: 5,
+                  stackHeight: null,
+                },
+              ],
+            },
+          },
+        };
+      };
+
+      it('keeps a token send as a send when the counterparty sends 0 SOL back', async () => {
+        const result = await transactionMapper.mapRpcTransaction(
+          buildUsdcWithZeroSol([4, 0]),
+          { ...mockAccount, address: asAddress(SENDER) },
+          Network.Devnet,
+        );
+
+        assert(result);
+        expect(result.type).toBe('send');
+        expect(result.from).toStrictEqual([
+          expect.objectContaining({ address: SENDER }),
+        ]);
+        expect(result.to).toStrictEqual([
+          expect.objectContaining({ address: RECEIVER }),
+        ]);
+      });
+
+      it('does not flag a token receive as spam when the sender also sends 0 SOL', async () => {
+        const account = { ...mockAccount, address: asAddress(RECEIVER) };
+        const result = await transactionMapper.mapRpcTransaction(
+          buildUsdcWithZeroSol([0, 4]),
+          account,
+          Network.Devnet,
+        );
+
+        assert(result);
+        expect(result.type).toBe('receive');
+        expect(isSpam(result, account)).toBe(false);
+      });
+    });
+
+    describe('zero amount token transfers', () => {
+      const RECEIVER = 'BXT1K8kzYXWMi6ihg7m9UqiHW4iJbJ69zumELHE9oBLe';
+      const USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
+      const usdcAsset = {
+        fungible: true,
+        type: tokenAddressToCaip19(Network.Devnet, USDC_MINT),
+        unit: '',
+        amount: '0',
+      };
+
+      /**
+       * Encodes a Token program instruction: opcode, u64 amount (little endian),
+       * and the decimals for `TransferChecked`.
+       *
+       * @param opcode - The Token program instruction opcode.
+       * @param amount - The amount to encode.
+       * @param decimals - The decimals to encode, for `TransferChecked`.
+       * @returns The base58 encoded instruction data.
+       */
+      const encodeTokenInstruction = (
+        opcode: number,
+        amount = 0n,
+        decimals?: number,
+      ): Base58EncodedBytes => {
+        const bytes = new Uint8Array(decimals === undefined ? 9 : 10);
+        bytes[0] = opcode;
+        new DataView(bytes.buffer).setBigUint64(1, amount, true);
+        if (decimals !== undefined) {
+          bytes[9] = decimals;
+        }
+        return bs58.encode(bytes) as Base58EncodedBytes;
+      };
+
+      /**
+       * Builds a USDC transfer whose token balances did not change, so balance
+       * diffs find no movement.
+       *
+       * @param overrides - Overrides for the instruction, account keys and token balances.
+       * @param overrides.data - The instruction data.
+       * @param overrides.accounts - The instruction account indexes.
+       * @param overrides.programIdIndex - The index of the program.
+       * @param overrides.accountKeys - The account keys.
+       * @param overrides.tokenBalances - The token balances, used for both pre and post.
+       * @returns The transaction.
+       */
+      const buildZeroTokenTransfer = (
+        overrides: {
+          data?: Base58EncodedBytes;
+          accounts?: number[];
+          programIdIndex?: number;
+          accountKeys?: SolanaTransaction['transaction']['message']['accountKeys'];
+          tokenBalances?: NonNullable<
+            SolanaTransaction['meta']
+          >['preTokenBalances'];
+        } = {},
+      ): SolanaTransaction => {
+        const base = EXPECTED_SEND_USDC_TRANSFER_DATA;
+        const tokenBalances =
+          overrides.tokenBalances ?? base.meta?.preTokenBalances;
+
+        return {
+          ...base,
+          meta: {
+            ...base.meta,
+            preTokenBalances: tokenBalances,
+            postTokenBalances: tokenBalances,
+          } as SolanaTransaction['meta'],
+          transaction: {
+            ...base.transaction,
+            message: {
+              ...base.transaction.message,
+              accountKeys:
+                overrides.accountKeys ?? base.transaction.message.accountKeys,
+              instructions: [
+                {
+                  accounts: overrides.accounts ?? [2, 1, 0],
+                  data: overrides.data ?? encodeTokenInstruction(3),
+                  programIdIndex: overrides.programIdIndex ?? 3,
+                  stackHeight: null,
+                },
+              ],
+            },
+          },
+        };
+      };
+
+      /**
+       * Returns the USDC token balances with the owner removed from the source token account.
+       *
+       * @returns The token balances.
+       */
+      const withoutSourceTokenOwner = (): NonNullable<
+        SolanaTransaction['meta']
+      >['preTokenBalances'] =>
+        (EXPECTED_SEND_USDC_TRANSFER_DATA.meta?.preTokenBalances ?? []).map(
+          (balance) => ({
+            ...balance,
+            owner: balance.accountIndex === 2 ? undefined : balance.owner,
+          }),
+        );
+
+      it('maps a 0 token send as a send', async () => {
+        const result = await transactionMapper.mapRpcTransaction(
+          buildZeroTokenTransfer(),
+          { ...mockAccount, address: asAddress(SENDER) },
+          Network.Devnet,
+        );
+
+        expect(result?.type).toBe('send');
+        expect(result?.from).toStrictEqual([
+          { address: SENDER, asset: usdcAsset },
+        ]);
+        expect(result?.to).toStrictEqual([
+          { address: RECEIVER, asset: usdcAsset },
+        ]);
+      });
+
+      it('maps a 0 token transfer received as a receive', async () => {
+        const result = await transactionMapper.mapRpcTransaction(
+          buildZeroTokenTransfer(),
+          { ...mockAccount, address: asAddress(RECEIVER) },
+          Network.Devnet,
+        );
+
+        expect(result?.type).toBe('receive');
+      });
+
+      it('maps a 0 TransferChecked as a send', async () => {
+        const result = await transactionMapper.mapRpcTransaction(
+          buildZeroTokenTransfer({
+            data: encodeTokenInstruction(12, 0n, 6),
+            // TransferChecked is [source, mint, destination, authority]. The mint
+            // account is not read, so the token program index stands in for it.
+            accounts: [2, 3, 1, 0],
+          }),
+          { ...mockAccount, address: asAddress(SENDER) },
+          Network.Devnet,
+        );
+
+        expect(result?.type).toBe('send');
+        expect(result?.to).toStrictEqual([
+          { address: RECEIVER, asset: usdcAsset },
+        ]);
+      });
+
+      it('maps a 0 Token-2022 transfer as a send', async () => {
+        const accountKeys = [
+          ...EXPECTED_SEND_USDC_TRANSFER_DATA.transaction.message.accountKeys.slice(
+            0,
+            3,
+          ),
+          asAddress(TOKEN_2022_PROGRAM_ADDRESS),
+        ];
+
+        const result = await transactionMapper.mapRpcTransaction(
+          buildZeroTokenTransfer({ accountKeys }),
+          { ...mockAccount, address: asAddress(SENDER) },
+          Network.Devnet,
+        );
+
+        expect(result?.type).toBe('send');
+        expect(result?.from).toStrictEqual([
+          { address: SENDER, asset: usdcAsset },
+        ]);
+      });
+
+      it.each([
+        ['the program is not a token program', { programIdIndex: 0 }],
+        [
+          'the instruction is not a transfer',
+          { data: encodeTokenInstruction(7) },
+        ],
+        ['the amount is not zero', { data: encodeTokenInstruction(3, 1n) }],
+        [
+          'the instruction data is too short',
+          { data: bs58.encode(new Uint8Array([3])) as Base58EncodedBytes },
+        ],
+        ['the destination account is missing', { accounts: [2] }],
+        [
+          'the source token account has no owner',
+          { tokenBalances: withoutSourceTokenOwner() },
+        ],
+      ])('does not map a token send when %s', async (_, overrides) => {
+        const result = await transactionMapper.mapRpcTransaction(
+          buildZeroTokenTransfer(overrides),
+          { ...mockAccount, address: asAddress(SENDER) },
+          Network.Devnet,
+        );
+
+        expect(result?.type).toBe('unknown');
+        expect(result?.from).toStrictEqual([]);
+        expect(result?.to).toStrictEqual([]);
+      });
+
+      /**
+       * Appends instructions to a transaction.
+       *
+       * @param transaction - The transaction to extend.
+       * @param instructions - The instructions to append.
+       * @returns The extended transaction.
+       */
+      const appendInstructions = (
+        transaction: SolanaTransaction,
+        instructions: SolanaTransaction['transaction']['message']['instructions'],
+      ): SolanaTransaction => ({
+        ...transaction,
+        transaction: {
+          ...transaction.transaction,
+          message: {
+            ...transaction.transaction.message,
+            instructions: [
+              ...transaction.transaction.message.instructions,
+              ...instructions,
+            ],
+          },
+        },
+      });
+
+      describe('combined with 0 SOL transfers', () => {
+        const baseAccountKeys =
+          EXPECTED_SEND_USDC_TRANSFER_DATA.transaction.message.accountKeys;
+
+        /**
+         * Builds a 0 token transfer from SENDER to RECEIVER, together with a 0 SOL
+         * system transfer from SENDER to RECEIVER in the same transaction.
+         *
+         * @returns The transaction.
+         */
+        const buildZeroTokenAndSol = (): SolanaTransaction =>
+          appendInstructions(
+            buildZeroTokenTransfer({
+              accountKeys: [
+                ...baseAccountKeys,
+                asAddress(RECEIVER),
+                SYSTEM_PROGRAM_ADDRESS,
+              ],
+            }),
+            [
+              {
+                accounts: [0, baseAccountKeys.length],
+                data: encodeInstructionData(2),
+                programIdIndex: baseAccountKeys.length + 1,
+                stackHeight: null,
+              },
+            ],
+          );
+
+        it('maps a send of 0 tokens and 0 SOL as a send of both', async () => {
+          const result = await transactionMapper.mapRpcTransaction(
+            buildZeroTokenAndSol(),
+            { ...mockAccount, address: asAddress(SENDER) },
+            Network.Devnet,
+          );
+
+          // Movements follow the order of the instructions: the token transfer comes first.
+          const solAsset = expect.objectContaining({
+            type: Networks[Network.Devnet].nativeToken.caip19Id,
+            amount: '0',
+          });
+
+          expect(result?.type).toBe('send');
+          expect(result?.from).toStrictEqual([
+            { address: SENDER, asset: usdcAsset },
+            expect.objectContaining({ address: SENDER, asset: solAsset }),
+          ]);
+          expect(result?.to).toStrictEqual([
+            { address: RECEIVER, asset: usdcAsset },
+            expect.objectContaining({ address: RECEIVER, asset: solAsset }),
+          ]);
+        });
+
+        it('maps a receive of 0 tokens and 0 SOL as a receive that is spam', async () => {
+          const account = { ...mockAccount, address: asAddress(RECEIVER) };
+          const result = await transactionMapper.mapRpcTransaction(
+            buildZeroTokenAndSol(),
+            account,
+            Network.Devnet,
+          );
+
+          assert(result);
+          expect(result.type).toBe('receive');
+          expect(result.to).toHaveLength(2);
+          expect(isSpam(result, account)).toBe(true);
+        });
+      });
+
+      describe('with other instructions', () => {
+        it.each([
+          ['approves a delegate', 4],
+          ['sets an authority', 6],
+        ])(
+          'does not map a 0 token send when the transaction %s',
+          async (_, opcode) => {
+            const result = await transactionMapper.mapRpcTransaction(
+              appendInstructions(buildZeroTokenTransfer(), [
+                {
+                  accounts: [2, 0],
+                  data: encodeTokenInstruction(opcode, 1000n),
+                  programIdIndex: 3,
+                  stackHeight: null,
+                },
+              ]),
+              { ...mockAccount, address: asAddress(SENDER) },
+              Network.Devnet,
+            );
+
+            expect(result?.type).toBe('unknown');
+            expect(result?.from).toStrictEqual([]);
+            expect(result?.to).toStrictEqual([]);
+          },
+        );
+
+        /**
+         * Builds a 0 token transfer together with an associated token account instruction.
+         *
+         * @param opcode - The associated token account instruction opcode.
+         * @returns The transaction.
+         */
+        const buildWithAssociatedTokenInstruction = (
+          opcode: number,
+        ): SolanaTransaction => {
+          const baseAccountKeys =
+            EXPECTED_SEND_USDC_TRANSFER_DATA.transaction.message.accountKeys;
+
+          return appendInstructions(
+            buildZeroTokenTransfer({
+              accountKeys: [
+                ...baseAccountKeys,
+                ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+              ],
+            }),
+            [
+              {
+                accounts: [0, 1],
+                data: bs58.encode(
+                  new Uint8Array([opcode]),
+                ) as Base58EncodedBytes,
+                programIdIndex: baseAccountKeys.length,
+                stackHeight: null,
+              },
+            ],
+          );
+        };
+
+        it('maps a 0 token send alongside an associated token account CreateIdempotent instruction as a send', async () => {
+          const result = await transactionMapper.mapRpcTransaction(
+            // CreateIdempotent is opcode 1.
+            buildWithAssociatedTokenInstruction(1),
+            { ...mockAccount, address: asAddress(SENDER) },
+            Network.Devnet,
+          );
+
+          expect(result?.type).toBe('send');
+          expect(result?.from).toStrictEqual([
+            { address: SENDER, asset: usdcAsset },
+          ]);
+          expect(result?.to).toStrictEqual([
+            { address: RECEIVER, asset: usdcAsset },
+          ]);
+        });
+
+        /**
+         * Builds a 0 token transfer whose `CreateIdempotent` also creates the recipient's
+         * token account. The sender pays the rent for that account, so the balance diffs
+         * show a SOL movement.
+         *
+         * @returns The transaction.
+         */
+        const buildZeroTokenTransferWithRent = (): SolanaTransaction => {
+          const transaction = buildWithAssociatedTokenInstruction(1);
+          const { meta } = transaction;
+          assert(meta);
+
+          const rent = lamports(2039280n);
+          // The destination token account is account index 1 in the transfer.
+          const preBalances = [...(meta.preBalances ?? [])];
+          const postBalances = [...(meta.postBalances ?? [])];
+          preBalances[1] = lamports(0n);
+          postBalances[1] = rent;
+          postBalances[0] = lamports((preBalances[0] as bigint) - rent);
+
+          return {
+            ...transaction,
+            meta: { ...meta, preBalances, postBalances },
+          };
+        };
+
+        it('maps a 0 token send that creates the recipient token account as a send', async () => {
+          const result = await transactionMapper.mapRpcTransaction(
+            buildZeroTokenTransferWithRent(),
+            { ...mockAccount, address: asAddress(SENDER) },
+            Network.Devnet,
+          );
+
+          expect(result?.type).toBe('send');
+          expect(result?.from).toStrictEqual([
+            { address: SENDER, asset: usdcAsset },
+          ]);
+          expect(result?.to).toStrictEqual([
+            { address: RECEIVER, asset: usdcAsset },
+          ]);
+        });
+
+        it('maps a 0 token transfer that creates the recipient token account as a receive without the rent', async () => {
+          const result = await transactionMapper.mapRpcTransaction(
+            buildZeroTokenTransferWithRent(),
+            { ...mockAccount, address: asAddress(RECEIVER) },
+            Network.Devnet,
+          );
+
+          expect(result?.type).toBe('receive');
+          expect(result?.from).toStrictEqual([
+            { address: SENDER, asset: usdcAsset },
+          ]);
+          expect(result?.to).toStrictEqual([
+            { address: RECEIVER, asset: usdcAsset },
+          ]);
+        });
+
+        it.each([
+          ['Create', 0],
+          ['RecoverNested', 2],
+        ])(
+          'does not map a 0 token send when the transaction has an associated token account %s instruction',
+          async (_, opcode) => {
+            const result = await transactionMapper.mapRpcTransaction(
+              buildWithAssociatedTokenInstruction(opcode),
+              { ...mockAccount, address: asAddress(SENDER) },
+              Network.Devnet,
+            );
+
+            expect(result?.type).toBe('unknown');
+            expect(result?.from).toStrictEqual([]);
+            expect(result?.to).toStrictEqual([]);
+          },
+        );
+
+        it.each([
+          // SetComputeUnitLimit: opcode 2 followed by a u32 limit.
+          ['SetComputeUnitLimit', new Uint8Array([2, 0x40, 0x0d, 0x03, 0x00])],
+          // SetComputeUnitPrice: opcode 3 followed by a u64 price in micro-lamports.
+          [
+            'SetComputeUnitPrice',
+            new Uint8Array([3, 0xa0, 0x86, 0x01, 0, 0, 0, 0, 0]),
+          ],
+        ])(
+          'maps a 0 token send alongside a compute budget %s instruction as a send',
+          async (_, data) => {
+            const baseAccountKeys =
+              EXPECTED_SEND_USDC_TRANSFER_DATA.transaction.message.accountKeys;
+            const result = await transactionMapper.mapRpcTransaction(
+              appendInstructions(
+                buildZeroTokenTransfer({
+                  accountKeys: [
+                    ...baseAccountKeys,
+                    COMPUTE_BUDGET_PROGRAM_ADDRESS,
+                  ],
+                }),
+                [
+                  {
+                    accounts: [],
+                    data: bs58.encode(data) as Base58EncodedBytes,
+                    programIdIndex: baseAccountKeys.length,
+                    stackHeight: null,
+                  },
+                ],
+              ),
+              { ...mockAccount, address: asAddress(SENDER) },
+              Network.Devnet,
+            );
+
+            expect(result?.type).toBe('send');
+            expect(result?.from).toStrictEqual([
+              { address: SENDER, asset: usdcAsset },
+            ]);
+            expect(result?.to).toStrictEqual([
+              { address: RECEIVER, asset: usdcAsset },
+            ]);
+          },
+        );
+      });
+    });
+  });
+
   describe('fee parsing', () => {
     it('parses transaction fees on native solana transfers', async () => {
       const result = await transactionMapper.mapRpcTransaction(
@@ -1791,11 +2545,10 @@ describe('TransactionMapper', () => {
   describe('enhancement with assets metadata', () => {
     describe('when assets metadata is provided as argument', () => {
       it('maps transactions with assets metadata', async () => {
-        const assetsMetadata = {
+        const assetsMetadata: Record<string, AssetMetadata | null> = {
           [KnownCaip19Id.UsdcDevnet]: {
-            fungible: true,
-            iconUrl: '',
-            units: [{ decimals: 6, symbol: 'USDC', name: 'USDC' }],
+            type: 'spl',
+            decimals: 6,
             symbol: 'USDC',
             name: 'USDC',
           },
@@ -1831,9 +2584,8 @@ describe('TransactionMapper', () => {
       it('maps transactions with assets metadata fetched from the assets service', async () => {
         vi.spyOn(mockAssetsService, 'getAssetsMetadata').mockResolvedValue({
           [KnownCaip19Id.UsdcDevnet]: {
-            fungible: true,
-            iconUrl: '',
-            units: [{ decimals: 6, symbol: 'USDC', name: 'USDC' }],
+            type: 'spl',
+            decimals: 6,
             symbol: 'USDC',
             name: 'USDC',
           },

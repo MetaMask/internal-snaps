@@ -54,6 +54,21 @@ describe('TransactionsRepository', () => {
     repository = new TransactionsRepository(mockState);
   });
 
+  describe('getAll', () => {
+    it('returns an empty array when there are no transactions', async () => {
+      expect(await repository.getAll()).toStrictEqual([]);
+    });
+
+    it('returns the transactions of every account', async () => {
+      await repository.saveMany([mockTransaction00, mockTransaction10]);
+
+      expect(await repository.getAll()).toStrictEqual([
+        mockTransaction00,
+        mockTransaction10,
+      ]);
+    });
+  });
+
   describe('findByAccountId', () => {
     it('returns an empty array when there are no transactions', async () => {
       const transactions = await repository.findByAccountId(mockAccount0.id);

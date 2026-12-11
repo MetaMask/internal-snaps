@@ -1,4 +1,5 @@
 import { TransactionType } from '@metamask/keyring-api';
+import { InternalError } from '@metamask/snaps-sdk';
 
 import { analyticsService, keyring } from '../../../../snapContext';
 import { Network } from '../../../constants/solana';
@@ -109,4 +110,80 @@ describe('transaction background events', () => {
       transactionType: TransactionType.Send,
     });
   });
+
+  it.each([
+    {
+      handler: onTransactionAdded,
+      method: ScheduleBackgroundEventMethod.OnTransactionAdded,
+      track: 'trackTransactionAdded',
+    },
+    {
+      handler: onTransactionApproved,
+      method: ScheduleBackgroundEventMethod.OnTransactionApproved,
+      track: 'trackTransactionApproved',
+    },
+    {
+      handler: onTransactionRejected,
+      method: ScheduleBackgroundEventMethod.OnTransactionRejected,
+      track: 'trackTransactionRejected',
+    },
+  ] as const)(
+    'wraps $method failures in an internal error',
+    async ({ handler, method, track }) => {
+      vi.spyOn(keyring, 'getAccountOrThrow').mockRejectedValue(
+        new Error('account not found'),
+      );
+
+      await expect(
+        handler({
+          request: {
+            id: '1',
+            jsonrpc: '2.0',
+            method,
+            params: {
+              accountId: account.id,
+              metadata: {
+                scope: Network.Mainnet,
+                origin,
+                transactionType: TransactionType.Send,
+              },
+            },
+          },
+        }),
+      ).rejects.toBeInstanceOf(InternalError);
+
+      expect(analyticsService[track]).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    {
+      handler: onTransactionAdded,
+      method: ScheduleBackgroundEventMethod.OnTransactionAdded,
+    },
+    {
+      handler: onTransactionApproved,
+      method: ScheduleBackgroundEventMethod.OnTransactionApproved,
+    },
+    {
+      handler: onTransactionRejected,
+      method: ScheduleBackgroundEventMethod.OnTransactionRejected,
+    },
+  ] as const)(
+    'rejects a malformed $method request',
+    async ({ handler, method }) => {
+      await expect(
+        handler({
+          request: {
+            id: '1',
+            jsonrpc: '2.0',
+            method,
+            params: { accountId: 'not-a-uuid' },
+          } as never,
+        }),
+      ).rejects.toBeInstanceOf(InternalError);
+
+      expect(keyring.getAccountOrThrow).not.toHaveBeenCalled();
+    },
+  );
 });

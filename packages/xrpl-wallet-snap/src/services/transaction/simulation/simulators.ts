@@ -1,6 +1,10 @@
 import { BigNumber } from 'bignumber.js';
 import type { MPTokenAuthorize, Payment, TrustSet } from 'xrpl';
-import { MPTokenAuthorizeFlags } from 'xrpl';
+import {
+  convertTxFlagsToNumber,
+  MPTokenAuthorizeFlags,
+  PaymentFlags,
+} from 'xrpl';
 
 import type {
   KnownCaip19IouAssetId,
@@ -11,7 +15,11 @@ import {
   DROPS_PER_XRP,
   XRP_PER_BASE_RESERVE_ACCOUNT,
 } from '../../../constants';
-import { toCaip19IouAssetId, toCaip19MptAssetId } from '../../../utils';
+import {
+  getSlip44AssetId,
+  toCaip19IouAssetId,
+  toCaip19MptAssetId,
+} from '../../../utils';
 import { MptHolderStatus } from '../../on-chain-account';
 import { IouPaymentStruct, NativePaymentStruct } from '../api';
 import {
@@ -30,7 +38,7 @@ import {
   TrustlineNotFoundException,
   UnsupportedTransactionTypeException,
 } from '../exceptions';
-import { assertDestinationTagIfNeeded } from '../utils';
+import { assertDestinationTagIfNeeded, isIouPaymentAmt } from '../utils';
 import { PaymentType } from './api';
 import type {
   AccountState,
@@ -41,9 +49,9 @@ import type {
   TypedTransactionSimulator,
 } from './api';
 import {
-  applyTransferRate,
   createdAccount,
   getAccount,
+  getIouPaymentDebit,
   getSpendable,
   maxDeliverableUnderTransferRate,
   shouldSkipValidationException,
@@ -54,6 +62,19 @@ const ACCOUNT_RESERVE_DROPS = new BigNumber(
 ).multipliedBy(DROPS_PER_XRP);
 
 const OWNER_RESERVE_DROPS = new BigNumber(BASE_RESERVE_DROPS);
+
+type SimulatedPaymentAmount =
+  | {
+      kind: typeof PaymentType.Native;
+      amount: BigNumber;
+      assetId: ReturnType<typeof getSlip44AssetId>;
+    }
+  | {
+      kind: typeof PaymentType.Iou;
+      amount: BigNumber;
+      assetId: KnownCaip19IouAssetId;
+      issuer: string;
+    };
 
 /**
  * Validates and applies a `Payment`, including native and IOU amounts.
@@ -71,7 +92,6 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     const sender = getAccount(ctx.state, transaction.Account);
     const destination = transaction.Destination;
     const destinationState = ctx.state.accounts.get(destination);
-    const payment = this.#paymentAmount(ctx, transaction);
 
     if (
       transaction.Account !== destination &&
@@ -87,6 +107,11 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       );
     }
 
+    if (this.#applyPathPayment(ctx, transaction, false)) {
+      return;
+    }
+
+    const payment = this.#paymentAmount(ctx, transaction.Amount);
     if (payment.kind === PaymentType.Native) {
       this.#validateNative({
         sender,
@@ -108,6 +133,9 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
         destination,
         assetId: payment.assetId,
         amount: payment.amount,
+        sendMax: isIouPaymentAmt(transaction.SendMax)
+          ? new BigNumber(transaction.SendMax.value)
+          : payment.amount,
         issuer: payment.issuer,
         issuerState: ctx.state.accounts.get(payment.issuer),
         skipExceptions: ctx.skipExceptions,
@@ -122,9 +150,13 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
    * @param transaction - Payment JSON that already passed {@link validate}.
    */
   apply(ctx: SimulationContext, transaction: Payment): void {
+    if (this.#applyPathPayment(ctx, transaction, true)) {
+      return;
+    }
+
     const sender = getAccount(ctx.state, transaction.Account);
     const destination = transaction.Destination;
-    const payment = this.#paymentAmount(ctx, transaction);
+    const payment = this.#paymentAmount(ctx, transaction.Amount);
 
     if (payment.kind === PaymentType.Native) {
       this.#applyNative({
@@ -149,6 +181,188 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
   }
 
   /**
+   * Checks path-payment bounds without attempting to price the route.
+   *
+   * @param ctx - Simulation snapshot and scope.
+   * @param transaction - Payment to check.
+   * @param apply - Whether to apply conservative spend and delivery bounds.
+   * @returns True when handled as a path payment.
+   */
+  #applyPathPayment(
+    ctx: SimulationContext,
+    transaction: Payment,
+    apply: boolean,
+  ): boolean {
+    const { Account, Destination, SendMax, DeliverMin, Paths } = transaction;
+    const flags = convertTxFlagsToNumber(transaction);
+    // eslint-disable-next-line no-bitwise -- XRPL flags are a protocol bitmask.
+    const partial = (flags & PaymentFlags.tfPartialPayment) !== 0;
+    if (SendMax === undefined && Paths === undefined && !partial) {
+      return false;
+    }
+    const delivery = this.#paymentAmount(ctx, transaction.Amount);
+    const source = this.#paymentAmount(ctx, SendMax ?? transaction.Amount);
+    const sourceAssetId = source.assetId;
+    if (Paths === undefined && !partial && sourceAssetId === delivery.assetId) {
+      return false;
+    }
+
+    const minimum =
+      DeliverMin === undefined
+        ? undefined
+        : this.#paymentAmount(ctx, DeliverMin);
+    this.#validatePathPaymentBounds(
+      source,
+      delivery,
+      minimum,
+      partial,
+      SendMax !== undefined,
+    );
+    const sender = getAccount(ctx.state, Account);
+    const receiver = ctx.state.accounts.get(Destination);
+    if (receiver === undefined) {
+      this.#validatePathPaymentAccountCreation(delivery, partial);
+    }
+
+    const sourceLine =
+      source.kind === PaymentType.Iou && Account !== source.issuer
+        ? this.#pathPaymentTrustline(ctx, sender, Account, source)
+        : undefined;
+    const balance =
+      source.kind === PaymentType.Native
+        ? getSpendable(sender)
+        : sourceLine?.balance;
+    if (balance?.isLessThan(source.amount)) {
+      throw new InsufficientBalanceException(
+        balance.toString(),
+        source.amount.toString(),
+        sourceAssetId,
+      );
+    }
+
+    const proceeds = minimum?.amount ?? delivery.amount;
+    const destinationLine = this.#checkPathPaymentDestination(
+      ctx,
+      receiver,
+      Destination,
+      delivery,
+      proceeds,
+    );
+
+    // ponytail: use spend and delivery bounds for later legs; exact proceeds
+    // and remaining trust-line capacity require ledger-backed simulation.
+    if (!apply) {
+      return true;
+    }
+
+    if (source.kind === PaymentType.Native) {
+      sender.nativeRawBalance = sender.nativeRawBalance.minus(source.amount);
+    } else if (sourceLine !== undefined) {
+      sourceLine.balance = sourceLine.balance.minus(source.amount);
+    }
+
+    if (delivery.kind === PaymentType.Native) {
+      this.#creditNative(ctx.state, Destination, proceeds);
+    } else if (destinationLine !== undefined) {
+      destinationLine.balance = destinationLine.balance.plus(proceeds);
+    }
+    return true;
+  }
+
+  #validatePathPaymentBounds(
+    source: SimulatedPaymentAmount,
+    delivery: SimulatedPaymentAmount,
+    minimum: SimulatedPaymentAmount | undefined,
+    partial: boolean,
+    hasSendMax: boolean,
+  ): void {
+    if (
+      !hasSendMax ||
+      !source.amount.isGreaterThan(0) ||
+      !delivery.amount.isGreaterThan(0) ||
+      partial !== (minimum !== undefined) ||
+      (minimum !== undefined &&
+        (minimum.assetId !== delivery.assetId ||
+          !minimum.amount.isGreaterThan(0) ||
+          minimum.amount.isGreaterThan(delivery.amount)))
+    ) {
+      throw new TransactionValidationException(
+        'Invalid XRPL path payment bounds',
+      );
+    }
+  }
+
+  #validatePathPaymentAccountCreation(
+    delivery: SimulatedPaymentAmount,
+    partial: boolean,
+  ): void {
+    if (delivery.kind !== PaymentType.Native) {
+      throw new InvalidAssetForCreateAccountException(delivery.assetId);
+    }
+    if (partial) {
+      throw new TransactionValidationException(
+        'Partial XRPL payment cannot create an account',
+      );
+    }
+    if (delivery.amount.isLessThan(ACCOUNT_RESERVE_DROPS)) {
+      throw new InvalidAmountForCreateAccountException(
+        delivery.amount.toFixed(0),
+      );
+    }
+  }
+
+  #checkPathPaymentDestination(
+    ctx: SimulationContext,
+    receiver: AccountState | undefined,
+    destination: string,
+    delivery: SimulatedPaymentAmount,
+    proceeds: BigNumber,
+  ): LineState | undefined {
+    if (
+      receiver === undefined ||
+      delivery.kind !== PaymentType.Iou ||
+      destination === delivery.issuer
+    ) {
+      return undefined;
+    }
+    const line = this.#pathPaymentTrustline(
+      ctx,
+      receiver,
+      destination,
+      delivery,
+    );
+    if (line.balance.plus(proceeds).isGreaterThan(line.limit)) {
+      throw new TrustlineExceedLimitException(delivery.assetId);
+    }
+    return line;
+  }
+
+  #pathPaymentTrustline(
+    ctx: SimulationContext,
+    account: AccountState,
+    address: string,
+    { assetId, issuer }: { assetId: KnownCaip19IouAssetId; issuer: string },
+  ): LineState {
+    const issuerState = ctx.state.accounts.get(issuer);
+    if (issuerState === undefined) {
+      throw new TransactionValidationException(
+        `Issuer ${issuer} could not be loaded for ${assetId}`,
+      );
+    }
+    if (issuerState.globalFreeze) {
+      throw new TrustlineFrozenException(assetId, issuer);
+    }
+    const line = account.trustlines.get(assetId);
+    this.#assertTrustline(
+      line,
+      assetId,
+      address,
+      issuerState.requireAuthorization,
+    );
+    return line;
+  }
+
+  /**
    * Debits XRP from the sender and credits the destination (or creates it).
    *
    * @param params - Snapshot, sender, destination, and amount.
@@ -165,6 +379,14 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
   }): void {
     const { state, sender, destination, amount } = params;
     sender.nativeRawBalance = sender.nativeRawBalance.minus(amount);
+    this.#creditNative(state, destination, amount);
+  }
+
+  #creditNative(
+    state: SimulationState,
+    destination: string,
+    amount: BigNumber,
+  ): void {
     const destinationState = state.accounts.get(destination);
     if (destinationState === undefined) {
       state.accounts.set(destination, createdAccount(amount));
@@ -222,7 +444,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
         throw new TrustlineNotFoundException(assetId, senderId);
       }
       const issuerState = state.accounts.get(issuer);
-      const senderDebit = this.#getActualIouSendAmt({
+      const senderDebit = getIouPaymentDebit({
         amount,
         senderId,
         destination,
@@ -238,35 +460,25 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
    * Reads a native or IOU amount.
    *
    * @param ctx - Chain id used to build the IOU asset id.
-   * @param transaction - Payment JSON.
-   * @returns The amount to validate and apply.
+   * @param amount - XRP drops or issued amount.
+   * @returns The amount and its asset id.
    */
   #paymentAmount(
     ctx: SimulationContext,
-    transaction: Payment,
-  ):
-    | { kind: typeof PaymentType.Native; amount: BigNumber }
-    | {
-        kind: typeof PaymentType.Iou;
-        amount: BigNumber;
-        assetId: KnownCaip19IouAssetId;
-        issuer: string;
-      } {
-    if (NativePaymentStruct.is(transaction.Amount)) {
+    amount: Payment['Amount'],
+  ): SimulatedPaymentAmount {
+    if (NativePaymentStruct.is(amount)) {
       return {
         kind: PaymentType.Native,
-        amount: new BigNumber(transaction.Amount),
+        amount: new BigNumber(amount),
+        assetId: getSlip44AssetId(ctx.scope),
       };
-    } else if (IouPaymentStruct.is(transaction.Amount)) {
+    } else if (IouPaymentStruct.is(amount)) {
       return {
         kind: PaymentType.Iou,
-        amount: new BigNumber(transaction.Amount.value),
-        assetId: toCaip19IouAssetId(
-          ctx.scope,
-          transaction.Amount.currency,
-          transaction.Amount.issuer,
-        ),
-        issuer: transaction.Amount.issuer,
+        amount: new BigNumber(amount.value),
+        assetId: toCaip19IouAssetId(ctx.scope, amount.currency, amount.issuer),
+        issuer: amount.issuer,
       };
     }
     throw new UnsupportedTransactionTypeException('MPT Payment');
@@ -311,6 +523,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
    * @param params.destination - Receiver classic address.
    * @param params.assetId - CAIP-19 IOU id.
    * @param params.amount - Issued amount.
+   * @param params.sendMax - Explicit source cap, or the delivery amount if omitted.
    * @param params.issuer - Issuer classic address.
    * @param params.issuerState - Issuer snapshot, when that account was loaded.
    */
@@ -323,6 +536,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     amount: BigNumber;
     issuer: string;
     issuerState: AccountState | undefined;
+    sendMax: BigNumber;
     skipExceptions: SimulationContext['skipExceptions'];
   }): void {
     const {
@@ -334,6 +548,7 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
       amount,
       issuer,
       issuerState,
+      sendMax,
       skipExceptions,
     } = params;
     const senderLine = sender.trustlines.get(assetId);
@@ -353,20 +568,19 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     // Individual / peer freeze still allows direct payments with the issuer
     // (redeem or issuer payout). Holder-to-holder payments remain blocked.
     const isDirectWithIssuer = senderId === issuer || destination === issuer;
+    const transferRate = issuerState?.transferRate ?? 0;
+    const senderDebit = getIouPaymentDebit({
+      amount,
+      senderId,
+      destination,
+      issuer,
+      transferRate,
+    });
 
     // Issuer → holder payout: the issuer does not hold a trust line to itself.
     if (senderId !== issuer) {
       this.#assertTrustline(senderLine, assetId, senderId, issuerRequiresAuth, {
         checkFreeze: !isDirectWithIssuer,
-      });
-
-      const transferRate = issuerState?.transferRate ?? 0;
-      const senderDebit = this.#getActualIouSendAmt({
-        amount,
-        senderId,
-        destination,
-        issuer,
-        transferRate,
       });
 
       if (senderLine.balance.isLessThan(senderDebit)) {
@@ -380,6 +594,11 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
           assetId,
         );
       }
+    }
+    if (senderDebit.gt(sendMax)) {
+      throw new TransactionValidationException(
+        'XRPL IOU payment debit exceeds SendMax',
+      );
     }
 
     // Sending the currency back to its issuer redeems it. The issuer does not
@@ -412,33 +631,6 @@ export class PaymentSimulator implements TypedTransactionSimulator<Payment> {
     ) {
       throw new TrustlineExceedLimitException(assetId);
     }
-  }
-
-  /**
-   * IOU amount the sender is debited, including transfer fee when it applies.
-   *
-   * @param params - Payment amount, parties, and issuer transfer rate.
-   * @param params.amount - Payment `Amount` (what the destination receives).
-   * @param params.senderId - Payment Account.
-   * @param params.destination - Payment Destination.
-   * @param params.issuer - IOU issuer classic address.
-   * @param params.transferRate - Issuer AccountRoot `TransferRate` (`0` = no fee).
-   * @returns Debit from the sender's trust line.
-   */
-  #getActualIouSendAmt(params: {
-    amount: BigNumber;
-    senderId: string;
-    destination: string;
-    issuer: string;
-    transferRate: number;
-  }): BigNumber {
-    const { amount, senderId, destination, issuer, transferRate } = params;
-    // Transfer fees apply only between holders.
-    if (senderId === issuer || destination === issuer) {
-      return amount;
-    }
-    // amount * TransferRate / 1e9 (0 and 1e9 mean no fee).
-    return applyTransferRate(amount, transferRate);
   }
 
   #assertTrustline(

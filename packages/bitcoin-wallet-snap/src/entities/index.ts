@@ -7,7 +7,6 @@ export * from './send-flow';
 export { mapToTransactionType } from './transaction';
 export type { TransactionBuilder } from './transaction';
 export * from './snap';
-export type * from './meta-protocols';
 export type * from './translator';
 export type * from './rates';
 export type { Logger } from '@metamask/snap-networks-utils';

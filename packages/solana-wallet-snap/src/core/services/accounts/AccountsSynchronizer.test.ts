@@ -1,10 +1,7 @@
 import { SynchronizationError } from '@metamask/snap-networks-utils';
 import type { Mocked, Mock } from 'vitest';
 
-import {
-  MOCK_ASSET_ENTITY_0,
-  MOCK_ASSET_ENTITY_1,
-} from '../../test/mocks/asset-entities';
+import { MOCK_ASSET_0, MOCK_ASSET_1 } from '../../test/mocks/assets';
 import {
   MOCK_SOLANA_KEYRING_ACCOUNT_0,
   MOCK_SOLANA_KEYRING_ACCOUNT_1,
@@ -20,9 +17,7 @@ import { AccountsSynchronizer } from './AccountsSynchronizer';
 describe('AccountsSynchronizer', () => {
   let synchronizer: AccountsSynchronizer;
   let mockAccountsService: Mocked<Pick<AccountsService, 'getAll'>>;
-  let mockAssetsService: Mocked<
-    Pick<AssetsService, 'fetchAccountAssets' | 'saveMany'>
-  >;
+  let mockAssetsService: Mocked<Pick<AssetsService, 'getAccountAssets'>>;
   let mockTransactionsService: Mocked<
     Pick<TransactionsService, 'fetchAssetsTransactions' | 'saveMany'>
   >;
@@ -37,8 +32,7 @@ describe('AccountsSynchronizer', () => {
     };
 
     mockAssetsService = {
-      fetchAccountAssets: vi.fn().mockResolvedValue([]),
-      saveMany: vi.fn().mockResolvedValue(undefined),
+      getAccountAssets: vi.fn().mockResolvedValue([]),
     };
 
     mockTransactionsService = {
@@ -55,25 +49,45 @@ describe('AccountsSynchronizer', () => {
   });
 
   describe('synchronize', () => {
-    it('fetches and saves assets and transactions for provided accounts', async () => {
+    it('reads assets from the controller and saves transactions', async () => {
       await synchronizer.synchronize([MOCK_SOLANA_KEYRING_ACCOUNT_0]);
 
-      expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      expect(mockAssetsService.getAccountAssets).toHaveBeenCalledWith(
+        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
       );
-      expect(mockAssetsService.saveMany).toHaveBeenCalledTimes(1);
       expect(
         mockTransactionsService.fetchAssetsTransactions,
-      ).toHaveBeenCalledTimes(1);
+      ).toHaveBeenCalledWith([], { limit: 20 });
       expect(mockTransactionsService.saveMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches transactions for the assets the controller holds', async () => {
+      mockAssetsService.getAccountAssets.mockResolvedValue([
+        MOCK_ASSET_0,
+        MOCK_ASSET_1,
+      ]);
+
+      await synchronizer.synchronize([MOCK_SOLANA_KEYRING_ACCOUNT_0]);
+
+      expect(
+        mockTransactionsService.fetchAssetsTransactions,
+      ).toHaveBeenCalledWith(
+        [
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_0 },
+          { accountId: MOCK_SOLANA_KEYRING_ACCOUNT_0.id, asset: MOCK_ASSET_1 },
+        ],
+        {
+          limit: 20,
+        },
+      );
     });
 
     it('falls back to getAll when no accounts are provided', async () => {
       await synchronizer.synchronize();
 
       expect(mockAccountsService.getAll).toHaveBeenCalledTimes(1);
-      expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      expect(mockAssetsService.getAccountAssets).toHaveBeenCalledWith(
+        MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
       );
     });
 
@@ -82,7 +96,7 @@ describe('AccountsSynchronizer', () => {
 
       // Delay the fetch so both calls are in-flight at the same time.
       let resolveFetch!: () => void;
-      mockAssetsService.fetchAccountAssets.mockReturnValueOnce(
+      mockAssetsService.getAccountAssets.mockReturnValueOnce(
         new Promise((resolve) => {
           resolveFetch = (): void => resolve([]);
         }),
@@ -95,7 +109,7 @@ describe('AccountsSynchronizer', () => {
       resolveFetch();
       await Promise.all([p1, p2]);
 
-      expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(1);
+      expect(mockAssetsService.getAccountAssets).toHaveBeenCalledTimes(1);
     });
 
     it('starts a fresh run after settlement', async () => {
@@ -104,7 +118,7 @@ describe('AccountsSynchronizer', () => {
       await synchronizer.synchronize(accounts);
       await synchronizer.synchronize(accounts);
 
-      expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(2);
+      expect(mockAssetsService.getAccountAssets).toHaveBeenCalledTimes(2);
     });
 
     it('does not coalesce calls for different account sets', async () => {
@@ -113,7 +127,7 @@ describe('AccountsSynchronizer', () => {
 
       let resolveFetch1!: () => void;
       let resolveFetch2!: () => void;
-      mockAssetsService.fetchAccountAssets
+      mockAssetsService.getAccountAssets
         .mockReturnValueOnce(
           new Promise((resolve) => {
             resolveFetch1 = (): void => resolve([]);
@@ -133,18 +147,18 @@ describe('AccountsSynchronizer', () => {
       resolveFetch2();
       await Promise.all([p1, p2]);
 
-      expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(2);
+      expect(mockAssetsService.getAccountAssets).toHaveBeenCalledTimes(2);
     });
 
-    it('reports per-account fetch failures and saves only successful assets', async () => {
+    it('reports per-account read failures and continues with successful assets', async () => {
       const accounts = [
         MOCK_SOLANA_KEYRING_ACCOUNT_0,
         MOCK_SOLANA_KEYRING_ACCOUNT_1,
       ];
       const fetchError = new Error('fetch failed');
-      mockAssetsService.fetchAccountAssets
+      mockAssetsService.getAccountAssets
         .mockRejectedValueOnce(fetchError)
-        .mockResolvedValueOnce([MOCK_ASSET_ENTITY_1]);
+        .mockResolvedValueOnce([MOCK_ASSET_1]);
 
       await synchronizer.synchronize(accounts);
 
@@ -156,35 +170,13 @@ describe('AccountsSynchronizer', () => {
           `${MOCK_SOLANA_KEYRING_ACCOUNT_0.id}: Error: fetch failed`,
       );
 
-      // Only the successful account's assets are saved.
-      expect(mockAssetsService.saveMany).toHaveBeenCalledWith([
-        MOCK_ASSET_ENTITY_1,
-      ]);
-      expect(mockTransactionsService.saveMany).toHaveBeenCalledTimes(1);
-    });
-
-    it('tracks asset save failures standalone and propagates them', async () => {
-      const saveError = new Error('storage unavailable');
-      mockAssetsService.fetchAccountAssets.mockResolvedValueOnce([
-        MOCK_ASSET_ENTITY_0,
-      ]);
-      mockAssetsService.saveMany.mockRejectedValueOnce(saveError);
-
-      const rejection = await synchronizer
-        .synchronize()
-        .catch((caught: unknown) => caught);
-
-      expect(trackError).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: 'Failed to save assets',
-          cause: saveError,
-        }),
-      );
-      // The original error is rethrown, aborting the rest of the run.
-      expect(rejection).toBe(saveError);
       expect(
         mockTransactionsService.fetchAssetsTransactions,
-      ).not.toHaveBeenCalled();
+      ).toHaveBeenCalledWith(
+        [{ accountId: MOCK_SOLANA_KEYRING_ACCOUNT_1.id, asset: MOCK_ASSET_1 }],
+        { limit: 20 },
+      );
+      expect(mockTransactionsService.saveMany).toHaveBeenCalledTimes(1);
     });
 
     it('tracks transaction fetch failures standalone and propagates them', async () => {
@@ -226,7 +218,7 @@ describe('AccountsSynchronizer', () => {
 
     it('does not throw when reporting failures fails', async () => {
       const fetchError = new Error('fetch failed');
-      mockAssetsService.fetchAccountAssets.mockRejectedValueOnce(fetchError);
+      mockAssetsService.getAccountAssets.mockRejectedValueOnce(fetchError);
       (trackError as Mock).mockRejectedValueOnce(new Error('tracking down'));
 
       await synchronizer.synchronize([MOCK_SOLANA_KEYRING_ACCOUNT_0]);

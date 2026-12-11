@@ -111,6 +111,26 @@ export function applyTransferRate(
 }
 
 /**
+ * Calculates the sender debit for a direct IOU payment. Issuer payouts and
+ * redemptions are exempt from transfer fees.
+ *
+ * @param params - Delivered amount, payment parties, and issuer transfer rate.
+ * @returns The amount debited from the sender.
+ */
+export function getIouPaymentDebit(params: {
+  amount: BigNumber;
+  senderId: string;
+  destination: string;
+  issuer: string;
+  transferRate: number;
+}): BigNumber {
+  const { amount, senderId, destination, issuer, transferRate } = params;
+  return senderId === issuer || destination === issuer
+    ? amount
+    : applyTransferRate(amount, transferRate);
+}
+
+/**
  * Maximum IOU delivery whose {@link applyTransferRate} debit fits in `balance`.
  *
  * @param balance - Trust-line balance in issued units.

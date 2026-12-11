@@ -223,11 +223,8 @@ export class SendFlowUseCases {
     { drain = true }: { drain?: boolean } = {},
   ): Promise<{ psbt: Psbt; feeRate: number }> {
     const feeRate = await this.#getFeeRate(account.network);
-    const frozenUTXOs = await this.#accountRepository.getFrozenUTXOs(
-      account.id,
-    );
 
-    const builder = account.buildTx().feeRate(feeRate).unspendable(frozenUTXOs);
+    const builder = account.buildTx().feeRate(feeRate);
 
     if (drain && amountInSats === account.balance.trusted_spendable.to_sat()) {
       builder.drainWallet().drainTo(recipient);
@@ -530,14 +527,7 @@ export class SendFlowUseCases {
       if (!account) {
         throw new NotFoundError('Account removed while confirming send flow');
       }
-      const frozenUTXOs = await this.#accountRepository.getFrozenUTXOs(
-        context.account.id,
-      );
-
-      const builder = account
-        .buildTx()
-        .feeRate(context.feeRate)
-        .unspendable(frozenUTXOs);
+      const builder = account.buildTx().feeRate(context.feeRate);
 
       if (context.drain) {
         builder.drainWallet().drainTo(context.recipient);
@@ -669,13 +659,8 @@ export class SendFlowUseCases {
       if (!account) {
         throw new NotFoundError('Account removed while sending', { id });
       }
-      const frozenUTXOs = await this.#accountRepository.getFrozenUTXOs(id);
-
       try {
-        const builder = account
-          .buildTx()
-          .feeRate(context.feeRate)
-          .unspendable(frozenUTXOs);
+        const builder = account.buildTx().feeRate(context.feeRate);
 
         if (drain) {
           const psbt = builder.drainWallet().drainTo(recipient).finish();

@@ -48,7 +48,6 @@ export const RpcMethod = {
 export type RpcMethod = (typeof RpcMethod)[keyof typeof RpcMethod];
 
 export const SendErrorCodes = {
-  Required: 'Required',
   Invalid: 'Invalid',
   InsufficientBalance: 'InsufficientBalance',
   InsufficientBalanceToCoverFee: 'InsufficientBalanceToCoverFee',

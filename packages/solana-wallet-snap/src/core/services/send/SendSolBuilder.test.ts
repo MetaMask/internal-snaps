@@ -89,4 +89,16 @@ describe('SendSolBuilder', () => {
       ).rejects.toThrow(mockError);
     });
   });
+
+  describe('compute budget', () => {
+    it('returns the compute unit limit', () => {
+      expect(sendSolBuilder.getComputeUnitLimit()).toBe(450);
+    });
+
+    it('returns the compute unit price', () => {
+      expect(
+        sendSolBuilder.getComputeUnitPriceMicroLamportsPerComputeUnit(),
+      ).toBe(10000n);
+    });
+  });
 });

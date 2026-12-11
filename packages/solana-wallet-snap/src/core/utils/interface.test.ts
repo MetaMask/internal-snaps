@@ -1,8 +1,19 @@
+import { serialize } from '@metamask/snap-networks-utils';
+
 import {
+  createInterface,
   endTrace,
+  getClientStatus,
+  getInterfaceContext,
+  getInterfaceContextOrThrow,
+  getInterfaceState,
+  getPreferences,
   listEntropySources,
+  resolveInterface,
   scheduleBackgroundEvent,
+  showDialog,
   startTrace,
+  updateInterface,
   withInterfaceLock,
 } from './interface';
 
@@ -157,5 +168,151 @@ describe('endTrace', () => {
     mockSnapRequest.mockRejectedValueOnce(new Error('unknown trace'));
 
     expect(await endTrace('trace-name')).toBeNull();
+  });
+});
+
+describe('createInterface', () => {
+  it('creates an interface with the serialized context', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    const ui = { name: 'Box', children: [] };
+    mockSnapRequest.mockResolvedValueOnce('interface-id');
+
+    expect(await createInterface(ui as never, { amount: '1' })).toBe(
+      'interface-id',
+    );
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_createInterface',
+      params: {
+        ui,
+        context: serialize({ amount: '1' }),
+      },
+    });
+  });
+});
+
+describe('updateInterface', () => {
+  it('updates an interface with the serialized context', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    const ui = { name: 'Box', children: [] };
+
+    await updateInterface('interface-id', ui as never, { amount: '2' });
+
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_updateInterface',
+      params: {
+        id: 'interface-id',
+        ui,
+        context: serialize({ amount: '2' }),
+      },
+    });
+  });
+});
+
+describe('getInterfaceState', () => {
+  it('returns the interface state', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    mockSnapRequest.mockResolvedValueOnce({ form: 'state' });
+
+    expect(await getInterfaceState('interface-id')).toStrictEqual({
+      form: 'state',
+    });
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_getInterfaceState',
+      params: { id: 'interface-id' },
+    });
+  });
+});
+
+describe('resolveInterface', () => {
+  it('resolves the interface with a value', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+
+    await resolveInterface('interface-id', { approved: true });
+
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_resolveInterface',
+      params: { id: 'interface-id', value: { approved: true } },
+    });
+  });
+});
+
+describe('showDialog', () => {
+  it('shows the dialog', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+
+    await showDialog('dialog-id');
+
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_dialog',
+      params: { id: 'dialog-id' },
+    });
+  });
+});
+
+describe('getPreferences', () => {
+  it('returns the snap preferences', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    const preferences = { locale: 'en' };
+    mockSnapRequest.mockResolvedValueOnce(preferences);
+
+    expect(await getPreferences()).toBe(preferences);
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_getPreferences',
+    });
+  });
+});
+
+describe('getInterfaceContext', () => {
+  it('returns null when the interface has no context', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    mockSnapRequest.mockResolvedValueOnce(null);
+
+    expect(await getInterfaceContext('interface-id')).toBeNull();
+  });
+
+  it('deserializes the interface context', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    mockSnapRequest.mockResolvedValueOnce(serialize({ amount: '1' }));
+
+    expect(await getInterfaceContext('interface-id')).toStrictEqual({
+      amount: '1',
+    });
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_getInterfaceContext',
+      params: { id: 'interface-id' },
+    });
+  });
+});
+
+describe('getInterfaceContextOrThrow', () => {
+  it('returns the interface context', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    mockSnapRequest.mockResolvedValueOnce(serialize({ amount: '1' }));
+
+    expect(await getInterfaceContextOrThrow('interface-id')).toStrictEqual({
+      amount: '1',
+    });
+  });
+
+  it('throws when the interface context is missing', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    mockSnapRequest.mockResolvedValueOnce(null);
+
+    await expect(getInterfaceContextOrThrow('interface-id')).rejects.toThrow(
+      'Interface context not found',
+    );
+  });
+});
+
+describe('getClientStatus', () => {
+  it('returns the client status', async () => {
+    const { mockSnapRequest } = setupSnapRequest();
+    const status = { locked: false };
+    mockSnapRequest.mockResolvedValueOnce(status);
+
+    expect(await getClientStatus()).toBe(status);
+    expect(mockSnapRequest).toHaveBeenCalledWith({
+      method: 'snap_getClientStatus',
+    });
   });
 });

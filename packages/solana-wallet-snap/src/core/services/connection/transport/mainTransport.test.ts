@@ -2,7 +2,6 @@ import * as snapNetworksUtils from '@metamask/snap-networks-utils';
 
 import { Network } from '../../../constants/solana';
 import { analyticsService } from '../../../utils/analytics';
-import { trackError } from '../../../utils/errors';
 import logger from '../../../utils/logger';
 import { createMainTransport } from './mainTransport';
 
@@ -20,7 +19,6 @@ describe('createMainTransport', () => {
       chainIdCaip: Network.Mainnet,
       logger,
       analytics: analyticsService,
-      trackError,
     });
   });
 

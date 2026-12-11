@@ -40,7 +40,6 @@ const environment = {
   SECURITY_ALERTS_API_BASE_URL: apiBaseUrl(
     process.env.SECURITY_ALERTS_API_BASE_URL,
   ),
-  NFT_API_BASE_URL: apiBaseUrl(process.env.NFT_API_BASE_URL),
 };
 
 const config: SnapConfig = {

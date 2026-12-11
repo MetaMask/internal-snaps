@@ -1,7 +1,8 @@
 import { TransactionType } from '@metamask/keyring-api';
 import type { CaipAssetType } from '@metamask/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encode } from 'xrpl';
+import { BatchFlags, encode, GlobalFlags, PaymentFlags } from 'xrpl';
+import type { Batch, Payment } from 'xrpl';
 
 import { KnownCaip2ChainId } from '../../api';
 import { KEYRING_ACCOUNT_TYPE } from '../../constants';
@@ -11,6 +12,8 @@ import {
 } from '../../services/asset-metadata/__mocks__/assets.fixtures';
 import { OnChainAccount } from '../../services/on-chain-account/OnChainAccount';
 import { Transaction } from '../../services/transaction';
+import { parseIouAsset } from '../../utils';
+import { TrackTransactionHandler } from '../cronjob/trackTransaction';
 import type { SignAndSendTransactionJsonRpcRequest } from './api';
 import { ClientRequestMethod } from './api';
 import { SignAndSendTransactionHandler } from './signAndSendTransaction';
@@ -75,16 +78,19 @@ describe('SignAndSendTransactionHandler', () => {
   function buildHandler(overrides?: {
     createValidatedSwapTransaction?: ReturnType<typeof vi.fn>;
     savePendingKeyringTransaction?: ReturnType<typeof vi.fn>;
+    payment?: Partial<Payment>;
+    batch?: Batch;
   }): BuildHandlerResult {
     const onChainAccount = fundedAccount();
     const transaction = new Transaction(
-      {
+      overrides?.batch ?? {
         TransactionType: 'Payment',
         Account: address,
         Destination: address,
         Amount: '1',
         Fee: '12',
         Sequence: 1,
+        ...overrides?.payment,
       },
       scope,
     );
@@ -196,7 +202,22 @@ describe('SignAndSendTransactionHandler', () => {
       analyticsService,
       wallet,
       createValidatedSwapTransaction,
-    } = buildHandler();
+    } = buildHandler({
+      payment: {
+        SendMax: '5000000',
+        Amount: {
+          currency: parseIouAsset(USDC_IOU).assetCode,
+          issuer: parseIouAsset(USDC_IOU).assetIssuer,
+          value: '10',
+        },
+        DeliverMin: {
+          currency: parseIouAsset(USDC_IOU).assetCode,
+          issuer: parseIouAsset(USDC_IOU).assetIssuer,
+          value: '9.9',
+        },
+        Flags: PaymentFlags.tfPartialPayment,
+      },
+    });
 
     expect(await handler.handle(request())).toStrictEqual({
       transactionId: txHash,
@@ -209,8 +230,134 @@ describe('SignAndSendTransactionHandler', () => {
         transactionType: TransactionType.Swap,
       }),
     );
-    expect(transactionService.savePendingKeyringTransaction).toHaveBeenCalled();
+    expect(
+      transactionService.savePendingKeyringTransaction,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({
+          fromAsset: expect.objectContaining({ amount: '5', type: NATIVE }),
+          toAsset: expect.objectContaining({ amount: '9.9', type: USDC_IOU }),
+        }),
+      }),
+    );
+    expect(
+      TrackTransactionHandler.scheduleBackgroundEvent,
+    ).toHaveBeenCalledWith({
+      scope,
+      txId: txHash,
+      accountIdsOrAddresses: [accountId],
+      transactionType: TransactionType.Swap,
+    });
   });
+
+  const { assetCode: currency, assetIssuer: issuer } = parseIouAsset(USDC_IOU);
+  const feeRecipient = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
+
+  it.each([
+    ['source', '100000', '5.1', '9.9'],
+    ['destination', { currency, issuer, value: '0.15' }, '5', '9.75'],
+    [
+      'destination with issuer transfer charges',
+      { currency, issuer, value: '0.15' },
+      '5',
+      '9.7485',
+      { currency, issuer, value: '0.1515' },
+    ],
+    [
+      'destination with a higher debit cap',
+      { currency, issuer, value: '0.15' },
+      '5',
+      '9.74',
+      { currency, issuer, value: '0.16' },
+    ],
+    [
+      'destination above the floor',
+      { currency, issuer, value: '9.95' },
+      '5',
+      '0',
+    ],
+  ] as const)(
+    'includes a %s fee payment in the pending swap bounds',
+    async (
+      _feeSide,
+      feeAmount,
+      sendAmount,
+      destAmount,
+      feeSendMax?: Payment['SendMax'],
+    ) => {
+      const { handler, request, transactionService } = buildHandler({
+        batch: {
+          TransactionType: 'Batch',
+          Account: address,
+          Sequence: 1,
+          Fee: '100',
+          LastLedgerSequence: 1030,
+          Flags: BatchFlags.tfAllOrNothing,
+          RawTransactions: [
+            {
+              RawTransaction: {
+                TransactionType: 'TrustSet',
+                Account: address,
+                Sequence: 2,
+                Fee: '0',
+                SigningPubKey: '',
+                Flags: GlobalFlags.tfInnerBatchTxn,
+                LimitAmount: { currency, issuer, value: '100' },
+              },
+            },
+            {
+              RawTransaction: {
+                TransactionType: 'Payment',
+                Account: address,
+                Destination: address,
+                Sequence: 3,
+                Fee: '0',
+                SigningPubKey: '',
+                Flags:
+                  GlobalFlags.tfInnerBatchTxn + PaymentFlags.tfPartialPayment,
+                SendMax: '5000000',
+                Amount: { currency, issuer, value: '10' },
+                DeliverMin: { currency, issuer, value: '9.9' },
+              },
+            },
+            {
+              RawTransaction: {
+                TransactionType: 'Payment',
+                Account: address,
+                Destination: feeRecipient,
+                Sequence: 4,
+                Fee: '0',
+                SigningPubKey: '',
+                Flags: GlobalFlags.tfInnerBatchTxn,
+                Amount: feeAmount,
+                SendMax: feeSendMax,
+              },
+            },
+          ],
+        },
+      });
+
+      expect(await handler.handle(request())).toStrictEqual({
+        transactionId: txHash,
+      });
+      expect(
+        transactionService.savePendingKeyringTransaction,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          request: expect.objectContaining({
+            fromAsset: expect.objectContaining({
+              amount: sendAmount,
+              type: NATIVE,
+            }),
+            toAsset: expect.objectContaining({
+              amount: destAmount,
+              type: USDC_IOU,
+            }),
+          }),
+        }),
+      );
+    },
+  );
 
   it('marks an undecoded cross-chain transaction as a bridge send', async () => {
     const { handler, request, transactionService } = buildHandler();
@@ -228,6 +375,29 @@ describe('SignAndSendTransactionHandler', () => {
         }),
       }),
     );
+  });
+
+  it('does not sign or submit when validation fails', async () => {
+    const { handler, request, transactionService, wallet } = buildHandler({
+      createValidatedSwapTransaction: vi
+        .fn()
+        .mockRejectedValue(new Error('invalid quote')),
+    });
+
+    await expect(handler.handle(request())).rejects.toThrow('invalid quote');
+    expect(wallet.signTransaction).not.toHaveBeenCalled();
+    expect(transactionService.sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it('returns the submitted hash even when tracking cannot be scheduled', async () => {
+    const { handler, request } = buildHandler();
+    vi.mocked(
+      TrackTransactionHandler.scheduleBackgroundEvent,
+    ).mockRejectedValueOnce(new Error('schedule failed'));
+
+    expect(await handler.handle(request())).toStrictEqual({
+      transactionId: txHash,
+    });
   });
 
   it('logs and still resolves when persisting the pending transaction fails', async () => {
