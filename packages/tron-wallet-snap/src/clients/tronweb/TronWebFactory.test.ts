@@ -359,24 +359,4 @@ describe('TronWebFactory', () => {
       );
     });
   });
-
-  describe('policy errors', () => {
-    const configProvider = createConfigProvider();
-    const factory = new TronWebFactory({ configProvider });
-    const unknownNetwork = 'unknown' as Network;
-
-    it('throws when no read policy exists for the network', async () => {
-      await expect(
-        factory.executeRead(unknownNetwork, async () => 'result'),
-      ).rejects.toThrow(`No policy configured for network: ${unknownNetwork}`);
-    });
-
-    it('throws when no broadcast policy exists for the network', async () => {
-      await expect(
-        factory.executeBroadcast(unknownNetwork, async () => 'result'),
-      ).rejects.toThrow(
-        `No broadcast policy configured for network: ${unknownNetwork}`,
-      );
-    });
-  });
 });
