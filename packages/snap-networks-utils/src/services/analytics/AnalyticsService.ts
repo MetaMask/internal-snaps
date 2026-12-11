@@ -27,15 +27,6 @@ export const SecurityEventType = {
 } as const;
 
 /**
- * Value reported as `account_type` on every event emitted by a Snap.
- *
- * The transaction lifecycle events are shared with the EVM clients, whose
- * `account_type` is a coarse origin enum (`metamask`, `imported`, `snap`, a
- * hardware wallet brand) declared in the Segment schema.
- */
-export const SNAP_ACCOUNT_TYPE = 'snap';
-
-/**
  * Maps a Keyring transaction status onto the `status` values the shared
  * transaction events use.
  *
@@ -198,13 +189,10 @@ export type AnalyticsServiceOptions<
 
 /**
  * Fields shared by every event tied to an account on a chain.
- *
- * The account type is not a caller input: {@link AnalyticsService} reports
- * {@link SNAP_ACCOUNT_TYPE} for every event, so the value cannot drift between
- * emitting Snaps.
  */
 export type AccountEventProperties = {
   origin: string;
+  accountType: string;
   chainIdCaip: string;
 };
 
@@ -354,6 +342,7 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.transactionType - Optional transaction type.
    * @param properties.securityAlertResponse - Optional security verdict. Omitted when no verdict is stored.
@@ -375,6 +364,7 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.transactionType - Optional transaction type.
    * @param properties.securityAlertResponse - Optional security verdict. Omitted when no verdict is stored.
@@ -396,6 +386,7 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.transactionType - Optional transaction type.
    * @param properties.securityAlertResponse - Optional security verdict. Omitted when no verdict is stored.
@@ -417,6 +408,7 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.transactionType - Optional transaction type.
    * @param properties.securityAlertResponse - Optional security verdict. Omitted when no verdict is stored.
@@ -438,6 +430,7 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.transactionStatus - Optional final transaction status.
    * @param properties.transactionType - Optional transaction type.
@@ -447,6 +440,7 @@ export class AnalyticsService<
    */
   async trackTransactionFinalized({
     origin,
+    accountType,
     chainIdCaip,
     transactionStatus,
     transactionType,
@@ -456,7 +450,7 @@ export class AnalyticsService<
       message: 'Snap transaction finalized',
       origin,
       ...toAnalyticsOrigin(origin),
-      account_type: SNAP_ACCOUNT_TYPE,
+      account_type: accountType,
       chain_id_caip: chainIdCaip,
       ...(transactionStatus === undefined
         ? {}
@@ -478,6 +472,7 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.securityAlertResponse - The type of security alert.
    * @param properties.securityAlertReason - The reason for the security alert.
@@ -485,6 +480,7 @@ export class AnalyticsService<
    */
   async trackSecurityAlertDetected({
     origin,
+    accountType,
     chainIdCaip,
     securityAlertResponse,
     securityAlertReason,
@@ -494,7 +490,7 @@ export class AnalyticsService<
       message: 'Snap security alert detected',
       origin,
       ...toAnalyticsOrigin(origin),
-      account_type: SNAP_ACCOUNT_TYPE,
+      account_type: accountType,
       chain_id_caip: chainIdCaip,
       security_alert_response: securityAlertResponse,
       security_alert_reason: securityAlertReason,
@@ -512,12 +508,14 @@ export class AnalyticsService<
    *
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.scanStatus - The status of the scan.
    * @param properties.hasSecurityAlerts - Whether security alerts were detected.
    */
   async trackSecurityScanCompleted({
     origin,
+    accountType,
     chainIdCaip,
     scanStatus,
     hasSecurityAlerts,
@@ -526,7 +524,7 @@ export class AnalyticsService<
       message: 'Snap security scan completed',
       origin,
       ...toAnalyticsOrigin(origin),
-      account_type: SNAP_ACCOUNT_TYPE,
+      account_type: accountType,
       chain_id_caip: chainIdCaip,
       scan_status: scanStatus,
       has_security_alerts: hasSecurityAlerts,
@@ -620,6 +618,7 @@ export class AnalyticsService<
    * @param message - Human-readable event message.
    * @param properties - Event properties.
    * @param properties.origin - The origin of the request.
+   * @param properties.accountType - The type of account.
    * @param properties.chainIdCaip - The CAIP-2 chain ID.
    * @param properties.transactionType - Optional transaction type.
    * @param properties.securityAlertResponse - Optional security verdict. Omitted when no verdict is stored.
@@ -634,6 +633,7 @@ export class AnalyticsService<
     message: string,
     {
       origin,
+      accountType,
       chainIdCaip,
       transactionType,
       ...securityProperties
@@ -643,7 +643,7 @@ export class AnalyticsService<
       message,
       origin,
       ...toAnalyticsOrigin(origin),
-      account_type: SNAP_ACCOUNT_TYPE,
+      account_type: accountType,
       chain_id_caip: chainIdCaip,
       status: TRANSACTION_EVENT_STATUS[event],
       ...(transactionType === undefined

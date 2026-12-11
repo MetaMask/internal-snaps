@@ -8,7 +8,6 @@ import {
 } from '@metamask/keyring-api';
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import {
-  SNAP_ACCOUNT_TYPE,
   toAnalyticsEventStatus,
   toAnalyticsOrigin,
   toAnalyticsStatus,
@@ -37,7 +36,11 @@ import {
   networkToCurrencyUnit,
   AssertionError,
 } from '../entities';
-import { networkToCaip19, networkToScope } from '../handlers';
+import {
+  addressTypeToCaip,
+  networkToCaip19,
+  networkToScope,
+} from '../handlers';
 import { mapToTransaction } from '../handlers/mappings';
 import { trackError } from '../utils/errors';
 import { formatBtcAmount } from '../utils/format-btc';
@@ -256,7 +259,7 @@ export class SnapClientAdapter implements SnapClient {
         ...toAnalyticsOrigin(origin),
         message: this.#getTrackingMessage(eventType),
         chain_id_caip: networkToScope[account.network],
-        account_type: SNAP_ACCOUNT_TYPE,
+        account_type: addressTypeToCaip[account.addressType],
         ...(status === undefined ? {} : { status }),
         transaction_type: toAnalyticsTransactionType(transactionType),
         [transactionKey]: tx.txid.toString(),
@@ -323,7 +326,7 @@ export class SnapClientAdapter implements SnapClient {
       ...toAnalyticsOrigin(origin),
       message: this.#getTrackingMessage(eventType),
       chain_id_caip: networkToScope[account.network],
-      account_type: SNAP_ACCOUNT_TYPE,
+      account_type: addressTypeToCaip[account.addressType],
       // Every confirmation event is a lifecycle step, so it always has one.
       status: toAnalyticsEventStatus(eventType),
       transaction_type: toAnalyticsTransactionType(transactionType),

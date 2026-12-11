@@ -49,11 +49,11 @@ export const onTransactionRejected: OnCronjobHandler = async ({ request }) => {
 
     const { accountId, metadata } = request.params;
 
-    // Resolve the account so an unknown account id still fails the cronjob.
-    await keyring.getAccountOrThrow(accountId);
+    const account = await keyring.getAccountOrThrow(accountId);
 
     await analyticsService.trackTransactionRejected({
       origin: metadata.origin,
+      accountType: account.type,
       chainIdCaip: metadata.scope,
       transactionType: metadata.transactionType,
       ...metadata.securityProperties,

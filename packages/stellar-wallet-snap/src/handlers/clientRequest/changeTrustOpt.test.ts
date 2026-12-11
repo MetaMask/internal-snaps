@@ -789,9 +789,10 @@ describe('ChangeTrustOptHandler', () => {
 
   describe('tracks transaction events', () => {
     it('tracks transaction added', async () => {
-      const { handler, trackTransactionAddedSpy } = setup();
+      const { handler, account, trackTransactionAddedSpy } = setup();
       await handler.handle(addRequest);
       expect(trackTransactionAddedSpy).toHaveBeenCalledWith({
+        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.TokenApprove,
@@ -799,8 +800,12 @@ describe('ChangeTrustOptHandler', () => {
     });
 
     it('tracks transaction rejected', async () => {
-      const { handler, trackTransactionRejectedSpy, renderConfirmationDialog } =
-        setup();
+      const {
+        handler,
+        account,
+        trackTransactionRejectedSpy,
+        renderConfirmationDialog,
+      } = setup();
       renderConfirmationDialog.mockResolvedValue(false);
 
       await expect(handler.handle(addRequest)).rejects.toThrow(
@@ -808,6 +813,7 @@ describe('ChangeTrustOptHandler', () => {
       );
 
       expect(trackTransactionRejectedSpy).toHaveBeenCalledWith({
+        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.TokenApprove,
@@ -815,9 +821,10 @@ describe('ChangeTrustOptHandler', () => {
     });
 
     it('tracks transaction approved', async () => {
-      const { handler, trackTransactionApprovedSpy } = setup();
+      const { handler, account, trackTransactionApprovedSpy } = setup();
       await handler.handle(addRequest);
       expect(trackTransactionApprovedSpy).toHaveBeenCalledWith({
+        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.TokenApprove,
@@ -825,11 +832,16 @@ describe('ChangeTrustOptHandler', () => {
     });
 
     it('tracks transaction submitted after broadcast', async () => {
-      const { handler, trackTransactionSubmittedSpy, sendTransaction } =
-        setup();
+      const {
+        handler,
+        account,
+        trackTransactionSubmittedSpy,
+        sendTransaction,
+      } = setup();
       await handler.handle(addRequest);
 
       expect(trackTransactionSubmittedSpy).toHaveBeenCalledWith({
+        accountType: account.type,
         chainIdCaip: scope,
         origin: DEFAULT_METAMASK_ORIGIN,
         transactionType: TransactionType.TokenApprove,
@@ -866,6 +878,7 @@ describe('ChangeTrustOptHandler', () => {
 
         const properties = {
           ...expectedProperties,
+          accountType: account.type,
         };
         expect(trackTransactionAddedSpy).toHaveBeenCalledWith(properties);
         expect(trackTransactionApprovedSpy).toHaveBeenCalledWith({
@@ -890,6 +903,7 @@ describe('ChangeTrustOptHandler', () => {
       it('reports the verdict the user saw on rejected', async () => {
         const {
           handler,
+          account,
           renderConfirmationDialog,
           trackTransactionRejectedSpy,
         } = setup();
@@ -904,6 +918,7 @@ describe('ChangeTrustOptHandler', () => {
 
         expect(trackTransactionRejectedSpy).toHaveBeenCalledWith({
           ...expectedProperties,
+          accountType: account.type,
           ...maliciousScanSecurityProperties,
         });
       });
@@ -911,6 +926,7 @@ describe('ChangeTrustOptHandler', () => {
       it('reports the verdict for an opt-out confirmation', async () => {
         const {
           handler,
+          account,
           renderConfirmationDialog,
           trackTransactionApprovedSpy,
         } = setup({ withTrustline: true });
@@ -923,6 +939,7 @@ describe('ChangeTrustOptHandler', () => {
 
         expect(trackTransactionApprovedSpy).toHaveBeenCalledWith({
           ...expectedProperties,
+          accountType: account.type,
           transactionType: TransactionType.TokenDisapprove,
           ...maliciousScanSecurityProperties,
         });

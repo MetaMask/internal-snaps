@@ -154,6 +154,7 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
 
     await this.#analyticsService.trackTransactionSubmitted({
       origin: DEFAULT_METAMASK_ORIGIN,
+      accountType: account.type,
       chainIdCaip: scope,
       transactionType,
     });

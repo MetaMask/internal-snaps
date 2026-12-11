@@ -231,6 +231,7 @@ export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransaction
 
     await this.#analyticsService.trackTransactionFinalized({
       origin: DEFAULT_METAMASK_ORIGIN,
+      accountType: senderAccount.type,
       chainIdCaip: scope,
       transactionStatus,
       ...(transactionType === undefined ? {} : { transactionType }),

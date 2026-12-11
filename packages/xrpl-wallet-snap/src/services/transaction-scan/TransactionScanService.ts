@@ -47,12 +47,14 @@ export class TransactionScanService extends BaseTransactionScanService {
     scope,
     transaction,
     options,
+    accountType,
   }: {
     accountAddress: string;
     origin: string;
     scope: KnownCaip2ChainId;
     transaction: string;
     options: TransactionScanOption[];
+    accountType?: string;
   }): Promise<TransactionScanResult | null> {
     const validationRequested = options.includes(
       TransactionScanOption.Validation,
@@ -89,7 +91,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       );
 
       if (validationRequested) {
-        await this.trackScanCompleted({ origin, scope }, scan);
+        await this.trackScanCompleted({ origin, scope, accountType }, scan);
       }
 
       return scan;
@@ -101,7 +103,7 @@ export class TransactionScanService extends BaseTransactionScanService {
       await this.trackError(error);
 
       if (validationRequested) {
-        await this.trackScanFailed({ origin, scope });
+        await this.trackScanFailed({ origin, scope, accountType });
       }
 
       return null;

@@ -120,6 +120,7 @@ describe('ConfirmationScanRefresher', () => {
         TransactionScanOption.Simulation,
         TransactionScanOption.Validation,
       ],
+      accountType: 'xlm:account',
     });
   });
 

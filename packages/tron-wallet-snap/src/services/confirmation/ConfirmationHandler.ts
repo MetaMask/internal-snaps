@@ -142,6 +142,7 @@ export class ConfirmationHandler {
 
     const trackingProperties = {
       origin: request.origin,
+      accountType: account.type,
       chainIdCaip: scope,
       transactionType: resolveTransactionType({ rawData }),
     };
@@ -198,6 +199,7 @@ export class ConfirmationHandler {
   }> {
     const trackingProperties = {
       origin,
+      accountType,
       chainIdCaip: scope,
       /**
        * This confirmation is only reached from the unified send flow, so the

@@ -1,6 +1,11 @@
 import { beforeAll, describe, expect, it } from '@jest/globals';
 import type { KeyringAccount } from '@metamask/keyring-api';
-import { FeeType, BtcScope, TransactionStatus } from '@metamask/keyring-api';
+import {
+  FeeType,
+  BtcAccountType,
+  BtcScope,
+  TransactionStatus,
+} from '@metamask/keyring-api';
 import type { Snap } from '@metamask/snaps-jest';
 import { installSnap } from '@metamask/snaps-jest';
 import { hasProperty } from '@metamask/utils';
@@ -95,7 +100,7 @@ describe('OnClientRequestHandler', () => {
     expect(response).toTrackEvent({
       event: TrackingSnapEvent.TransactionSubmitted,
       properties: {
-        account_type: 'snap',
+        account_type: BtcAccountType.P2wpkh,
         chain_id_caip: BtcScope.Regtest,
         message: 'Snap transaction submitted',
         origin: ORIGIN,
@@ -122,7 +127,7 @@ describe('OnClientRequestHandler', () => {
         origin: 'cron',
         message: 'Snap transaction finalized',
         chain_id_caip: BtcScope.Regtest,
-        account_type: 'snap',
+        account_type: BtcAccountType.P2wpkh,
         referrer: 'cron',
         source: 'user',
         status: TransactionStatus.Confirmed,

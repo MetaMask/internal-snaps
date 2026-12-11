@@ -282,10 +282,11 @@ export abstract class BaseConfirmHandler<
     request: RequestType;
     account: XrplKeyringAccount;
   }): AnalyticsTracker {
-    const { request } = params;
+    const { request, account } = params;
     const transactionType = this.getTransactionType(request);
     const trackingProperties: TransactionEventProperties = {
       origin: DEFAULT_METAMASK_ORIGIN,
+      accountType: account.type,
       chainIdCaip: request.params.scope,
       transactionType,
     };

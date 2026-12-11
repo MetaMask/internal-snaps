@@ -84,7 +84,7 @@ export class TransactionScanService extends BaseTransactionScanService {
     scope,
     origin,
     options = ['simulation', 'validation'],
-    account: _account,
+    account,
   }: {
     method: string;
     accountAddress: string;
@@ -128,7 +128,10 @@ export class TransactionScanService extends BaseTransactionScanService {
       // Only a requested security validation is a security scan. A
       // simulation-only request must not be reported as one.
       if (options.includes('validation')) {
-        await this.trackScanCompleted({ origin, scope }, scan);
+        await this.trackScanCompleted(
+          { origin, scope, accountType: account?.type },
+          scan,
+        );
       }
 
       // Logo URLs are passed directly to Image component - no conversion needed
@@ -138,7 +141,11 @@ export class TransactionScanService extends BaseTransactionScanService {
       this.logger.error(error);
 
       if (options.includes('validation')) {
-        await this.trackScanFailed({ origin, scope });
+        await this.trackScanFailed({
+          origin,
+          scope,
+          accountType: account?.type,
+        });
       }
 
       return null;

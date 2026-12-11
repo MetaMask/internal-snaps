@@ -657,6 +657,7 @@ describe('TransactionScanService', () => {
             transactionRawData: createWellFormedTransactionRawData(),
             origin: 'https://example.com',
             scope: Network.Mainnet,
+            account: mockAccount,
             options: [...options],
           }),
         ).toBeNull();
@@ -1109,6 +1110,7 @@ describe('TransactionScanService', () => {
         transactionRawData: createWellFormedTransactionRawData(),
         origin: 'https://example.com',
         scope: Network.Mainnet,
+        account: mockAccount,
       });
 
     beforeEach(() => {
@@ -1144,6 +1146,7 @@ describe('TransactionScanService', () => {
             transactionRawData: createWellFormedTransactionRawData(),
             origin: 'https://example.com',
             scope: Network.Mainnet,
+            account: mockAccount,
             options: [...options],
           }),
         ).toBeNull();
@@ -1189,13 +1192,14 @@ describe('TransactionScanService', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://example.com',
+        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.SUCCESS,
         hasSecurityAlerts: false,
       });
     });
 
-    it('tracks analytics even without an account, since the account type is no longer a scan input', async () => {
+    it('does not track analytics without an account', async () => {
       const { service } = createService({
         simulation: { status: 'Success' },
         validation: { status: 'Success', result_type: 'Benign' },
@@ -1210,7 +1214,7 @@ describe('TransactionScanService', () => {
 
       expect(
         mockAnalyticsService.trackSecurityScanCompleted,
-      ).toHaveBeenCalledTimes(1);
+      ).not.toHaveBeenCalled();
       expect(
         mockAnalyticsService.trackSecurityAlertDetected,
       ).not.toHaveBeenCalled();
@@ -1232,6 +1236,7 @@ describe('TransactionScanService', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://example.com',
+        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.SUCCESS,
         hasSecurityAlerts: true,
@@ -1240,6 +1245,7 @@ describe('TransactionScanService', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://example.com',
+        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: SecurityAlertResponse.Warning,
         securityAlertReason: 'transfer_farming',
@@ -1286,6 +1292,7 @@ describe('TransactionScanService', () => {
         mockAnalyticsService.trackSecurityAlertDetected,
       ).toHaveBeenCalledWith({
         origin: 'https://example.com',
+        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         securityAlertResponse: SecurityAlertResponse.Malicious,
         securityAlertReason: 'unfair_trade',
@@ -1348,6 +1355,7 @@ describe('TransactionScanService', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://example.com',
+        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.ERROR,
         hasSecurityAlerts: false,
@@ -1371,6 +1379,7 @@ describe('TransactionScanService', () => {
         mockAnalyticsService.trackSecurityScanCompleted,
       ).toHaveBeenCalledWith({
         origin: 'https://example.com',
+        accountType: mockAccount.type,
         chainIdCaip: Network.Mainnet,
         scanStatus: SecurityAlertsScanStatus.ERROR,
         hasSecurityAlerts: false,

@@ -209,6 +209,7 @@ export class SignatureMonitor {
         case 'finalized':
           await this.#analyticsService.trackTransactionFinalized({
             origin,
+            accountType: account.type,
             chainIdCaip: transaction.chain,
             transactionStatus: transaction.status,
             transactionType:

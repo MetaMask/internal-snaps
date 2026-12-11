@@ -11,7 +11,6 @@ export {
 export {
   AnalyticsService,
   SecurityEventType,
-  SNAP_ACCOUNT_TYPE,
   toAnalyticsEventStatus,
   toAnalyticsOrigin,
   toAnalyticsStatus,

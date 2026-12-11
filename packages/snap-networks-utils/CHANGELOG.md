@@ -14,7 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **BREAKING:** `AnalyticsService` now reports `account_type: 'snap'` on transaction and security events instead of the caller-supplied Keyring account type, and `accountType` is removed from `AccountEventProperties`, `TransactionEventProperties`, `TransactionFinalizedEventProperties`, `SecurityAlertDetectedEventProperties`, `SecurityScanCompletedEventProperties` and `BaseScanParams` ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 - **BREAKING:** the "Transaction Finalized" event now reports the terminal status as `status` instead of `transaction_status` ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
   - `unconfirmed` is reported as `submitted`, since the shared events have no value for an unsettled status
 - **BREAKING:** Remove the `trackError` option of `createFetchPolicy`, so a call that uses up its retries is no longer reported to Sentry ([#770](https://github.com/MetaMask/internal-snaps/pull/770))

@@ -4,7 +4,6 @@ import { mockLogger } from '../../utils/logger/__mocks__/Logger';
 import {
   AnalyticsService,
   SecurityEventType,
-  SNAP_ACCOUNT_TYPE,
   toAnalyticsEventStatus,
   TransactionEventType,
 } from './AnalyticsService';
@@ -55,6 +54,7 @@ describe('AnalyticsService', () => {
   ] as const)('tracks %s', async (method, event, message, status) => {
     await analytics[method]({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
     });
 
@@ -68,7 +68,7 @@ describe('AnalyticsService', () => {
             origin: 'https://example.com',
             referrer: 'https://example.com',
             source: 'dapp',
-            account_type: 'snap',
+            account_type: 'eip155:eoa',
             chain_id_caip: 'eip155:1',
             status,
           },
@@ -107,6 +107,7 @@ describe('AnalyticsService', () => {
     async (method, event, message, status) => {
       await analytics[method]({
         origin: 'metamask',
+        accountType: 'bip122:p2wpkh',
         chainIdCaip: 'bip122:000000000019d6689c085ae165831e93',
         transactionType: TransactionType.Send,
       });
@@ -121,7 +122,7 @@ describe('AnalyticsService', () => {
               origin: 'metamask',
               referrer: 'metamask',
               source: 'user',
-              account_type: 'snap',
+              account_type: 'bip122:p2wpkh',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
               status,
               transaction_type: 'simpleSend',
@@ -135,6 +136,7 @@ describe('AnalyticsService', () => {
   it('tracks finalized transactions with optional transaction details', async () => {
     await analytics.trackTransactionFinalized({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       transactionStatus: TransactionStatus.Confirmed,
       transactionType: TransactionType.Send,
@@ -150,7 +152,7 @@ describe('AnalyticsService', () => {
             origin: 'https://example.com',
             referrer: 'https://example.com',
             source: 'dapp',
-            account_type: 'snap',
+            account_type: 'eip155:eoa',
             chain_id_caip: 'eip155:1',
             status: 'confirmed',
             transaction_type: 'simpleSend',
@@ -163,6 +165,7 @@ describe('AnalyticsService', () => {
   it('tracks finalized transactions without optional transaction details', async () => {
     await analytics.trackTransactionFinalized({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
     });
 
@@ -192,6 +195,7 @@ describe('AnalyticsService', () => {
   ])('reports the origin %s as source %s', async (origin, source) => {
     await analytics.trackTransactionAdded({
       origin,
+      accountType: 'tron:eoa',
       chainIdCaip: 'tron:728126428',
     });
 
@@ -204,6 +208,7 @@ describe('AnalyticsService', () => {
     async (origin) => {
       await analytics.trackTransactionAdded({
         origin,
+        accountType: 'tron:eoa',
         chainIdCaip: 'tron:728126428',
       });
 
@@ -223,6 +228,7 @@ describe('AnalyticsService', () => {
     async (transactionType, expected) => {
       await analytics.trackTransactionAdded({
         origin: 'metamask',
+        accountType: 'tron:eoa',
         chainIdCaip: 'tron:728126428',
         transactionType,
       });
@@ -247,6 +253,7 @@ describe('AnalyticsService', () => {
     async (transactionStatus, expected) => {
       await analytics.trackTransactionFinalized({
         origin: 'https://example.com',
+        accountType: 'eip155:eoa',
         chainIdCaip: 'eip155:1',
         transactionStatus,
       });
@@ -289,6 +296,7 @@ describe('AnalyticsService', () => {
     async (method, event, message, status) => {
       await analytics[method]({
         origin: 'https://example.com',
+        accountType: 'eip155:eoa',
         chainIdCaip: 'eip155:1',
         securityAlertResponse: 'Malicious',
         securityAlertReason: 'honeypot',
@@ -305,7 +313,7 @@ describe('AnalyticsService', () => {
               origin: 'https://example.com',
               referrer: 'https://example.com',
               source: 'dapp',
-              account_type: 'snap',
+              account_type: 'eip155:eoa',
               chain_id_caip: 'eip155:1',
               status,
               security_alert_response: 'Malicious',
@@ -321,6 +329,7 @@ describe('AnalyticsService', () => {
   it('tracks finalized transactions with security fields', async () => {
     await analytics.trackTransactionFinalized({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       transactionStatus: TransactionStatus.Confirmed,
       securityAlertResponse: 'Loading',
@@ -337,7 +346,7 @@ describe('AnalyticsService', () => {
             origin: 'https://example.com',
             referrer: 'https://example.com',
             source: 'dapp',
-            account_type: 'snap',
+            account_type: 'eip155:eoa',
             chain_id_caip: 'eip155:1',
             status: 'confirmed',
             security_alert_response: 'Loading',
@@ -351,6 +360,7 @@ describe('AnalyticsService', () => {
   it('omits security fields from transaction events when none are provided', async () => {
     await analytics.trackTransactionApproved({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
     });
 
@@ -364,6 +374,7 @@ describe('AnalyticsService', () => {
   it('tracks detected security alerts', async () => {
     await analytics.trackSecurityAlertDetected({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       securityAlertResponse: 'malicious',
       securityAlertReason: null,
@@ -380,7 +391,7 @@ describe('AnalyticsService', () => {
             origin: 'https://example.com',
             referrer: 'https://example.com',
             source: 'dapp',
-            account_type: 'snap',
+            account_type: 'eip155:eoa',
             chain_id_caip: 'eip155:1',
             security_alert_response: 'malicious',
             security_alert_reason: null,
@@ -394,6 +405,7 @@ describe('AnalyticsService', () => {
   it('tracks completed security scans', async () => {
     await analytics.trackSecurityScanCompleted({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       scanStatus: 'success',
       hasSecurityAlerts: false,
@@ -409,7 +421,7 @@ describe('AnalyticsService', () => {
             origin: 'https://example.com',
             referrer: 'https://example.com',
             source: 'dapp',
-            account_type: 'snap',
+            account_type: 'eip155:eoa',
             chain_id_caip: 'eip155:1',
             scan_status: 'success',
             has_security_alerts: false,
@@ -425,6 +437,7 @@ describe('AnalyticsService', () => {
     // `transactionType`, otherwise a type-valid caller value is discarded.
     await analytics.trackSecurityScanCompleted({
       origin: 'https://example.com',
+      accountType: 'eip155:eoa',
       chainIdCaip: 'eip155:1',
       scanStatus: 'success',
       hasSecurityAlerts: false,
@@ -462,16 +475,16 @@ describe('AnalyticsService', () => {
   it('reports the snap account type on transaction lifecycle events', async () => {
     await analytics.trackTransactionAdded({
       origin: 'https://dapp.example.com',
+      accountType: 'tron:eoa',
       chainIdCaip: 'tron:728126428',
     });
 
     const call = request.mock.calls[0]?.[0] as SnapTrackEventRequest;
     expect(call.params.event.properties).toMatchObject({
-      account_type: 'snap',
+      account_type: 'tron:eoa',
       chain_id_caip: 'tron:728126428',
       origin: 'https://dapp.example.com',
     });
-    expect(SNAP_ACCOUNT_TYPE).toBe('snap');
   });
 
   it('tracks arbitrary events', async () => {

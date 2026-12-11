@@ -2196,6 +2196,7 @@ describe('ClientRequestHandler - signAndSendTransaction', () => {
           mockAnalyticsService.trackTransactionSubmitted,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
+          accountType: 'tron:eoa',
           chainIdCaip: scope,
           transactionType: TransactionType.Unknown,
         });
@@ -2300,6 +2301,7 @@ describe('ClientRequestHandler - signAndSendTransaction', () => {
             mockAnalyticsService.trackTransactionSubmitted,
           ).toHaveBeenCalledWith({
             origin: DEFAULT_METAMASK_ORIGIN,
+            accountType: 'tron:eoa',
             chainIdCaip: scope,
             transactionType: expectedType,
           });
@@ -2378,6 +2380,7 @@ describe('ClientRequestHandler - signAndSendTransaction', () => {
           mockAnalyticsService.trackTransactionSubmitted,
         ).toHaveBeenCalledWith({
           origin: DEFAULT_METAMASK_ORIGIN,
+          accountType: 'tron:eoa',
           chainIdCaip: scope,
           transactionType: TransactionType.Send,
         });

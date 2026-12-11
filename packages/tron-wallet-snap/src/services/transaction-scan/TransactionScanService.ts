@@ -53,7 +53,7 @@ export class TransactionScanService extends BaseTransactionScanService {
     origin,
     scope,
     options = ['simulation', 'validation'],
-    account: _account,
+    account,
   }: {
     accountAddress: string;
     transactionRawData: TronwebTypes.Transaction['raw_data'];
@@ -127,7 +127,10 @@ export class TransactionScanService extends BaseTransactionScanService {
       // Only a requested security validation is a security scan. A
       // simulation-only request must not be reported as one.
       if (options.includes('validation')) {
-        await this.trackScanCompleted({ origin, scope }, scan);
+        await this.trackScanCompleted(
+          { origin, scope, accountType: account?.type },
+          scan,
+        );
       }
 
       return scan;
@@ -137,7 +140,11 @@ export class TransactionScanService extends BaseTransactionScanService {
       await this.trackError(error);
 
       if (options.includes('validation')) {
-        await this.trackScanFailed({ origin, scope });
+        await this.trackScanFailed({
+          origin,
+          scope,
+          accountType: account?.type,
+        });
       }
 
       return null;

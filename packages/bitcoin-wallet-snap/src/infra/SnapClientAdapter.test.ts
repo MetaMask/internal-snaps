@@ -6,7 +6,6 @@ import {
   TransactionStatus,
   TransactionType,
 } from '@metamask/keyring-api';
-import { SNAP_ACCOUNT_TYPE } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { DialogType, getJsonError } from '@metamask/snaps-sdk';
 import { mock } from 'vitest-mock-extended';
@@ -79,7 +78,7 @@ describe('SnapClientAdapter', () => {
               source: 'user',
               message: 'Snap transaction received',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
-              account_type: SNAP_ACCOUNT_TYPE,
+              account_type: 'bip122:p2wpkh',
               transaction_type: 'receive',
               tx_id: 'txid-123',
             },
@@ -126,7 +125,7 @@ describe('SnapClientAdapter', () => {
               source: 'user',
               message: 'Snap discovered missed transaction',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
-              account_type: SNAP_ACCOUNT_TYPE,
+              account_type: 'bip122:p2wpkh',
               transaction_type: 'simpleSend',
               transaction_hash: 'txid-123',
             },
@@ -169,7 +168,7 @@ describe('SnapClientAdapter', () => {
               source: 'user',
               message: 'Snap transaction finalized',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
-              account_type: SNAP_ACCOUNT_TYPE,
+              account_type: 'bip122:p2wpkh',
               transaction_type: 'simpleSend',
               status: 'confirmed',
               tx_id: 'txid-123',
@@ -290,7 +289,7 @@ describe('SnapClientAdapter', () => {
               source: 'dapp',
               message: 'Snap transaction added',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
-              account_type: SNAP_ACCOUNT_TYPE,
+              account_type: 'bip122:p2wpkh',
               status: 'unapproved',
               transaction_type: 'simpleSend',
             },
@@ -354,7 +353,7 @@ describe('SnapClientAdapter', () => {
               source: 'user',
               message: 'Snap transaction approved',
               chain_id_caip: 'bip122:000000000933ea01ad0ee984209779ba',
-              account_type: SNAP_ACCOUNT_TYPE,
+              account_type: 'bip122:p2tr',
               status: 'submitted',
               transaction_type: 'simpleSend',
             },
@@ -418,7 +417,7 @@ describe('SnapClientAdapter', () => {
               source: 'user',
               message: 'Snap transaction rejected',
               chain_id_caip: 'bip122:000000000019d6689c085ae165831e93',
-              account_type: SNAP_ACCOUNT_TYPE,
+              account_type: 'bip122:p2wpkh',
               status: 'rejected',
               transaction_type: 'simpleSend',
             },

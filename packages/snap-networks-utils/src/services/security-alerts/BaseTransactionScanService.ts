@@ -68,19 +68,26 @@ export abstract class BaseTransactionScanService {
    * Tracks the analytics events of a completed scan: always a completed scan
    * event, plus an alert-detected event when the verdict is reportable.
    *
-   * @param params - The origin and chain the scan belongs to.
+   * Analytics are only tracked when the scan params carry an account type.
+   *
+   * @param params - The origin and account the scan belongs to.
    * @param scan - The mapped scan result.
    */
   protected async trackScanCompleted(
     params: BaseScanParams,
     scan: SecurityScanOutcome,
   ): Promise<void> {
-    const { origin, scope } = params;
+    const { origin, accountType, scope } = params;
+
+    if (!accountType) {
+      return;
+    }
 
     const securityAlert = deriveSecurityAlert(scan.validation?.type);
 
     await this.analyticsService.trackSecurityScanCompleted({
       origin,
+      accountType,
       chainIdCaip: scope,
       scanStatus: scan.status,
       hasSecurityAlerts: Boolean(securityAlert),
@@ -94,6 +101,7 @@ export abstract class BaseTransactionScanService {
 
     await this.analyticsService.trackSecurityAlertDetected({
       origin,
+      accountType,
       chainIdCaip: scope,
       securityAlertResponse: securityAlert,
       securityAlertReason: reason,
@@ -103,15 +111,20 @@ export abstract class BaseTransactionScanService {
 
   /**
    * Tracks the analytics events of a failed scan: a completed scan event with
-   * an error status.
+   * an error status, when the scan is tied to an account.
    *
-   * @param params - The origin and chain the scan belongs to.
+   * @param params - The origin and account the scan belongs to.
    */
   protected async trackScanFailed(params: BaseScanParams): Promise<void> {
-    const { origin, scope } = params;
+    const { origin, accountType, scope } = params;
+
+    if (!accountType) {
+      return;
+    }
 
     await this.analyticsService.trackSecurityScanCompleted({
       origin,
+      accountType,
       chainIdCaip: scope,
       scanStatus: SecurityAlertsScanStatus.ERROR,
       hasSecurityAlerts: false,

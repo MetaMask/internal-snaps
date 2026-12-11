@@ -1,6 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import type { KeyringAccount } from '@metamask/keyring-api';
-import { BtcScope, TransactionType } from '@metamask/keyring-api';
+import {
+  BtcAccountType,
+  BtcScope,
+  TransactionType,
+} from '@metamask/keyring-api';
 import type { Snap } from '@metamask/snaps-jest';
 import { installSnap } from '@metamask/snaps-jest';
 import { hasProperty } from '@metamask/utils';
@@ -92,7 +96,7 @@ describe('CronHandler', () => {
         origin: 'cron',
         message: 'Snap transaction received',
         chain_id_caip: BtcScope.Regtest,
-        account_type: 'snap',
+        account_type: BtcAccountType.P2wpkh,
         referrer: 'cron',
         source: 'user',
         transaction_type: TransactionType.Receive,
@@ -118,7 +122,7 @@ describe('CronHandler', () => {
         origin: 'metamask',
         message: 'Snap transaction received',
         chain_id_caip: BtcScope.Regtest,
-        account_type: 'snap',
+        account_type: BtcAccountType.P2wpkh,
         referrer: 'metamask',
         source: 'user',
         transaction_type: TransactionType.Receive,

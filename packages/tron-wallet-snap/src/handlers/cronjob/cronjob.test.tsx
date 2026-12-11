@@ -1942,6 +1942,7 @@ describe('CronHandler', () => {
             mockAnalyticsService.trackTransactionFinalized,
           ).toHaveBeenCalledWith({
             origin: DEFAULT_METAMASK_ORIGIN,
+            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionStatus: TransactionStatus.Confirmed,
             transactionType: TransactionType.Send,
@@ -2056,6 +2057,7 @@ describe('CronHandler', () => {
             mockAnalyticsService.trackTransactionFinalized,
           ).toHaveBeenCalledWith({
             origin: DEFAULT_METAMASK_ORIGIN,
+            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionStatus: TransactionStatus.Confirmed,
             transactionType: TransactionType.Send,
@@ -2087,6 +2089,7 @@ describe('CronHandler', () => {
             mockAnalyticsService.trackTransactionFinalized,
           ).toHaveBeenCalledWith({
             origin: DEFAULT_METAMASK_ORIGIN,
+            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionStatus: TransactionStatus.Confirmed,
             transactionType: TransactionType.Swap,
@@ -2117,6 +2120,7 @@ describe('CronHandler', () => {
             mockAnalyticsService.trackTransactionFinalized,
           ).toHaveBeenCalledWith({
             origin: DEFAULT_METAMASK_ORIGIN,
+            accountType: mockAccount.type,
             chainIdCaip: Network.Mainnet,
             transactionStatus: TransactionStatus.Confirmed,
             transactionType: TransactionType.BridgeSend,
