@@ -25,9 +25,6 @@
         "../../node_modules/@metamask/messenger/dist/index.d.ts"
       ],
       "@metamask/utils": ["../../node_modules/@metamask/utils/dist/index.d.ts"],
-      "@metamask/cryptography/hkdf": [
-        "../../node_modules/@metamask/cryptography/dist/hkdf.d.ts"
-      ],
       "@metamask/type-utils": [
         "../../node_modules/@metamask/type-utils/dist/index.d.ts"
       ],

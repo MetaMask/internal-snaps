@@ -1,6 +1,6 @@
-import { hkdfSha256 } from '@metamask/cryptography/hkdf';
-import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
-import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
+import { hkdfSha256 } from "@metamask/cryptography/hkdf";
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 
 /**
  * Experimental post-quantum module for the WPN-2717 spike. Not production code.
@@ -19,7 +19,7 @@ export const ML_DSA_44_SEED_LENGTH = 32;
 /** SLH-DSA-SHA2-128s (FIPS 205) seed length in bytes (3n). */
 export const SLH_DSA_SHA2_128S_SEED_LENGTH = 48;
 
-const HKDF_SALT = new TextEncoder().encode('WPN-2717 PQ spike');
+const HKDF_SALT = new TextEncoder().encode("WPN-2717 PQ spike");
 
 /**
  * Derives a scheme seed from input entropy using HKDF-SHA256 with the given
@@ -55,7 +55,7 @@ export async function deriveMlDsa44Keys(entropy: Uint8Array): Promise<{
   secretKey: Uint8Array;
 }> {
   return ml_dsa44.keygen(
-    await derivePqSeed(entropy, 'ml-dsa-44', ML_DSA_44_SEED_LENGTH),
+    await derivePqSeed(entropy, "ml-dsa-44", ML_DSA_44_SEED_LENGTH),
   );
 }
 
@@ -101,7 +101,11 @@ export async function deriveSlhDsaSha2_128sKeys(entropy: Uint8Array): Promise<{
   secretKey: Uint8Array;
 }> {
   return slh_dsa_sha2_128s.keygen(
-    await derivePqSeed(entropy, 'slh-dsa-sha2-128s', SLH_DSA_SHA2_128S_SEED_LENGTH),
+    await derivePqSeed(
+      entropy,
+      "slh-dsa-sha2-128s",
+      SLH_DSA_SHA2_128S_SEED_LENGTH,
+    ),
   );
 }
 
