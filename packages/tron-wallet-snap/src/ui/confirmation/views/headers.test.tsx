@@ -46,6 +46,7 @@ const props = {
     tokenPrices: {},
     tokenPricesFetchStatus: FetchStatus.Fetched,
     fees: [],
+    resources: { energy: '0', bandwidth: '0' },
     feesFetchStatus: FetchStatus.Fetched,
     isInsufficientBalance: false,
   },

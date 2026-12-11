@@ -1,9 +1,11 @@
+import type { Asset } from '@metamask/assets-controller';
 import { AccountCreationType } from '@metamask/keyring-api';
 import type {
   CreateAccountOptions as KeyringBatchCreateAccountOptions,
   KeyringRequest,
 } from '@metamask/keyring-api';
 import type { ExportAccountOptions } from '@metamask/keyring-api/v2';
+import { KeyringSnapRpcMethod } from '@metamask/keyring-api/v2';
 import {
   InvalidParamsError,
   UserRejectedRequestError,
@@ -12,7 +14,6 @@ import type { Mocked } from 'vitest';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import { KnownCaip19Id, Network } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
@@ -67,21 +68,29 @@ describe('KeyringHandler', () => {
   let mockWalletService: Mocked<WalletService>;
   let mockConfirmationHandler: Mocked<ConfirmationHandler>;
 
-  const mockLiveAsset: AssetEntity = {
-    assetType: KnownCaip19Id.TrxMainnet,
-    keyringAccountId: mockAccount.id,
-    network: Network.Mainnet,
-    symbol: 'TRX',
-    decimals: 6,
-    rawAmount: '1000000',
-    uiAmount: '1',
-    iconUrl: '',
+  const mockLiveAsset: Asset = {
+    id: KnownCaip19Id.TrxMainnet,
+    chainId: Network.Mainnet,
+    balance: { amount: '1' },
+    metadata: {
+      type: 'native',
+      symbol: 'TRX',
+      name: 'Tron',
+      decimals: 6,
+    },
+    price: {
+      assetPriceType: 'fungible',
+      price: 0,
+      lastUpdated: 0,
+      usdPrice: 0,
+    },
+    fiatValue: 0,
   };
 
-  const mockShastaAsset: AssetEntity = {
+  const mockShastaAsset: Asset = {
     ...mockLiveAsset,
-    assetType: KnownCaip19Id.TrxShasta,
-    network: Network.Shasta,
+    id: KnownCaip19Id.TrxShasta,
+    chainId: Network.Shasta,
   };
 
   beforeEach(() => {
@@ -106,7 +115,6 @@ describe('KeyringHandler', () => {
       fetchAccountAssetsFromTrongrid: vi
         .fn()
         .mockResolvedValue([mockLiveAsset, mockShastaAsset]),
-      saveMany: vi.fn().mockResolvedValue(undefined),
     } as unknown as Mocked<AssetsService>;
     mockTransactionsService = {
       checkAddressActivity: vi.fn(),
@@ -116,6 +124,7 @@ describe('KeyringHandler', () => {
       handleKeyringRequest: vi
         .fn()
         .mockResolvedValue({ signature: '0xsignature123' }),
+      resolveAccountAddress: vi.fn(),
     } as unknown as Mocked<WalletService>;
     mockConfirmationHandler = {
       handleKeyringRequest: vi.fn().mockResolvedValue(true),
@@ -129,6 +138,31 @@ describe('KeyringHandler', () => {
       transactionsService: mockTransactionsService,
       walletService: mockWalletService,
       confirmationHandler: mockConfirmationHandler,
+    });
+  });
+
+  describe('handle', () => {
+    it('validates the origin and dispatches the keyring request', async () => {
+      const result = await keyringHandler.handle('metamask', {
+        jsonrpc: '2.0',
+        id: 1,
+        method: KeyringSnapRpcMethod.GetAccounts,
+      });
+
+      expect(result).toStrictEqual([
+        expect.objectContaining({ id: mockAccount.id }),
+      ]);
+    });
+
+    it('returns null when the dispatched method has no result', async () => {
+      const result = await keyringHandler.handle('metamask', {
+        jsonrpc: '2.0',
+        id: 2,
+        method: KeyringSnapRpcMethod.SetSelectedAccounts,
+        params: { accounts: [mockAccount.id] },
+      });
+
+      expect(result).toBeNull();
     });
   });
 
@@ -582,6 +616,30 @@ describe('KeyringHandler', () => {
     });
   });
 
+  describe('getAccount', () => {
+    it('returns the strict keyring account', async () => {
+      const result = await keyringHandler.getAccount(mockAccount.id);
+
+      expect(mockAccountsService.findById).toHaveBeenCalledWith(mockAccount.id);
+      expect(result).toStrictEqual(
+        expect.objectContaining({
+          id: mockAccount.id,
+          address: mockAccount.address,
+        }),
+      );
+    });
+
+    it('wraps lookup failures in a SnapError', async () => {
+      mockAccountsService.findById.mockRejectedValue(
+        new Error('lookup failed'),
+      );
+
+      await expect(keyringHandler.getAccount(mockAccount.id)).rejects.toThrow(
+        'lookup failed',
+      );
+    });
+  });
+
   describe('deleteAccount', () => {
     it('deletes the account without emitting keyring events', async () => {
       await keyringHandler.deleteAccount(mockAccount.id);
@@ -702,10 +760,6 @@ describe('KeyringHandler', () => {
       expect(
         mockAssetsService.fetchAccountAssetsFromTrongrid,
       ).toHaveBeenCalledWith(mockAccount);
-      expect(mockAssetsService.saveMany).toHaveBeenCalledWith([
-        mockLiveAsset,
-        mockShastaAsset,
-      ]);
     });
 
     it('propagates fetch failures', async () => {
@@ -742,18 +796,42 @@ describe('KeyringHandler', () => {
       expect(
         mockAssetsService.fetchAccountAssetsFromTrongrid,
       ).toHaveBeenCalledWith(mockAccount);
-      expect(mockAssetsService.saveMany).toHaveBeenCalledWith([
-        mockLiveAsset,
-        mockShastaAsset,
+    });
+
+    it('forwards the native balance metadata', async () => {
+      const metadata = {
+        energy: { available: '400', limit: '500' },
+        bandwidth: { available: '925', limit: '1000' },
+        staking: {
+          energy: '305',
+          bandwidth: '206',
+          rewards: '7',
+          inLockPeriod: '11',
+          readyForWithdrawal: '12',
+        },
+      };
+      mockAssetsService.fetchAccountAssetsFromTrongrid.mockResolvedValue([
+        { ...mockLiveAsset, balance: { ...mockLiveAsset.balance, metadata } },
       ]);
+
+      const result = await keyringHandler.getAccountBalances(mockAccount.id, [
+        KnownCaip19Id.TrxMainnet,
+      ]);
+
+      expect(result).toStrictEqual({
+        [KnownCaip19Id.TrxMainnet]: {
+          amount: '1',
+          unit: 'TRX',
+          metadata,
+        },
+      });
     });
 
     it('excludes token assets with zero balance', async () => {
-      const zeroBalanceToken: AssetEntity = {
+      const zeroBalanceToken: Asset = {
         ...mockLiveAsset,
-        assetType: KnownCaip19Id.UsdtMainnet,
-        rawAmount: '0',
-        uiAmount: '0',
+        id: KnownCaip19Id.UsdtMainnet,
+        balance: { amount: '0' },
       };
 
       mockAssetsService.fetchAccountAssetsFromTrongrid.mockResolvedValue([
@@ -808,6 +886,89 @@ describe('KeyringHandler', () => {
       expect(mockTransactionsService.findByAccounts).toHaveBeenCalledWith([
         mockAccount,
       ]);
+    });
+
+    it('starts from the transaction matching the next cursor', async () => {
+      mockTransactionsService.findByAccounts.mockResolvedValue([
+        { id: 'tx-0' },
+        { id: 'tx-1' },
+        { id: 'tx-2' },
+      ] as never);
+
+      const result = await keyringHandler.getAccountTransactions(
+        mockAccount.id,
+        { limit: 1, next: 'tx-1' },
+      );
+
+      expect(result).toStrictEqual({ data: [{ id: 'tx-1' }], next: 'tx-2' });
+    });
+
+    it('throws when the account does not exist', async () => {
+      mockAccountsService.findById.mockResolvedValueOnce(null);
+
+      await expect(
+        keyringHandler.getAccountTransactions(mockAccount.id, {
+          limit: 10,
+          next: null,
+        }),
+      ).rejects.toThrow('Account not found');
+    });
+
+    it('wraps account lookup failures in a SnapError', async () => {
+      mockAccountsService.findById.mockRejectedValue(
+        new Error('lookup failed'),
+      );
+
+      await expect(
+        keyringHandler.getAccountTransactions(mockAccount.id, {
+          limit: 10,
+          next: null,
+        }),
+      ).rejects.toThrow('lookup failed');
+    });
+
+    it('propagates transaction lookup failures', async () => {
+      const error = new Error('transactions unavailable');
+      mockTransactionsService.findByAccounts.mockRejectedValue(error);
+
+      await expect(
+        keyringHandler.getAccountTransactions(mockAccount.id, {
+          limit: 10,
+          next: null,
+        }),
+      ).rejects.toBe(error);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        '[🔑 KeyringHandler]',
+        { error },
+        'Error listing account transactions',
+      );
+    });
+  });
+
+  describe('resolveAccountAddress', () => {
+    it('resolves the address from the sorted accounts', async () => {
+      mockWalletService.resolveAccountAddress.mockResolvedValue({
+        address: 'tron:728126428:TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+      });
+      const request = {
+        jsonrpc: '2.0' as const,
+        id: 1,
+        method: 'eth_requestAccounts',
+      };
+
+      const result = await keyringHandler.resolveAccountAddress(
+        Network.Mainnet,
+        request,
+      );
+
+      expect(mockWalletService.resolveAccountAddress).toHaveBeenCalledWith(
+        [mockAccount],
+        Network.Mainnet,
+        request,
+      );
+      expect(result).toStrictEqual({
+        address: 'tron:728126428:TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+      });
     });
   });
 

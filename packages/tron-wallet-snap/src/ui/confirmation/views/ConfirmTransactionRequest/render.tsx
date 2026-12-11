@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import {
   DEFAULT_METAMASK_ORIGIN,
   getScanOptions,
@@ -15,9 +16,8 @@ import { isContractTypeSupported } from '../../../../clients/security-alerts-api
 import type { SnapClient } from '../../../../clients/snap/SnapClient';
 import { Network } from '../../../../constants';
 import snapContext from '../../../../context';
-import type { AssetEntity } from '../../../../entities/assets';
 import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
-import type { ComputeFeeResult } from '../../../../services/send/types';
+import type { Fee, ResourceUsage } from '../../../../services/send/types';
 import type { UnencryptedStateValue } from '../../../../services/state/stateTypes';
 import type { TransactionScanService } from '../../../../services/transaction-scan/TransactionScanService';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
@@ -37,15 +37,25 @@ export const DEFAULT_CONFIRMATION_CONTEXT: ConfirmTransactionRequestContext = {
   toAddress: null,
   amount: null,
   fees: [],
+  resources: { energy: '0', bandwidth: '0' },
   asset: {
-    assetType: `${Network.Mainnet}/slip44:195`,
-    keyringAccountId: '',
-    network: Network.Mainnet,
-    symbol: 'TRX',
-    decimals: 6,
-    rawAmount: '0',
-    uiAmount: '0',
-    iconUrl: '',
+    id: `${Network.Mainnet}/slip44:195`,
+    chainId: Network.Mainnet,
+    balance: { amount: '0' },
+    metadata: {
+      type: 'native',
+      symbol: 'TRX',
+      name: 'Tron',
+      decimals: 6,
+      image: TRX_IMAGE_SVG,
+    },
+    price: {
+      assetPriceType: 'fungible',
+      price: 0,
+      lastUpdated: 0,
+      usdPrice: 0,
+    },
+    fiatValue: 0,
   },
   origin: DEFAULT_METAMASK_ORIGIN,
   networkImage: TRX_IMAGE_SVG,
@@ -172,8 +182,9 @@ type IncomingContext = {
   fromAddress: string;
   toAddress: string;
   amount: string;
-  fees: ComputeFeeResult;
-  asset: AssetEntity;
+  fees: Fee[];
+  resources: ResourceUsage;
+  asset: Asset;
   origin: string;
   accountType: string;
   transactionRawData: TronwebTypes.Transaction['raw_data'];

@@ -1,5 +1,5 @@
 import { KnownCaip19Id, TokenMetadata } from '../../../constants';
-import type { ComputeFeeResult } from '../../../services/send/types';
+import type { Fee } from '../../../services/send/types';
 import { withFeeIcons } from './withFeeIcons';
 
 describe('withFeeIcons', () => {
@@ -24,7 +24,7 @@ describe('withFeeIcons', () => {
   } as never;
 
   it('sets iconUrl for a known asset type', () => {
-    const result = withFeeIcons([knownFee] as unknown as ComputeFeeResult);
+    const result = withFeeIcons([knownFee] as unknown as Fee[]);
 
     expect(result[0]?.asset.iconUrl).toBe(
       TokenMetadata[KnownCaip19Id.TrxMainnet].iconUrl,
@@ -32,13 +32,13 @@ describe('withFeeIcons', () => {
   });
 
   it('leaves iconUrl undefined for an unknown asset type', () => {
-    const result = withFeeIcons([unknownFee] as ComputeFeeResult);
+    const result = withFeeIcons([unknownFee] as Fee[]);
 
     expect(result[0]?.asset.iconUrl).toBeUndefined();
   });
 
   it('keeps the other fee fields unchanged', () => {
-    const result = withFeeIcons([knownFee] as unknown as ComputeFeeResult);
+    const result = withFeeIcons([knownFee] as unknown as Fee[]);
 
     expect(result[0]).toStrictEqual({
       type: 'base',
@@ -58,7 +58,7 @@ describe('withFeeIcons', () => {
         ...knownFee,
         asset: { ...knownFee.asset },
       },
-    ] as unknown as ComputeFeeResult;
+    ] as unknown as Fee[];
 
     const result = withFeeIcons(input);
 
