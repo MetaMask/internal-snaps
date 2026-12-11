@@ -2,7 +2,14 @@ import { CaipAssetTypeStruct } from '@metamask/keyring-api';
 import { pattern } from '@metamask/superstruct';
 import { definePattern } from '@metamask/utils';
 
+import type { TronAccount } from '../../clients/trongrid/types';
 import type { Network } from '../../constants';
+
+export type StakedData = {
+  frozenV2: TronAccount['frozenV2'];
+  unfrozenV2?: TronAccount['unfrozenV2'];
+  accountResource: TronAccount['account_resource'] | undefined;
+};
 
 export type NativeCaipAssetType = `${Network}/slip44:195`;
 export type StakedCaipAssetType = `${Network}/slip44:195-staked-for-${
@@ -18,26 +25,6 @@ export type ResourceCaipAssetType = `${Network}/slip44:${
   | 'bandwidth'}`;
 export type TokenCaipAssetType = `${Network}/${'trc10' | 'trc20'}:${string}`;
 export type NftCaipAssetType = `${Network}/trc721:${string}`;
-
-/**
- * Native TRX balance metadata, matching the shape the Accounts API reports on
- * the TRX balance and that the AssetsController stores.
- *
- * Energy and bandwidth values are raw resource units. Staking values are in
- * sun, like the native balance amount. Sections are optional because the
- * controller may not have fetched them yet.
- */
-export type TronNativeBalanceMetadata = {
-  energy?: { available: string; limit: string };
-  bandwidth?: { available: string; limit: string };
-  staking?: {
-    energy: string;
-    bandwidth: string;
-    rewards: string;
-    inLockPeriod: string;
-    readyForWithdrawal: string;
-  };
-};
 
 /**
  * Validates a TRON native CAIP-19 ID (e.g., "tron:728126428/slip44:195")

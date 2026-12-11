@@ -2,7 +2,10 @@ import type { FeeType } from '@metamask/keyring-api';
 import type { BigNumber } from 'bignumber.js';
 
 import type { SendErrorCodes } from '../../handlers/clientRequest/types';
-import type { NativeCaipAssetType } from '../assets/types';
+import type {
+  NativeCaipAssetType,
+  ResourceCaipAssetType,
+} from '../assets/types';
 
 export type TransactionResult = {
   success: boolean;
@@ -14,32 +17,16 @@ export type TransactionResult = {
 
 export type FeeAsset = {
   unit: string;
-  type: NativeCaipAssetType;
+  type: NativeCaipAssetType | ResourceCaipAssetType;
   amount: string;
   fungible: true;
   iconUrl?: string;
 };
 
-export type Fee = {
+export type ComputeFeeResult = {
   type: FeeType;
   asset: FeeAsset;
-};
-
-/**
- * Raw Energy and Bandwidth consumed by a transaction. They are network
- * resources, not assets: they have no CAIP-19 ID and cannot be priced.
- */
-export type ResourceUsage = {
-  energy: string;
-  bandwidth: string;
-};
-
-export type ComputeFeeResult = {
-  /** Fees charged in real assets. TRX is always first, even when it is 0. */
-  fees: Fee[];
-  /** Network resources consumed by the transaction. */
-  resources: ResourceUsage;
-};
+}[];
 
 export type ActivationTransfer = {
   toAddress: string;

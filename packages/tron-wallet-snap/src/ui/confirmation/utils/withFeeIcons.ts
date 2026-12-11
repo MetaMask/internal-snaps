@@ -1,4 +1,4 @@
-import type { Fee } from '../../../services/send/types';
+import type { ComputeFeeResult } from '../../../services/send/types';
 import { getIconUrlForKnownAsset } from './getIconUrlForKnownAsset';
 
 /**
@@ -8,7 +8,7 @@ import { getIconUrlForKnownAsset } from './getIconUrlForKnownAsset';
  * @param fees - The fee breakdown to add icons to.
  * @returns A new fee breakdown with `iconUrl` set on each asset.
  */
-export function withFeeIcons(fees: Fee[]): Fee[] {
+export function withFeeIcons(fees: ComputeFeeResult): ComputeFeeResult {
   return fees.map((fee) => ({
     ...fee,
     asset: {

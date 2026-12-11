@@ -42,7 +42,6 @@ export const ConfirmTransactionRequest = ({
     fromAddress,
     toAddress,
     fees,
-    resources,
     preferences,
     networkImage,
     tokenPrices,
@@ -184,7 +183,6 @@ export const ConfirmTransactionRequest = ({
           {/* Fee Breakdown */}
           <Fees
             fees={fees}
-            resources={resources}
             preferences={preferences}
             tokenPrices={tokenPrices}
             tokenPricesFetchStatus={tokenPricesFetchStatus}
