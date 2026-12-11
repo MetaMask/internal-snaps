@@ -112,6 +112,44 @@ describe('OnChainAccount', () => {
     ]);
   });
 
+  it('drops AMM LP token rows from persisted state and never surfaces them', () => {
+    const lpCurrency = '03B20F3A7D26D33C6DA3503E5CCE3E67B102D4D2';
+    const lpAssetId = `xrpl:0/token:${lpCurrency}.${issuer}`;
+    const account = OnChainAccount.fromSerializable({
+      accountId: address,
+      sequenceNumber: '1',
+      scope,
+      meta: {
+        ownerCount: 0,
+        sponsoringAccountCount: 0,
+        sponsoringOwnerCount: 0,
+        sponsoredOwnerCount: 0,
+        paysOwnBaseReserve: true,
+      },
+      balances: [
+        iouLine('USD', '1.5', '10'),
+        {
+          type: OnChainAssetType.Iou,
+          assetId: lpAssetId,
+          balance: '100',
+          decimals: IOU_DECIMAL_PLACES,
+          limit: '1000',
+          qualityIn: 0,
+          qualityOut: 0,
+        },
+      ],
+      rawNativeBalance: '2000000',
+    });
+
+    expect(account.getAsset(usdAssetId)?.type).toStrictEqual(
+      OnChainAssetType.Iou,
+    );
+    expect(account.getAsset(lpAssetId as typeof usdAssetId)).toBeUndefined();
+    expect(account.getRawAsset(lpAssetId as typeof usdAssetId)).toBeUndefined();
+    expect(account.assetIds).toStrictEqual([nativeAssetId, usdAssetId]);
+    expect(account.rawAssetIds).toStrictEqual([nativeAssetId, usdAssetId]);
+  });
+
   it('keeps enabled AccountRoot flags and drops disabled ones', () => {
     const account = fundedAccount([]);
 

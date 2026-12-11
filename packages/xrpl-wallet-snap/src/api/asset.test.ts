@@ -16,6 +16,7 @@ const address = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 const issuer = 'rsoLo2S1kiGeCcn6hCUXVrCpGMWLrRrLZz';
 const issuanceId = '05FAA0DF561E39FA605779B829BB5974E82B40AF173D6AF3';
 const uppercaseCurrency = '524C555344000000000000000000000000000000';
+const lpCurrency = '03B20F3A7D26D33C6DA3503E5CCE3E67B102D4D2';
 
 describe('AssetType', () => {
   it('names the XRPL asset namespaces', () => {
@@ -65,6 +66,13 @@ describe('CurrencyCodeStruct', () => {
   it('rejects the native XRP code', () => {
     expect(() => assert('XRP', CurrencyCodeStruct)).toThrow(StructError);
   });
+
+  it('rejects AMM LP token currencies', () => {
+    expect(() => assert(lpCurrency, CurrencyCodeStruct)).toThrow(StructError);
+    expect(() => assert(lpCurrency.toLowerCase(), CurrencyCodeStruct)).toThrow(
+      StructError,
+    );
+  });
 });
 
 describe('KnownCaip19IouAssetStruct', () => {
@@ -89,6 +97,12 @@ describe('KnownCaip19IouAssetStruct', () => {
         `xrpl:0/token:${uppercaseCurrency.toLowerCase()}.${address}`,
         KnownCaip19IouAssetStruct,
       ),
+    ).toThrow(StructError);
+  });
+
+  it('rejects AMM LP token asset ids', () => {
+    expect(() =>
+      assert(`xrpl:0/token:${lpCurrency}.${address}`, KnownCaip19IouAssetStruct),
     ).toThrow(StructError);
   });
 });
