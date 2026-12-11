@@ -322,6 +322,8 @@ export class AccountService {
         MultichainMethod.SignMessage,
         MultichainMethod.SignTransaction,
         MultichainMethod.SignAuthEntry,
+        // Experimental WPN-2717 spike (POC only).
+        MultichainMethod.PqSignMessage,
       ],
     };
   }
