@@ -21,9 +21,9 @@ import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
 import {
   FALLBACK_FEE,
   FEE_LIMIT,
+  INACTIVE_ACCOUNT_ADDRESS,
   Network,
   Networks,
-  NULL_ADDRESS,
   TRACK_TX_INTERVAL,
   ZERO,
 } from '../../constants';
@@ -2391,7 +2391,7 @@ describe('ClientRequestHandler - onAmountInput', () => {
         expect(result).toStrictEqual({ valid: true, errors: [] });
         expect(mockSendService.buildTransaction).toHaveBeenCalledWith({
           fromAccountId: TEST_ACCOUNT_ID,
-          toAddress: NULL_ADDRESS,
+          toAddress: INACTIVE_ACCOUNT_ADDRESS,
           asset: mockAsset,
           amount: new BigNumber('10'),
           feeLimit: FEE_LIMIT,
@@ -2471,7 +2471,7 @@ describe('ClientRequestHandler - onAmountInput', () => {
         expect(result).toStrictEqual({ valid: true, errors: [] });
         expect(mockSendService.buildTransaction).toHaveBeenCalledWith({
           fromAccountId: TEST_ACCOUNT_ID,
-          toAddress: NULL_ADDRESS,
+          toAddress: INACTIVE_ACCOUNT_ADDRESS,
           asset: mockAsset,
           amount: new BigNumber('10'),
           feeLimit: FEE_LIMIT,
@@ -2613,7 +2613,7 @@ describe('ClientRequestHandler - onAmountInput', () => {
         expect(result).toStrictEqual({ valid: true, errors: [] });
         expect(mockSendService.buildTransaction).toHaveBeenCalledWith(
           expect.objectContaining({
-            toAddress: NULL_ADDRESS,
+            toAddress: INACTIVE_ACCOUNT_ADDRESS,
             asset: tokenAsset,
           }),
         );
@@ -3427,10 +3427,10 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
 
         const result = await handler.handle(request);
 
-        // The probe transaction is built to the zero address.
+        // The probe transaction is built to the inactive account address.
         expect(mockSendService.buildTransaction).toHaveBeenCalledWith({
           fromAccountId: TEST_ACCOUNT_ID,
-          toAddress: NULL_ADDRESS,
+          toAddress: INACTIVE_ACCOUNT_ADDRESS,
           asset: expect.objectContaining({
             assetType: Networks[scope].nativeToken.id,
           }),
@@ -3450,7 +3450,7 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
     );
   });
 
-  it('returns 0 when the TRX balance cannot cover the fees', async () => {
+  it('returns the full TRX balance when the balance cannot cover the fees', async () => {
     await withClientRequestHandler(
       async ({
         handler,
@@ -3486,7 +3486,8 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
 
         const result = await handler.handle(request);
 
-        expect(result).toStrictEqual({ amount: '0' });
+        // The fee exceeds the balance: return the full balance anyway.
+        expect(result).toStrictEqual({ amount: '0.1' });
       },
     );
   });
@@ -3534,7 +3535,7 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
     );
   });
 
-  it('returns the full USDT balance when the account can cover the transfer fee', async () => {
+  it('returns the full TRC-20 balance without quoting a fee', async () => {
     await withClientRequestHandler(
       async ({
         handler,
@@ -3558,24 +3559,12 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
         mockAccount(mockAccountsService);
         mockAssets(mockAssetsService, sentAsset, createNativeAsset('10'));
 
-        mockSendService.buildTransaction.mockResolvedValue(
-          createSendTransaction(),
-        );
-        const feeResult = createSendFees('0.3');
-        mockFeeCalculatorService.computeFee.mockResolvedValue(feeResult);
-
         const result = await handler.handle(request);
 
-        expect(mockSendService.buildTransaction).toHaveBeenCalledWith({
-          fromAccountId: TEST_ACCOUNT_ID,
-          toAddress: TEST_TO_ADDRESS,
-          asset: sentAsset,
-          amount: BigNumber('50'),
-          feeLimit: FEE_LIMIT,
-        });
-        expect(
-          mockFeeCalculatorService.getAccountActivationFee,
-        ).not.toHaveBeenCalled();
+        // The fee is paid in TRX, so the whole token balance is the max and
+        // no fee quote is needed.
+        expect(mockSendService.buildTransaction).not.toHaveBeenCalled();
+        expect(mockFeeCalculatorService.computeFee).not.toHaveBeenCalled();
         expect(result).toStrictEqual({ amount: '50' });
       },
     );
@@ -3608,15 +3597,10 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
           createNativeAsset('10'),
         );
 
-        mockSendService.buildTransaction.mockResolvedValue(
-          createSendTransaction(),
-        );
-        mockFeeCalculatorService.computeFee.mockResolvedValue(
-          createSendFees('0.3'),
-        );
-
         const result = await handler.handle(request);
 
+        expect(mockSendService.buildTransaction).not.toHaveBeenCalled();
+        expect(mockFeeCalculatorService.computeFee).not.toHaveBeenCalled();
         expect(result).toStrictEqual({ amount: '0.00000001' });
       },
     );
@@ -3648,27 +3632,20 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
           createNativeAsset('10'),
         );
 
-        mockSendService.buildTransaction.mockResolvedValue(
-          createSendTransaction(),
-        );
-        mockFeeCalculatorService.computeFee.mockResolvedValue(
-          createSendFees('0.3'),
-        );
-
         const result = await handler.handle(request);
 
+        // The destination does not change the token max: the fee is paid in
+        // TRX, so no fee or activation quote is needed.
+        expect(mockSendService.buildTransaction).not.toHaveBeenCalled();
         expect(
           mockFeeCalculatorService.getAccountActivationFee,
         ).not.toHaveBeenCalled();
-        expect(mockFeeCalculatorService.computeFee).toHaveBeenCalledWith(
-          expect.objectContaining({ skipAccountActivation: true }),
-        );
         expect(result).toStrictEqual({ amount: '50' });
       },
     );
   });
 
-  it('reserves account activation for TRC-10 when the destination is omitted', async () => {
+  it('returns the full TRC-10 balance when the destination is omitted', async () => {
     await withClientRequestHandler(
       async ({
         handler,
@@ -3694,32 +3671,20 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
           createNativeAsset('10'),
         );
 
-        mockSendService.buildTransaction.mockResolvedValue(
-          createSendTransaction(),
-        );
-        mockFeeCalculatorService.computeFee.mockResolvedValue(
-          createSendFees('0.5'),
-        );
-        mockFeeCalculatorService.getAccountActivationFee.mockResolvedValue({
-          trxFee: BigNumber('1.1'),
-          bandwidthNeeded: ZERO,
-        });
-
         const result = await handler.handle(request);
 
+        // TRC-10 sends activate the recipient, but the activation is paid in
+        // TRX, so the whole token balance is still the max.
+        expect(mockSendService.buildTransaction).not.toHaveBeenCalled();
         expect(
           mockFeeCalculatorService.getAccountActivationFee,
-        ).toHaveBeenCalledWith({
-          scope,
-          toAddress: undefined,
-          senderAddress: TEST_ACCOUNT_ADDRESS,
-        });
+        ).not.toHaveBeenCalled();
         expect(result).toStrictEqual({ amount: '50' });
       },
     );
   });
 
-  it('returns 0 for TRC-10 when the omitted destination activation reserve cannot be covered', async () => {
+  it('returns the full TRC-10 balance regardless of the TRX balance', async () => {
     await withClientRequestHandler(
       async ({
         handler,
@@ -3745,32 +3710,18 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
           createNativeAsset('1'),
         );
 
-        mockSendService.buildTransaction.mockResolvedValue(
-          createSendTransaction(),
-        );
-        mockFeeCalculatorService.computeFee.mockResolvedValue(
-          createSendFees('0.5'),
-        );
-        mockFeeCalculatorService.getAccountActivationFee.mockResolvedValue({
-          trxFee: BigNumber('1.1'),
-          bandwidthNeeded: ZERO,
-        });
-
         const result = await handler.handle(request);
 
+        expect(mockSendService.buildTransaction).not.toHaveBeenCalled();
         expect(
           mockFeeCalculatorService.getAccountActivationFee,
-        ).toHaveBeenCalledWith({
-          scope,
-          toAddress: undefined,
-          senderAddress: TEST_ACCOUNT_ADDRESS,
-        });
-        expect(result).toStrictEqual({ amount: '0' });
+        ).not.toHaveBeenCalled();
+        expect(result).toStrictEqual({ amount: '50' });
       },
     );
   });
 
-  it('returns 0 when TRX cannot cover the USDT transfer fee', async () => {
+  it('returns the full TRC-20 balance regardless of the TRX balance', async () => {
     await withClientRequestHandler(
       async ({
         handler,
@@ -3797,16 +3748,11 @@ describe('ClientRequestHandler - getMaxSendableAmount', () => {
           createNativeAsset('0.1'),
         );
 
-        mockSendService.buildTransaction.mockResolvedValue(
-          createSendTransaction(),
-        );
-        mockFeeCalculatorService.computeFee.mockResolvedValue(
-          createSendFees('0.3'),
-        );
-
         const result = await handler.handle(request);
 
-        expect(result).toStrictEqual({ amount: '0' });
+        expect(mockSendService.buildTransaction).not.toHaveBeenCalled();
+        expect(mockFeeCalculatorService.computeFee).not.toHaveBeenCalled();
+        expect(result).toStrictEqual({ amount: '50' });
       },
     );
   });
