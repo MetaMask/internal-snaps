@@ -4,7 +4,7 @@ import type { DialogResult, Json } from '@metamask/snaps-sdk';
 import type { SpotPrices } from '../../../../clients/price-api/types';
 import type { Network } from '../../../../constants';
 import type { AssetEntity } from '../../../../entities/assets';
-import type { Fee, ResourceUsage } from '../../../../services/send/types';
+import type { ComputeFeeResult } from '../../../../services/send/types';
 import type { TransactionScanResult } from '../../../../services/transaction-scan/types';
 import type { FetchStatus, Preferences } from '../../../../types/snap';
 
@@ -16,8 +16,7 @@ export type ConfirmTransactionRequestContext = {
   fromAddress: string | null;
   toAddress: string | null;
   amount: string | null;
-  fees: Fee[];
-  resources: ResourceUsage;
+  fees: ComputeFeeResult;
   asset: AssetEntity;
   preferences: Preferences;
   networkImage: string;

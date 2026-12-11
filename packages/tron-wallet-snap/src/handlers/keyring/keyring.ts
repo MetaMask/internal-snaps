@@ -34,8 +34,7 @@ import type {
 import { sortBy } from 'lodash';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
-import { Networks } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
+import { ESSENTIAL_ASSETS } from '../../constants';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import { originPermissions } from '../../permissions';
 import type { AccountsService } from '../../services/accounts/AccountsService';
@@ -167,19 +166,6 @@ export class KeyringHandler implements KeyringSnapRpc {
     return account;
   }
 
-  /**
-   * The native asset stays visible at zero balance; tokens only when funded.
-   *
-   * @param asset - The asset to filter.
-   * @returns Whether the asset should be returned to the client.
-   */
-  #isVisibleAsset(asset: AssetEntity): boolean {
-    return (
-      asset.assetType === Networks[asset.network].nativeToken.id ||
-      Number(asset.rawAmount) > 0
-    );
-  }
-
   async createAccounts(
     options: KeyringBatchCreateAccountOptions,
   ): Promise<KeyringAccount[]> {
@@ -191,17 +177,6 @@ export class KeyringHandler implements KeyringSnapRpc {
     }
   }
 
-  /**
-   * Lists the account's on-chain assets.
-   *
-   * This is the direct TronGrid fallback the client uses when the
-   * AssetsController has no data for the account yet. It is one of the two
-   * keyring methods allowed to fetch from the chain; every other asset read
-   * goes through {@link AssetsService} and the AssetsController.
-   *
-   * @param accountId - The id of the account.
-   * @returns The account's asset IDs.
-   */
   async getAccountAssets(accountId: string): Promise<CaipAssetTypeOrId[]> {
     try {
       validateRequest({ accountId }, GetAccountAssetsStruct);
@@ -213,8 +188,14 @@ export class KeyringHandler implements KeyringSnapRpc {
       const assetEntities =
         await this.#assetsService.fetchAccountAssetsFromTrongrid(account);
 
+      await this.#assetsService.saveMany(assetEntities);
+
       const result = assetEntities
-        .filter((asset) => this.#isVisibleAsset(asset))
+        .filter(
+          (asset) =>
+            ESSENTIAL_ASSETS.includes(asset.assetType) ||
+            Number(asset.rawAmount) > 0,
+        )
         .map((asset) => asset.assetType);
 
       this.#logger.info('Account assets', { accountId, result });
@@ -286,18 +267,6 @@ export class KeyringHandler implements KeyringSnapRpc {
     }
   }
 
-  /**
-   * Returns the account's on-chain balances for the requested assets.
-   *
-   * This is the direct TronGrid fallback the client uses when the
-   * AssetsController has no data for the account yet. It is one of the two
-   * keyring methods allowed to fetch from the chain; every other asset read
-   * goes through {@link AssetsService} and the AssetsController.
-   *
-   * @param accountId - The id of the account.
-   * @param assets - The asset IDs to return balances for.
-   * @returns The account's balances keyed by asset ID.
-   */
   async getAccountBalances(
     accountId: string,
     assets: CaipAssetType[],
@@ -312,17 +281,22 @@ export class KeyringHandler implements KeyringSnapRpc {
       const assetsList =
         await this.#assetsService.fetchAccountAssetsFromTrongrid(account);
 
+      await this.#assetsService.saveMany(assetsList);
+
       const assetsToUse = assetsList
-        .filter((asset) => assets.includes(asset.assetType as CaipAssetType))
+        .filter((asset) => assets.includes(asset.assetType))
         // Remove token assets with zero balance
-        .filter((asset) => this.#isVisibleAsset(asset));
+        .filter(
+          (asset) =>
+            ESSENTIAL_ASSETS.includes(asset.assetType) ||
+            Number(asset.rawAmount) > 0,
+        );
 
       const result = assetsToUse.reduce<Record<CaipAssetType, Balance>>(
         (acc, asset) => {
-          acc[asset.assetType as CaipAssetType] = {
+          acc[asset.assetType] = {
             unit: asset.symbol,
             amount: asset.uiAmount,
-            ...(asset.metadata ? { metadata: asset.metadata } : {}),
           };
           return acc;
         },

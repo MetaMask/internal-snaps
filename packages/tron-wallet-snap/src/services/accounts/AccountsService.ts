@@ -34,6 +34,7 @@ import {
 } from '../../utils/deriveTronFromCoinTypeNode';
 import { sanitizeSensitiveError, trackError } from '../../utils/errors';
 import { DerivationPathStruct } from '../../validation/structs';
+import type { AssetsService } from '../assets/AssetsService';
 import type { ConfigProvider } from '../config';
 import type { TransactionsService } from '../transactions/TransactionsService';
 import type { AccountsRepository } from './AccountsRepository';
@@ -136,6 +137,8 @@ export class AccountsService {
 
   readonly #logger: Logger;
 
+  readonly #assetsService: AssetsService;
+
   readonly #transactionsService: TransactionsService;
 
   readonly #snapClient: SnapClient;
@@ -146,18 +149,21 @@ export class AccountsService {
     accountsRepository,
     configProvider,
     logger,
+    assetsService,
     snapClient,
     transactionsService,
   }: {
     accountsRepository: AccountsRepository;
     configProvider: ConfigProvider;
     logger: Logger;
+    assetsService: AssetsService;
     snapClient: SnapClient;
     transactionsService: TransactionsService;
   }) {
     this.#logger = logger.withPrefix('[🔑 AccountsService]');
     this.#configProvider = configProvider;
     this.#accountsRepository = accountsRepository;
+    this.#assetsService = assetsService;
     this.#transactionsService = transactionsService;
     this.#snapClient = snapClient;
   }
@@ -500,7 +506,54 @@ export class AccountsService {
   }
 
   /**
-   * Synchronizes transactions for the given accounts.
+   * Synchronizes only assets for the given accounts.
+   * This method can be called independently to sync assets without syncing transactions.
+   *
+   * A no-op while the assets migration is active: the AssetsController owns
+   * asset syncing then, so the snap neither fetches nor emits assets.
+   *
+   * Fetch failures are reported to Sentry in one `SynchronizationError`,
+   * attributed to their account; save failures are tracked standalone.
+   *
+   * @param accounts - The accounts to synchronize assets for.
+   */
+  async synchronizeAssets(accounts: TronKeyringAccount[]): Promise<void> {
+    if (await this.#assetsService.isAssetsMigrationEnabled()) {
+      /**
+       * No-op when AssetsController is already handling assets
+       */
+      return;
+    }
+
+    const assetResponses = await Promise.allSettled(
+      accounts.map((account) =>
+        this.#assetsService.fetchAccountAssets(account),
+      ),
+    );
+
+    const assets = assetResponses.flatMap((response) =>
+      response.status === 'fulfilled' ? response.value : [],
+    );
+
+    await this.#reportSyncFailures(
+      'Failed to fetch assets',
+      assetResponses,
+      accounts.map(({ id }) => id),
+    );
+
+    try {
+      await this.#assetsService.saveManyAndEmit(assets);
+    } catch (error) {
+      // Save failures are batch-level (not attributable to one account), so
+      // they are tracked standalone.
+      await trackError(new Error('Failed to save assets', { cause: error }));
+
+      throw error;
+    }
+  }
+
+  /**
+   * Synchronizes only transactions for the given accounts.
    *
    * Fetch failures are reported to Sentry in one `SynchronizationError`,
    * attributed to their account; save failures are tracked standalone.
@@ -546,8 +599,8 @@ export class AccountsService {
   }
 
   /**
-   * Synchronizes transactions for the given accounts. Failures are reported
-   * to Sentry, attributed per account.
+   * Synchronizes assets and transactions for the given accounts. Each sync
+   * reports its own failures to Sentry, attributed per account.
    *
    * @param accounts - The accounts to synchronize.
    */
@@ -555,16 +608,17 @@ export class AccountsService {
     // Sync triggers stack up (60s cronjob, a background event scheduled by
     // every `setSelectedAccounts` call, post-transaction refreshes), so
     // concurrent invocations for the same accounts share one run instead of
-    // duplicating network fetches and state writes.
+    // duplicating network fetches, state writes, and keyring events.
     const key = accounts
       .map(({ id }) => id)
       .sort()
       .join(',');
 
     await this.#syncCoalescer.run(key, async () => {
-      // Failures are already tracked inside `synchronizeTransactions`; keep
-      // the coalesced run from rejecting on a state write failure.
-      await Promise.allSettled([this.synchronizeTransactions(accounts)]);
+      await Promise.allSettled([
+        this.synchronizeAssets(accounts),
+        this.synchronizeTransactions(accounts),
+      ]);
     });
   }
 

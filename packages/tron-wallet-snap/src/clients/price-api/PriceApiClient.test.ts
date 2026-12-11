@@ -154,46 +154,6 @@ describe('PriceApiClient', () => {
         });
       });
 
-      it('skips assets the Price API cannot price', async () => {
-        await withPriceApiClient(async ({ client, mockFetch }) => {
-          mockFetch.mockResolvedValueOnce({
-            ok: true,
-            text: vi.fn().mockResolvedValueOnce(
-              JSON.stringify({
-                [KnownCaip19Id.TrxMainnet]:
-                  mockResponse[KnownCaip19Id.TrxMainnet]!,
-              }),
-            ),
-          });
-
-          const result = await client.getMultipleSpotPrices([
-            KnownCaip19Id.TrxMainnet,
-            KnownCaip19Id.BandwidthMainnet,
-            KnownCaip19Id.EnergyMainnet,
-          ]);
-
-          expect(mockFetch).toHaveBeenCalledWith(
-            'https://some-mock-url.com/v3/spot-prices?vsCurrency=usd&assetIds=tron%3A728126428%2Fslip44%3A195&includeMarketData=true',
-            expect.objectContaining({ signal: expect.any(AbortSignal) }),
-          );
-          expect(result).toStrictEqual({
-            [KnownCaip19Id.TrxMainnet]: mockResponse[KnownCaip19Id.TrxMainnet]!,
-          });
-        });
-      });
-
-      it('does not call the Price API when no asset is priceable', async () => {
-        await withPriceApiClient(async ({ client, mockFetch }) => {
-          expect(
-            await client.getMultipleSpotPrices([
-              KnownCaip19Id.BandwidthMainnet,
-              KnownCaip19Id.EnergyMainnet,
-            ]),
-          ).toStrictEqual({});
-          expect(mockFetch).not.toHaveBeenCalled();
-        });
-      });
-
       it('logs and throws an error if fetch fails', async () => {
         await withPriceApiClient(async ({ client, mockFetch }) => {
           const mockError = new Error('Fetch failed');

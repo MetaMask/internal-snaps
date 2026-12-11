@@ -517,16 +517,24 @@ export class ClientRequestHandler {
       const { chainId: scope, assetNamespace } =
         parseTronCaipAssetType(assetId);
 
-      const [asset, nativeTokenAsset] =
+      const [asset, nativeTokenAsset, bandwidthAsset, energyAsset] =
         await this.#assetsService.getAccountAssetsByIDs(accountId, [
           assetId,
           Networks[scope].nativeToken.id,
+          Networks[scope].bandwidth.id,
+          Networks[scope].energy.id,
         ]);
 
       const valueBN = new BigNumber(value);
       const assetToSendBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
       const nativeTokenBalance = nativeTokenAsset
         ? new BigNumber(nativeTokenAsset.uiAmount)
+        : ZERO;
+      const bandwidthBalance = bandwidthAsset
+        ? new BigNumber(bandwidthAsset.uiAmount)
+        : ZERO;
+      const energyBalance = energyAsset
+        ? new BigNumber(energyAsset.uiAmount)
         : ZERO;
 
       if (!asset || valueBN.isGreaterThan(assetToSendBalance)) {
@@ -554,9 +562,11 @@ export class ClientRequestHandler {
         amount: valueBN,
         feeLimit: FEE_LIMIT,
       });
-      const { fees } = await this.#feeCalculatorService.computeFee({
+      const fees = await this.#feeCalculatorService.computeFee({
         scope,
         transaction: sendTransaction,
+        availableEnergy: energyBalance,
+        availableBandwidth: bandwidthBalance,
         feeLimit: FEE_LIMIT,
         skipAccountActivation: !toAddress,
       });
@@ -644,13 +654,15 @@ export class ClientRequestHandler {
     const { chainId: scope } = parseTronCaipAssetType(assetId);
 
     /**
-     * Fetch the sent asset fresh, so the validation and fee estimation below
-     * never act on a stale balance.
+     * Fetch the sent asset and the account resources fresh, so the
+     * validation and fee estimation below never act on stale balances.
      */
-    const asset = await this.#assetsService.fetchAccountAssetByID(
-      account,
-      assetId,
-    );
+    const [asset, bandwidthAsset, energyAsset] =
+      await this.#assetsService.fetchAccountAssetsByIDs(account, [
+        assetId,
+        Networks[scope].bandwidth.id,
+        Networks[scope].energy.id,
+      ]);
 
     if (!asset) {
       return {
@@ -692,9 +704,18 @@ export class ClientRequestHandler {
       feeLimit: FEE_LIMIT,
     });
 
-    const { fees, resources } = await this.#feeCalculatorService.computeFee({
+    const availableEnergy = energyAsset
+      ? new BigNumber(energyAsset.rawAmount)
+      : ZERO;
+    const availableBandwidth = bandwidthAsset
+      ? new BigNumber(bandwidthAsset.rawAmount)
+      : ZERO;
+
+    const fees = await this.#feeCalculatorService.computeFee({
       scope,
       transaction,
+      availableEnergy,
+      availableBandwidth,
       feeLimit: FEE_LIMIT,
     });
 
@@ -716,7 +737,6 @@ export class ClientRequestHandler {
         toAddress,
         amount,
         fees,
-        resources,
         asset,
         accountType: account.type,
         origin: DEFAULT_METAMASK_ORIGIN,
@@ -811,18 +831,36 @@ export class ClientRequestHandler {
     };
 
     /**
+     * Get available Energy and Bandwidth from account assets.
+     */
+    const [bandwidthAsset, energyAsset] =
+      await this.#assetsService.getAccountAssetsByIDs(accountId, [
+        Networks[scope].bandwidth.id,
+        Networks[scope].energy.id,
+      ]);
+
+    const availableEnergy = energyAsset
+      ? new BigNumber(energyAsset.rawAmount)
+      : ZERO;
+    const availableBandwidth = bandwidthAsset
+      ? new BigNumber(bandwidthAsset.rawAmount)
+      : ZERO;
+
+    /**
      * Calculate complete fee breakdown using the service.
      * Uses constant overhead (134 bytes) for unsigned transactions.
      */
     const result = await this.#feeCalculatorService.computeFee({
       scope,
       transaction,
+      availableEnergy,
+      availableBandwidth,
       feeLimit: FALLBACK_FEE,
     });
 
-    assert(result.fees, ComputeFeeResponseStruct);
+    assert(result, ComputeFeeResponseStruct);
 
-    return result.fees;
+    return result;
   }
 
   /**
@@ -879,17 +917,35 @@ export class ClientRequestHandler {
     );
 
     /**
+     * Get available Energy and Bandwidth from account assets.
+     */
+    const [bandwidthAsset, energyAsset] =
+      await this.#assetsService.getAccountAssetsByIDs(fromAccountId, [
+        Networks[scope].bandwidth.id,
+        Networks[scope].energy.id,
+      ]);
+
+    const availableEnergy = energyAsset
+      ? BigNumber(energyAsset.rawAmount)
+      : ZERO;
+    const availableBandwidth = bandwidthAsset
+      ? BigNumber(bandwidthAsset.rawAmount)
+      : ZERO;
+
+    /**
      * Calculate complete fee breakdown using the service.
      * Uses constant overhead (134 bytes) for unsigned transactions.
      */
     const result = await this.#feeCalculatorService.computeFee({
       scope,
       transaction,
+      availableEnergy,
+      availableBandwidth,
     });
 
-    assert(result.fees, ComputeFeeResponseStruct);
+    assert(result, ComputeFeeResponseStruct);
 
-    return result.fees;
+    return result;
   }
 
   /**
@@ -919,10 +975,12 @@ export class ClientRequestHandler {
 
     const { chainId: scope, assetNamespace } = parseTronCaipAssetType(assetId);
 
-    const [asset, nativeTokenAsset] =
+    const [asset, nativeTokenAsset, bandwidthAsset, energyAsset] =
       await this.#assetsService.getAccountAssetsByIDs(accountId, [
         assetId,
         Networks[scope].nativeToken.id,
+        Networks[scope].bandwidth.id,
+        Networks[scope].energy.id,
       ]);
 
     if (!asset) {
@@ -935,6 +993,12 @@ export class ClientRequestHandler {
     const assetBalance = new BigNumber(asset.uiAmount);
     const nativeTokenBalance = nativeTokenAsset
       ? new BigNumber(nativeTokenAsset.uiAmount)
+      : ZERO;
+    const availableEnergy = energyAsset
+      ? new BigNumber(energyAsset.rawAmount)
+      : ZERO;
+    const availableBandwidth = bandwidthAsset
+      ? new BigNumber(bandwidthAsset.rawAmount)
       : ZERO;
 
     const sentBalance = isNativeToken ? nativeTokenBalance : assetBalance;
@@ -978,12 +1042,14 @@ export class ClientRequestHandler {
       const quotedFees = await this.#feeCalculatorService.computeFee({
         scope,
         transaction,
+        availableEnergy,
+        availableBandwidth,
         feeLimit: FEE_LIMIT,
         skipAccountActivation: !toAddress,
       });
 
       return new BigNumber(
-        quotedFees.fees.find((fee) => fee.asset.type === nativeTokenId)?.asset
+        quotedFees.find((fee) => fee.asset.type === nativeTokenId)?.asset
           .amount ?? '0',
       ).plus(activationTrxFee);
     };
@@ -1154,24 +1220,25 @@ export class ClientRequestHandler {
       options: { purpose },
     } = request.params;
 
-    const account = await this.#accountsService.findByIdOrThrow(accountId);
-    const { chainId: scope } = parseTronCaipAssetType(assetId);
-    const nativeAsset = await this.#assetsService.getAccountAssetByID(
-      account.id,
-      Networks[scope].nativeToken.id,
-    );
-    const stakedBalance = sunToTrx(
-      nativeAsset?.metadata?.staking?.[
-        purpose === 'ENERGY' ? 'energy' : 'bandwidth'
-      ] ?? '0',
+    /**
+     * We convert the `slip44:195` to `slip44:195-staked-for-bandwidth` or `slip44:195-staked-for-energy`
+     * depending on the purpose.
+     */
+    const stakedAssetId = `${assetId}-staked-for-${purpose.toLowerCase()}`;
+
+    await this.#accountsService.findByIdOrThrow(accountId);
+    const asset = await this.#assetsService.getAccountAssetByID(
+      accountId,
+      stakedAssetId,
     );
 
+    const accountBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
     const requestBalance = new BigNumber(value);
 
     /**
      * Check if account has enough of the asset...
      */
-    if (requestBalance.isGreaterThan(stakedBalance)) {
+    if (requestBalance.isGreaterThan(accountBalance)) {
       return {
         valid: false,
         errors: [{ code: SendErrorCodes.InsufficientBalance }],
@@ -1214,23 +1281,18 @@ export class ClientRequestHandler {
 
     const account = await this.#accountsService.findByIdOrThrow(accountId);
 
-    const { chainId: scope } = parseTronCaipAssetType(assetId);
-    const nativeAsset = await this.#assetsService.getAccountAssetByID(
-      account.id,
-      Networks[scope].nativeToken.id,
-    );
-    const stakedBalance = sunToTrx(
-      nativeAsset?.metadata?.staking?.[
-        purpose === 'ENERGY' ? 'energy' : 'bandwidth'
-      ] ?? '0',
+    const asset = await this.#assetsService.fetchAccountAssetByID(
+      account,
+      stakedAssetId,
     );
 
+    const accountBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
     const requestBalance = new BigNumber(value);
 
     /**
      * Check if account has enough of the asset...
      */
-    if (requestBalance.isGreaterThan(stakedBalance)) {
+    if (requestBalance.isGreaterThan(accountBalance)) {
       return {
         valid: false,
         errors: [{ code: SendErrorCodes.InsufficientBalance }],

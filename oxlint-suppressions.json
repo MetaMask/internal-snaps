@@ -1776,6 +1776,11 @@
       "count": 1
     }
   },
+  "packages/tron-wallet-snap/src/services/assets/AssetsService.test.ts": {
+    "typescript/no-unsafe-return": {
+      "count": 4
+    }
+  },
   "packages/tron-wallet-snap/src/services/confirmation/ConfirmationHandler.ts": {
     "typescript/no-unsafe-argument": {
       "count": 2
@@ -1904,7 +1909,7 @@
   },
   "packages/tron-wallet-snap/src/ui/confirmation/components/Fees.tsx": {
     "typescript/no-unsafe-return": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/tron-wallet-snap/src/ui/confirmation/utils/getIconUrlForKnownAsset.ts": {

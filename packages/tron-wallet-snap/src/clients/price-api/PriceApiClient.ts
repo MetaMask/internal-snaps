@@ -14,28 +14,15 @@ import type {
   Serializable,
 } from '@metamask/snap-networks-utils';
 import { array, assert } from '@metamask/superstruct';
-import { CaipAssetTypeStruct, parseCaipAssetType } from '@metamask/utils';
+import { CaipAssetTypeStruct } from '@metamask/utils';
 import { mapKeys } from 'lodash';
 
+import { SNAP_OWNED_ASSETS } from '../../constants';
 import type { ConfigProvider } from '../../services/config';
 import { fetchPolicyReporting } from '../../utils/analytics';
 import logger from '../../utils/logger';
 import type { SpotPrice, SpotPrices, VsCurrencyParam } from './types';
 import { SpotPricesStruct, VsCurrencyParamStruct } from './types';
-
-/**
- * The Price API only accepts numeric `slip44` references. Synthetic TRX
- * resource IDs (`slip44:energy`, `slip44:bandwidth`) are not priceable and
- * make the API reject the whole request, so drop anything it cannot price.
- *
- * @param tokenCaip19Type - The CAIP-19 ID of the token to check.
- * @returns Whether the Price API can price the token.
- */
-const isPriceableAsset = (tokenCaip19Type: CaipAssetType): boolean => {
-  const { assetNamespace, assetReference } =
-    parseCaipAssetType(tokenCaip19Type);
-  return assetNamespace !== 'slip44' || /^\d+$/u.test(assetReference);
-};
 
 export class PriceApiClient {
   readonly #fetch: typeof globalThis.fetch;
@@ -250,8 +237,10 @@ export class PriceApiClient {
     assert(tokenCaip19Types, array(CaipAssetTypeStruct));
     assert(vsCurrency, VsCurrencyParamStruct);
 
-    const priceableTokens = tokenCaip19Types.filter(isPriceableAsset);
+    const filteredTokens = tokenCaip19Types.filter(
+      (tokenCaip19Type) => !SNAP_OWNED_ASSETS.includes(tokenCaip19Type),
+    );
 
-    return this.#getMultipleSpotPrices_CACHE(priceableTokens, vsCurrency);
+    return this.#getMultipleSpotPrices_CACHE(filteredTokens, vsCurrency);
   }
 }

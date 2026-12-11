@@ -77,24 +77,6 @@ describe('TronHttpClient', () => {
     expect(textMock).not.toHaveBeenCalled();
   });
 
-  it('returns unclaimed staking rewards and defaults to zero', async () => {
-    const fetchMock = vi
-      .spyOn(global, 'fetch')
-      .mockResolvedValueOnce(
-        new globalThis.Response(JSON.stringify({ reward: 12345 }), {
-          status: 200,
-        }),
-      )
-      .mockResolvedValueOnce(
-        new globalThis.Response(JSON.stringify({}), { status: 200 }),
-      );
-    const client = new TronHttpClient({ configProvider });
-
-    expect(await client.getReward(Network.Mainnet, 'address')).toBe(12345);
-    expect(await client.getReward(Network.Mainnet, 'other-address')).toBe(0);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
   describe('request cache', () => {
     it('serves identical requests from the cache within the TTL', async () => {
       const fetchMock = vi.spyOn(global, 'fetch').mockImplementation(
