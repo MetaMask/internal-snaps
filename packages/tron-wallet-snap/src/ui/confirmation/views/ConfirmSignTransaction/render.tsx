@@ -16,7 +16,7 @@ import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
 import { EXPIRED_TRANSACTION_SCAN } from '../../../../services/transaction-scan/buildExpiredScanResult';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
 import { FetchStatus } from '../../../../types/snap';
-import { sunToTrx, toRawAmount } from '../../../../utils/conversion';
+import { sunToTrx } from '../../../../utils/conversion';
 import logger from '../../../../utils/logger';
 import { SignTransactionRequestStruct } from '../../../../validation/structs';
 import type { TronWalletKeyringRequest } from '../../../../validation/structs';
@@ -154,12 +154,7 @@ export async function render(
         ?.asset.amount ?? '0',
     );
     const trxBalance = nativeTokenAsset
-      ? sunToTrx(
-          toRawAmount(
-            nativeTokenAsset.balance.amount,
-            nativeTokenAsset.metadata.decimals,
-          ),
-        )
+      ? sunToTrx(nativeTokenAsset.rawAmount)
       : ZERO;
     context.isInsufficientBalance = getTransactionTrxValue(rawData)
       .plus(trxFee)

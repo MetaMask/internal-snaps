@@ -253,7 +253,7 @@ export class CronHandler {
 
     try {
       const assetCaipIds: CaipAssetType[] = [
-        interfaceContext.asset.id,
+        interfaceContext.asset.assetType as CaipAssetType,
         ...interfaceContext.fees.map((fee) => fee.asset.type),
       ];
       const uniqueAssetCaipIds = [...new Set(assetCaipIds)];

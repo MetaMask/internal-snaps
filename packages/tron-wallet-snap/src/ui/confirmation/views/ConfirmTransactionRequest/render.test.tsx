@@ -1,4 +1,3 @@
-import type { Asset } from '@metamask/assets-controller';
 import {
   DEFAULT_METAMASK_ORIGIN,
   getTransactionSecurityProperties,
@@ -15,6 +14,7 @@ import {
 import type { SnapClient } from '../../../../clients/snap/SnapClient';
 import { KnownCaip19Id, Network, TokenMetadata } from '../../../../constants';
 import snapContext from '../../../../context';
+import type { AssetEntity } from '../../../../entities/assets';
 import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
 import type { UnencryptedStateValue } from '../../../../services/state/stateTypes';
 import type { TransactionScanService } from '../../../../services/transaction-scan/TransactionScanService';
@@ -81,23 +81,15 @@ const defaultPreferences: Preferences = {
   useNftDetection: true,
 };
 
-const mockAsset: Asset = {
-  id: `${Network.Mainnet}/slip44:195`,
-  chainId: Network.Mainnet,
-  balance: { amount: '10' },
-  metadata: {
-    type: 'native',
-    symbol: 'TRX',
-    name: 'Tron',
-    decimals: 6,
-  },
-  price: {
-    assetPriceType: 'fungible',
-    price: 0,
-    lastUpdated: 0,
-    usdPrice: 0,
-  },
-  fiatValue: 0,
+const mockAsset: AssetEntity = {
+  assetType: `${Network.Mainnet}/slip44:195`,
+  keyringAccountId: 'account-1',
+  network: Network.Mainnet,
+  symbol: 'TRX',
+  decimals: 6,
+  rawAmount: '10000000',
+  uiAmount: '10',
+  iconUrl: '',
 };
 
 const defaultScanResult: TransactionScanResult = {

@@ -1,4 +1,3 @@
-import type { Asset } from '@metamask/assets-controller';
 import {
   DEFAULT_METAMASK_ORIGIN,
   getScanOptions,
@@ -16,6 +15,7 @@ import { isContractTypeSupported } from '../../../../clients/security-alerts-api
 import type { SnapClient } from '../../../../clients/snap/SnapClient';
 import { Network } from '../../../../constants';
 import snapContext from '../../../../context';
+import type { AssetEntity } from '../../../../entities/assets';
 import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
 import type { Fee, ResourceUsage } from '../../../../services/send/types';
 import type { UnencryptedStateValue } from '../../../../services/state/stateTypes';
@@ -39,23 +39,14 @@ export const DEFAULT_CONFIRMATION_CONTEXT: ConfirmTransactionRequestContext = {
   fees: [],
   resources: { energy: '0', bandwidth: '0' },
   asset: {
-    id: `${Network.Mainnet}/slip44:195`,
-    chainId: Network.Mainnet,
-    balance: { amount: '0' },
-    metadata: {
-      type: 'native',
-      symbol: 'TRX',
-      name: 'Tron',
-      decimals: 6,
-      image: TRX_IMAGE_SVG,
-    },
-    price: {
-      assetPriceType: 'fungible',
-      price: 0,
-      lastUpdated: 0,
-      usdPrice: 0,
-    },
-    fiatValue: 0,
+    assetType: `${Network.Mainnet}/slip44:195`,
+    keyringAccountId: '',
+    network: Network.Mainnet,
+    symbol: 'TRX',
+    decimals: 6,
+    rawAmount: '0',
+    uiAmount: '0',
+    iconUrl: '',
   },
   origin: DEFAULT_METAMASK_ORIGIN,
   networkImage: TRX_IMAGE_SVG,
@@ -184,7 +175,7 @@ type IncomingContext = {
   amount: string;
   fees: Fee[];
   resources: ResourceUsage;
-  asset: Asset;
+  asset: AssetEntity;
   origin: string;
   accountType: string;
   transactionRawData: TronwebTypes.Transaction['raw_data'];

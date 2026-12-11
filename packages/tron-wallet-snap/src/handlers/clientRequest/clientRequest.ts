@@ -32,7 +32,6 @@ import { isDerivedTronKeypair } from '../../services/accounts/AccountsService';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
 import type { StakedCaipAssetType } from '../../services/assets/types';
-import { readNativeBalanceMetadata } from '../../services/assets/utils/nativeBalanceMetadata';
 import type { ConfirmationHandler } from '../../services/confirmation/ConfirmationHandler';
 import type { FeeCalculatorService } from '../../services/send/FeeCalculatorService';
 import type { SendService } from '../../services/send/SendService';
@@ -525,11 +524,9 @@ export class ClientRequestHandler {
         ]);
 
       const valueBN = new BigNumber(value);
-      const assetToSendBalance = asset
-        ? new BigNumber(asset.balance.amount)
-        : ZERO;
+      const assetToSendBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
       const nativeTokenBalance = nativeTokenAsset
-        ? new BigNumber(nativeTokenAsset.balance.amount)
+        ? new BigNumber(nativeTokenAsset.uiAmount)
         : ZERO;
 
       if (!asset || valueBN.isGreaterThan(assetToSendBalance)) {
@@ -750,7 +747,7 @@ export class ClientRequestHandler {
       toAddress,
       amount,
       assetType: assetId,
-      assetSymbol: asset.metadata.symbol,
+      assetSymbol: asset.symbol,
     });
 
     await this.#transactionsService.save(pendingTransaction);
@@ -859,7 +856,7 @@ export class ClientRequestHandler {
       Networks[scope].nativeToken.id,
     );
 
-    const accountBalance = asset ? new BigNumber(asset.balance.amount) : ZERO;
+    const accountBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
     const requestBalance = BigNumber(value);
 
     /**
@@ -933,11 +930,11 @@ export class ClientRequestHandler {
     }
 
     const nativeTokenId = Networks[scope].nativeToken.id;
-    const isNativeToken = asset.id === nativeTokenId;
+    const isNativeToken = asset.assetType === nativeTokenId;
 
-    const assetBalance = new BigNumber(asset.balance.amount);
+    const assetBalance = new BigNumber(asset.uiAmount);
     const nativeTokenBalance = nativeTokenAsset
-      ? new BigNumber(nativeTokenAsset.balance.amount)
+      ? new BigNumber(nativeTokenAsset.uiAmount)
       : ZERO;
 
     const sentBalance = isNativeToken ? nativeTokenBalance : assetBalance;
@@ -1020,7 +1017,7 @@ export class ClientRequestHandler {
         if (maxInSun.isGreaterThanOrEqualTo(bucketMin)) {
           return {
             amount: sunToTrx(BigNumber.min(maxInSun, bucketMax))
-              .decimalPlaces(asset.metadata.decimals, BigNumber.ROUND_DOWN)
+              .decimalPlaces(asset.decimals, BigNumber.ROUND_DOWN)
               .toFixed(),
           };
         }
@@ -1035,7 +1032,7 @@ export class ClientRequestHandler {
       return { amount: '0' };
     }
 
-    return { amount: new BigNumber(asset.balance.amount).toFixed() };
+    return { amount: new BigNumber(asset.uiAmount).toFixed() };
   }
 
   /**
@@ -1063,7 +1060,7 @@ export class ClientRequestHandler {
     /**
      * If the account doesn't have this asset, treat it as having zero balance
      */
-    const accountBalance = asset ? new BigNumber(asset.balance.amount) : ZERO;
+    const accountBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
     const requestBalance = new BigNumber(value);
 
     if (requestBalance.isGreaterThan(accountBalance)) {
@@ -1107,7 +1104,7 @@ export class ClientRequestHandler {
       assetId,
     );
 
-    const accountBalance = asset ? new BigNumber(asset.balance.amount) : ZERO;
+    const accountBalance = asset ? new BigNumber(asset.uiAmount) : ZERO;
     const requestBalance = new BigNumber(value);
     /**
      * Check if account has enough of the asset...
@@ -1164,7 +1161,7 @@ export class ClientRequestHandler {
       Networks[scope].nativeToken.id,
     );
     const stakedBalance = sunToTrx(
-      readNativeBalanceMetadata(nativeAsset)?.staking?.[
+      nativeAsset?.metadata?.staking?.[
         purpose === 'ENERGY' ? 'energy' : 'bandwidth'
       ] ?? '0',
     );
@@ -1223,7 +1220,7 @@ export class ClientRequestHandler {
       Networks[scope].nativeToken.id,
     );
     const stakedBalance = sunToTrx(
-      readNativeBalanceMetadata(nativeAsset)?.staking?.[
+      nativeAsset?.metadata?.staking?.[
         purpose === 'ENERGY' ? 'energy' : 'bandwidth'
       ] ?? '0',
     );

@@ -1,4 +1,3 @@
-import type { Asset } from '@metamask/assets-controller';
 import { TransactionType } from '@metamask/keyring-api';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type {
@@ -14,6 +13,7 @@ import type { Types as TronwebTypes } from 'tronweb';
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
 import type { Network } from '../../constants';
+import type { AssetEntity } from '../../entities/assets';
 import { TronMultichainMethod } from '../../handlers/keyring/keyring-types';
 import { TRX_IMAGE_SVG } from '../../static/tron-logo';
 import { FetchStatus } from '../../types/snap';
@@ -189,7 +189,7 @@ export class ConfirmationHandler {
     amount: string;
     fees: Fee[];
     resources: ResourceUsage;
-    asset: Asset;
+    asset: AssetEntity;
     accountType: string;
     origin: string;
     transactionRawData: TronwebTypes.Transaction['raw_data'];

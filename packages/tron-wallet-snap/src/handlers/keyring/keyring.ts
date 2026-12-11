@@ -1,4 +1,3 @@
-import type { Asset } from '@metamask/assets-controller';
 import type {
   Balance,
   CreateAccountOptions as KeyringBatchCreateAccountOptions,
@@ -35,16 +34,15 @@ import type {
 import { sortBy } from 'lodash';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
-import { assertSupportedNetwork, Networks } from '../../constants';
+import { Networks } from '../../constants';
+import type { AssetEntity } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import { originPermissions } from '../../permissions';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
-import { readNativeBalanceMetadata } from '../../services/assets/utils/nativeBalanceMetadata';
 import type { ConfirmationHandler } from '../../services/confirmation/ConfirmationHandler';
 import type { TransactionsService } from '../../services/transactions/TransactionsService';
 import type { WalletService } from '../../services/wallet/WalletService';
-import { toRawAmount } from '../../utils/conversion';
 import { sanitizeSensitiveError } from '../../utils/errors';
 import {
   DeleteAccountStruct,
@@ -175,11 +173,10 @@ export class KeyringHandler implements KeyringSnapRpc {
    * @param asset - The asset to filter.
    * @returns Whether the asset should be returned to the client.
    */
-  #isVisibleAsset(asset: Asset): boolean {
+  #isVisibleAsset(asset: AssetEntity): boolean {
     return (
-      asset.id ===
-        Networks[assertSupportedNetwork(asset.chainId)].nativeToken.id ||
-      Number(toRawAmount(asset.balance.amount, asset.metadata.decimals)) > 0
+      asset.assetType === Networks[asset.network].nativeToken.id ||
+      Number(asset.rawAmount) > 0
     );
   }
 
@@ -213,12 +210,12 @@ export class KeyringHandler implements KeyringSnapRpc {
 
       this.#logger.info('Getting account assets', { accountId });
 
-      const assets =
+      const assetEntities =
         await this.#assetsService.fetchAccountAssetsFromTrongrid(account);
 
-      const result = assets
+      const result = assetEntities
         .filter((asset) => this.#isVisibleAsset(asset))
-        .map((asset) => asset.id);
+        .map((asset) => asset.assetType);
 
       this.#logger.info('Account assets', { accountId, result });
 
@@ -316,17 +313,16 @@ export class KeyringHandler implements KeyringSnapRpc {
         await this.#assetsService.fetchAccountAssetsFromTrongrid(account);
 
       const assetsToUse = assetsList
-        .filter((asset) => assets.includes(asset.id))
+        .filter((asset) => assets.includes(asset.assetType as CaipAssetType))
         // Remove token assets with zero balance
         .filter((asset) => this.#isVisibleAsset(asset));
 
       const result = assetsToUse.reduce<Record<CaipAssetType, Balance>>(
         (acc, asset) => {
-          const metadata = readNativeBalanceMetadata(asset);
-          acc[asset.id] = {
-            unit: asset.metadata.symbol,
-            amount: asset.balance.amount,
-            ...(metadata ? { metadata } : {}),
+          acc[asset.assetType as CaipAssetType] = {
+            unit: asset.symbol,
+            amount: asset.uiAmount,
+            ...(asset.metadata ? { metadata: asset.metadata } : {}),
           };
           return acc;
         },

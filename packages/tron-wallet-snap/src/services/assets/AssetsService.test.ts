@@ -8,10 +8,10 @@ import type { TronHttpClient } from '../../clients/tron-http/TronHttpClient';
 import { TrongridAccountNotFoundError } from '../../clients/trongrid/errors';
 import type { TrongridApiClient } from '../../clients/trongrid/TrongridApiClient';
 import { KnownCaip19Id, Network } from '../../constants';
+import type { AssetEntity } from '../../entities/assets';
 import { mockLogger } from '../../utils/mockLogger';
 import { AssetsService } from './AssetsService';
 import { AssetFetchError } from './errors';
-import { readNativeBalanceMetadata } from './utils/nativeBalanceMetadata';
 
 const ACCOUNT_ID = 'test-account-id';
 const NATIVE_ASSET_ID = KnownCaip19Id.TrxMainnet;
@@ -36,23 +36,18 @@ function buildControllerAsset(
 ): Asset {
   return {
     id: assetId as Asset['id'],
-    chainId: Network.Mainnet,
+    chainId: Network.Mainnet as Asset['chainId'],
     balance: { amount },
     metadata: {
       type: 'fungible',
       symbol: metadata.symbol ?? '',
       name: metadata.symbol ?? '',
       decimals: metadata.decimals ?? 0,
-      ...(metadata.image ? { image: metadata.image } : {}),
+      image: metadata.image,
     },
-    price: {
-      assetPriceType: 'fungible',
-      price: 0,
-      lastUpdated: 0,
-      usdPrice: 0,
-    },
+    price: { price: 0, lastUpdated: 0 },
     fiatValue: 0,
-  };
+  } as Asset;
 }
 
 function createService(): {
@@ -133,7 +128,7 @@ function createService(): {
 
 describe('AssetsService', () => {
   describe('getAccountAssetByID', () => {
-    it('returns the controller asset unchanged', async () => {
+    it('maps the controller asset', async () => {
       const { assetsService, mockAssetsProvider } = createService();
       mockAssetsProvider.getAccountAssetByID.mockResolvedValue(
         buildControllerAsset(NATIVE_ASSET_ID, '1.5', {
@@ -152,10 +147,13 @@ describe('AssetsService', () => {
         NATIVE_ASSET_ID,
       );
       expect(asset).toMatchObject({
-        id: NATIVE_ASSET_ID,
-        chainId: Network.Mainnet,
-        balance: { amount: '1.5' },
-        metadata: { symbol: 'TRX', decimals: 6 },
+        assetType: NATIVE_ASSET_ID,
+        keyringAccountId: ACCOUNT_ID,
+        network: Network.Mainnet,
+        symbol: 'TRX',
+        decimals: 6,
+        rawAmount: '1500000',
+        uiAmount: '1.5',
       });
     });
 
@@ -168,7 +166,7 @@ describe('AssetsService', () => {
       ).toBeNull();
     });
 
-    it('preserves the native balance metadata', async () => {
+    it('maps the native balance metadata', async () => {
       const { assetsService, mockAssetsProvider } = createService();
       const metadata = {
         energy: { available: '400', limit: '500' },
@@ -191,7 +189,29 @@ describe('AssetsService', () => {
 
       expect(
         await assetsService.getAccountAssetByID(ACCOUNT_ID, NATIVE_ASSET_ID),
-      ).toMatchObject({ balance: { amount: '1', metadata } });
+      ).toMatchObject({ metadata });
+    });
+
+    it('drops malformed balance metadata', async () => {
+      const { assetsService, mockAssetsProvider } = createService();
+      mockAssetsProvider.getAccountAssetByID.mockResolvedValue({
+        ...buildControllerAsset(NATIVE_ASSET_ID, '1'),
+        balance: {
+          amount: '1',
+          metadata: {
+            energy: { available: 'not-a-number', limit: '500' },
+            staking: { energy: '305' },
+          },
+        },
+      });
+
+      expect(
+        await assetsService.getAccountAssetByID(ACCOUNT_ID, NATIVE_ASSET_ID),
+      ).toMatchObject({ assetType: NATIVE_ASSET_ID });
+      expect(
+        (await assetsService.getAccountAssetByID(ACCOUNT_ID, NATIVE_ASSET_ID))
+          ?.metadata,
+      ).toBeUndefined();
     });
   });
 
@@ -205,7 +225,7 @@ describe('AssetsService', () => {
       expect(mockAssetsProvider.getAccountAssetsByIDs).not.toHaveBeenCalled();
     });
 
-    it('returns assets in the requested order and nulls missing ones', async () => {
+    it('maps assets in the requested order and nulls missing ones', async () => {
       const { assetsService, mockAssetsProvider } = createService();
       const tokenId = `${Network.Mainnet}/trc20:TToken` as Caip19AssetId;
       mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({
@@ -225,7 +245,7 @@ describe('AssetsService', () => {
         [tokenId, NATIVE_ASSET_ID],
       );
       expect(result).toStrictEqual([
-        expect.objectContaining({ id: tokenId, balance: { amount: '2' } }),
+        expect.objectContaining({ assetType: tokenId, uiAmount: '2' }),
         null,
       ]);
     });
@@ -272,8 +292,8 @@ describe('AssetsService', () => {
       );
       expect(result).toStrictEqual([
         expect.objectContaining({
-          id: NATIVE_ASSET_ID,
-          balance: { amount: '3' },
+          assetType: NATIVE_ASSET_ID,
+          uiAmount: '3',
         }),
       ]);
     });
@@ -299,7 +319,7 @@ describe('AssetsService', () => {
 
       expect(
         await assetsService.fetchAccountAssetByID(mockAccount, NATIVE_ASSET_ID),
-      ).toMatchObject({ id: NATIVE_ASSET_ID, balance: { amount: '3' } });
+      ).toMatchObject({ assetType: NATIVE_ASSET_ID, uiAmount: '3' });
     });
 
     it('returns null when the controller misses the asset', async () => {
@@ -313,7 +333,7 @@ describe('AssetsService', () => {
   });
 
   describe('fetchAccountAssetsFromTrongrid', () => {
-    it('builds native, TRC-10 and TRC-20 controller assets', async () => {
+    it('maps native, TRC-10 and TRC-20 balances', async () => {
       const {
         assetsService,
         mockTrongridApiClient,
@@ -370,38 +390,35 @@ describe('AssetsService', () => {
       );
       expect(assets).toStrictEqual([
         expect.objectContaining({
-          id: NATIVE_ASSET_ID,
-          chainId: Network.Mainnet,
-          balance: {
-            amount: '1',
-            metadata: {
-              energy: { available: '400', limit: '500' },
-              bandwidth: { available: '925', limit: '1000' },
-              staking: {
-                energy: '305',
-                bandwidth: '206',
-                rewards: '7',
-                inLockPeriod: '11',
-                readyForWithdrawal: '12',
-              },
+          assetType: NATIVE_ASSET_ID,
+          rawAmount: '1000000',
+          uiAmount: '1',
+          symbol: 'TRX',
+          metadata: {
+            energy: { available: '400', limit: '500' },
+            bandwidth: { available: '925', limit: '1000' },
+            staking: {
+              energy: '305',
+              bandwidth: '206',
+              rewards: '7',
+              inLockPeriod: '11',
+              readyForWithdrawal: '12',
             },
           },
-          metadata: expect.objectContaining({ symbol: 'TRX', decimals: 6 }),
         }),
         expect.objectContaining({
-          id: `${Network.Mainnet}/trc10:1002000`,
-          balance: { amount: '5' },
+          assetType: `${Network.Mainnet}/trc10:1002000`,
+          rawAmount: '5',
         }),
         expect.objectContaining({
-          id: `${Network.Mainnet}/trc20:TTokenAddress`,
-          balance: { amount: '0.25' },
-          metadata: expect.objectContaining({
-            symbol: 'TOK',
-            decimals: 2,
-            image: 'https://icon',
-          }),
+          assetType: `${Network.Mainnet}/trc20:TTokenAddress`,
+          rawAmount: '25',
+          uiAmount: '0.25',
+          symbol: 'TOK',
+          decimals: 2,
+          iconUrl: 'https://icon',
         }),
-      ] satisfies Asset[]);
+      ] satisfies AssetEntity[]);
     });
 
     it('falls back to the TRC-20 endpoint for inactive accounts', async () => {
@@ -421,25 +438,23 @@ describe('AssetsService', () => {
       ).toHaveBeenCalledWith(Network.Mainnet, mockAccount.address);
       expect(assets).toStrictEqual([
         expect.objectContaining({
-          id: NATIVE_ASSET_ID,
-          balance: {
-            amount: '0',
-            metadata: {
-              energy: { available: '0', limit: '0' },
-              bandwidth: { available: '0', limit: '0' },
-              staking: {
-                energy: '0',
-                bandwidth: '0',
-                rewards: '0',
-                inLockPeriod: '0',
-                readyForWithdrawal: '0',
-              },
+          assetType: NATIVE_ASSET_ID,
+          rawAmount: '0',
+          metadata: {
+            energy: { available: '0', limit: '0' },
+            bandwidth: { available: '0', limit: '0' },
+            staking: {
+              energy: '0',
+              bandwidth: '0',
+              rewards: '0',
+              inLockPeriod: '0',
+              readyForWithdrawal: '0',
             },
           },
         }),
         expect.objectContaining({
-          id: `${Network.Mainnet}/trc20:TTokenAddress`,
-          balance: { amount: '10' },
+          assetType: `${Network.Mainnet}/trc20:TTokenAddress`,
+          rawAmount: '10',
         }),
       ]);
     });
@@ -458,7 +473,7 @@ describe('AssetsService', () => {
       const assets =
         await assetsService.fetchAccountAssetsFromTrongrid(mockAccount);
 
-      expect(readNativeBalanceMetadata(assets[0])).toStrictEqual({
+      expect(assets[0]?.metadata).toStrictEqual({
         energy: { available: '0', limit: '0' },
         bandwidth: { available: '0', limit: '0' },
         staking: {
