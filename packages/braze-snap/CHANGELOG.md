@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- chore(deps): bump `@metamask/snaps-sdk` from `^12.0.1` to `^13.1.0` ([#730](https://github.com/MetaMask/internal-snaps/pull/730))
-
 ## [1.0.0]
 
 ### Added

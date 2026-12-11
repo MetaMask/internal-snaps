@@ -7,21 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- feat: remove sentry errors from the fetchPolicy reporting ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
-- test(solana): expand existing unit test coverage [2/2] ([#762](https://github.com/MetaMask/internal-snaps/pull/762))
-- test(solana): add coverage for untested modules [1/2] ([#761](https://github.com/MetaMask/internal-snaps/pull/761))
-- refactor(solana): use AssetsController asset format directly ([#746](https://github.com/MetaMask/internal-snaps/pull/746))
-- chore(deps): bump `@metamask/snaps-sdk` from `^12.0.1` to `^13.1.0` ([#730](https://github.com/MetaMask/internal-snaps/pull/730))
-- Release/28.0.0 ([#745](https://github.com/MetaMask/internal-snaps/pull/745))
-- Release/27.0.0 ([#744](https://github.com/MetaMask/internal-snaps/pull/744))
-- Release/26.0.0 ([#724](https://github.com/MetaMask/internal-snaps/pull/724))
-- refactor(solana): resolve transaction confirmation with security properties only ([#711](https://github.com/MetaMask/internal-snaps/pull/711))
-
 ### Added
 
-- Add the client-only `signPackPartnerBuy` method to sign legacy and v0 Pack Partner purchases on Solana mainnet and devnet. ([#655](https://github.com/MetaMask/internal-snaps/pull/655))
+- Add the client-only `signPackPartnerBuy` method to sign legacy and v0 Pack Partner purchases on Solana mainnet and devnet ([#655](https://github.com/MetaMask/internal-snaps/pull/655)).
 - Add security fields to the "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized" events for in-app sends and dApp transactions ([#674](https://github.com/MetaMask/internal-snaps/pull/674))
   - Sign-only requests report only "Transaction Approved" and "Transaction Rejected", since nothing is submitted
 

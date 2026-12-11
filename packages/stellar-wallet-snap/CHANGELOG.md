@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Uncategorized
-
-- feat: remove sentry errors from the fetchPolicy reporting ([#770](https://github.com/MetaMask/internal-snaps/pull/770))
-- chore(deps): bump `@metamask/snaps-sdk` from `^12.0.1` to `^13.1.0` ([#730](https://github.com/MetaMask/internal-snaps/pull/730))
-- Release/27.0.0 ([#744](https://github.com/MetaMask/internal-snaps/pull/744))
-
 ### Added
 
 - Add security fields to transaction events ([#710](https://github.com/MetaMask/internal-snaps/pull/710))
