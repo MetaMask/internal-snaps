@@ -1751,11 +1751,6 @@
       "count": 1
     }
   },
-  "packages/tron-wallet-snap/src/clients/price-api/PriceApiClient.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "packages/tron-wallet-snap/src/clients/security-alerts-api/utils.ts": {
     "internal-snaps/no-in-operator": {
       "count": 5
@@ -1766,11 +1761,6 @@
       "count": 2
     }
   },
-  "packages/tron-wallet-snap/src/clients/token-api/TokenApiClient.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "packages/tron-wallet-snap/src/clients/tron-http/TronHttpClient.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 8
@@ -1779,26 +1769,6 @@
   "packages/tron-wallet-snap/src/clients/trongrid/TrongridApiClient.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 4
-    }
-  },
-  "packages/tron-wallet-snap/src/handlers/clientRequest/clientRequest.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 2
-    }
-  },
-  "packages/tron-wallet-snap/src/services/accounts/AccountsService.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "packages/tron-wallet-snap/src/services/assets/AssetsService.test.ts": {
-    "typescript/no-unsafe-return": {
-      "count": 4
-    }
-  },
-  "packages/tron-wallet-snap/src/services/assets/adapters/SnapAssetsAdapter.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 2
     }
   },
   "packages/tron-wallet-snap/src/services/confirmation/ConfirmationHandler.ts": {
@@ -1831,28 +1801,6 @@
       "count": 3
     }
   },
-  "packages/tron-wallet-snap/src/services/send/SendService.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 15
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 10
-    },
-    "typescript/no-unsafe-call": {
-      "count": 50
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 96
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "packages/tron-wallet-snap/src/services/send/SendService.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "packages/tron-wallet-snap/src/services/staking/StakingService.test.ts": {
     "typescript/no-explicit-any": {
       "count": 7
@@ -1867,11 +1815,6 @@
       "count": 40
     },
     "typescript/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "packages/tron-wallet-snap/src/services/transaction-expiration-refresher/TransactionExpirationRefresherService.ts": {
-    "typescript/no-unsafe-assignment": {
       "count": 1
     }
   },
@@ -1946,12 +1889,7 @@
   },
   "packages/tron-wallet-snap/src/ui/confirmation/components/Fees.tsx": {
     "typescript/no-unsafe-return": {
-      "count": 2
-    }
-  },
-  "packages/tron-wallet-snap/src/ui/confirmation/utils/getIconUrlForKnownAsset.ts": {
-    "internal-snaps/no-in-operator": {
-      "count": 1
+      "count": 3
     }
   },
   "packages/tron-wallet-snap/src/ui/confirmation/views/ConfirmSignMessage/ConfirmSignMessage.tsx": {
@@ -2008,33 +1946,8 @@
       "count": 2
     }
   },
-  "packages/tron-wallet-snap/src/ui/confirmation/views/ConfirmTransactionRequest/render.test.tsx": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 4
-    }
-  },
   "packages/tron-wallet-snap/src/ui/confirmation/views/MaliciousAcknowledgement/events.tsx": {
     "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "packages/tron-wallet-snap/src/utils/sensitiveErrors.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 2
-    },
-    "typescript/no-unsafe-call": {
-      "count": 4
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 4
-    },
-    "typescript/no-unsafe-return": {
       "count": 1
     }
   },

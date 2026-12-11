@@ -16,7 +16,7 @@ import { BackgroundEventMethod } from '../../../../handlers/cronjob/cronjob';
 import { EXPIRED_TRANSACTION_SCAN } from '../../../../services/transaction-scan/buildExpiredScanResult';
 import { TRX_IMAGE_SVG } from '../../../../static/tron-logo';
 import { FetchStatus } from '../../../../types/snap';
-import { sunToTrx } from '../../../../utils/conversion';
+import { sunToTrx, toRawAmount } from '../../../../utils/conversion';
 import logger from '../../../../utils/logger';
 import { SignTransactionRequestStruct } from '../../../../validation/structs';
 import type { TronWalletKeyringRequest } from '../../../../validation/structs';
@@ -43,6 +43,7 @@ export const DEFAULT_CONTEXT: ConfirmSignTransactionContext = {
   tokenPrices: {},
   tokenPricesFetchStatus: FetchStatus.Initial,
   fees: [],
+  resources: { energy: '0', bandwidth: '0' },
   feesFetchStatus: FetchStatus.Initial,
   isInsufficientBalance: false,
   preferences: {
@@ -97,14 +98,13 @@ export async function render(
 
   const { assetsService, feeCalculatorService, priceApiClient } = snapContext;
 
-  // Parallelize: Get preferences + Fetch account assets
-  const [preferences, accountAssets] = await Promise.all([
+  // Parallelize: Get preferences + Fetch the native asset balance
+  const [preferences, nativeTokenAsset] = await Promise.all([
     snapClient.getPreferences().catch(() => DEFAULT_CONTEXT.preferences),
-    assetsService.getAccountAssetsByIDs(account.id, [
+    assetsService.getAccountAssetByID(
+      account.id,
       Networks[scope].nativeToken.id,
-      Networks[scope].bandwidth.id,
-      Networks[scope].energy.id,
-    ]),
+    ),
   ]);
 
   context.preferences = preferences;
@@ -114,15 +114,6 @@ export async function render(
 
   // Calculate fees
   try {
-    const [nativeTokenAsset, bandwidthAsset, energyAsset] = accountAssets;
-
-    const availableEnergy = energyAsset
-      ? new BigNumber(energyAsset.rawAmount)
-      : ZERO;
-    const availableBandwidth = bandwidthAsset
-      ? new BigNumber(bandwidthAsset.rawAmount)
-      : ZERO;
-
     // Build transaction object from raw data
     const txID = bytesToHex(
       await sha256(hexToBytes(transaction.rawDataHex)),
@@ -137,12 +128,11 @@ export async function render(
       raw_data_hex: transaction.rawDataHex,
     };
 
-    const feeWithoutIcons = await feeCalculatorService.computeFee({
-      scope,
-      transaction: transactionObj,
-      availableEnergy,
-      availableBandwidth,
-    });
+    const { fees: feeWithoutIcons, resources } =
+      await feeCalculatorService.computeFee({
+        scope,
+        transaction: transactionObj,
+      });
 
     const fees = withFeeIcons(feeWithoutIcons);
 
@@ -157,13 +147,19 @@ export async function render(
       : {};
 
     context.fees = fees;
+    context.resources = resources;
     context.feesFetchStatus = FetchStatus.Fetched;
     const trxFee = new BigNumber(
       fees.find((fee) => fee.asset.type === Networks[scope].nativeToken.id)
         ?.asset.amount ?? '0',
     );
     const trxBalance = nativeTokenAsset
-      ? sunToTrx(nativeTokenAsset.rawAmount)
+      ? sunToTrx(
+          toRawAmount(
+            nativeTokenAsset.balance.amount,
+            nativeTokenAsset.metadata.decimals,
+          ),
+        )
       : ZERO;
     context.isInsufficientBalance = getTransactionTrxValue(rawData)
       .plus(trxFee)

@@ -11,6 +11,7 @@ import type {
   TransactionSecurityProperties,
 } from '@metamask/snap-networks-utils';
 import type { JsonRpcRequest } from '@metamask/snaps-sdk';
+import type { CaipAssetType } from '@metamask/utils';
 
 import type { PriceApiClient } from '../../clients/price-api/PriceApiClient';
 import type { SnapClient } from '../../clients/snap/SnapClient';
@@ -251,8 +252,8 @@ export class CronHandler {
     }
 
     try {
-      const assetCaipIds = [
-        interfaceContext.asset.assetType,
+      const assetCaipIds: CaipAssetType[] = [
+        interfaceContext.asset.id,
         ...interfaceContext.fees.map((fee) => fee.asset.type),
       ];
       const uniqueAssetCaipIds = [...new Set(assetCaipIds)];
