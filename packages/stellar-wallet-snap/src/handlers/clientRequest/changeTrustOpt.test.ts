@@ -233,8 +233,8 @@ describe('ChangeTrustOptHandler', () => {
 
   it('handles changeTrust opt-in and saves pending keyring transaction', async () => {
     const {
-      account,
       handler,
+      account,
       onChainAccount,
       wallet,
       assetMetadata,
