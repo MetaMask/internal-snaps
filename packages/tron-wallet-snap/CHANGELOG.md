@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Quote a Send to an unknown destination against a hardcoded inactive account instead of the Tron zero address, since this breaks some tokens' simulations ([#776](https://github.com/MetaMask/internal-snaps/pull/776))
+- `getMaxSendableAmount` now returns the whole balance of an asset when there are insufficient funds to cover fees, instead of `0` ([#776](https://github.com/MetaMask/internal-snaps/pull/776))
+
 ## [4.6.0]
 
 ### Added
