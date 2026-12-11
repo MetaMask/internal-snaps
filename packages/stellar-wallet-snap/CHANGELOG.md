@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Accept muxed (`M...`) addresses as send destinations for XLM and classic assets; muxed sends reject memos, SEP-41 tokens and unfunded accounts ([#742](https://github.com/MetaMask/internal-snaps/pull/742))
 - Add security fields to transaction events ([#710](https://github.com/MetaMask/internal-snaps/pull/710))
   - In-app sends, trustline opt-ins and opt-outs: "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized"
   - dApp `signTransaction` requests: "Transaction Approved" and "Transaction Rejected"

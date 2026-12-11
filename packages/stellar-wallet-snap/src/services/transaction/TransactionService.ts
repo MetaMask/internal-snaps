@@ -8,6 +8,7 @@ import type {
   KnownCaip19Slip44Id,
   KnownCaip2ChainId,
 } from '../../api';
+import { toBaseAddress } from '../../api/address';
 import { isSep41Id, isSlip44Id, trackError } from '../../utils';
 import type { AnyErrorConstructor } from '../../utils';
 import type { AccountService } from '../account';
@@ -24,6 +25,7 @@ import {
   InsufficientBalanceException,
   InvalidAssetForCreateAccountException,
   RequiresMemoException,
+  UnsupportedMuxedDestinationException,
 } from './exceptions';
 import type { KeyringTransactionRequest } from './KeyringTransactionBuilder';
 import { KeyringTransactionBuilder } from './KeyringTransactionBuilder';
@@ -182,18 +184,33 @@ export class TransactionService {
       useCache = false,
     } = params;
 
+    // Lookups use the base `G...` account; the muxed address is only kept in the payment itself.
+    const baseDestination = toBaseAddress(destination);
+    const isMuxed = baseDestination !== destination;
+    const isSep41 = isSep41Id(assetId);
+
+    // A memo and a muxed id both route the payment, and SEP-41 transfers do not support muxed.
+    if (isMuxed && (memo?.trim() || isSep41)) {
+      throw new UnsupportedMuxedDestinationException(
+        isSep41 ? 'sep41' : 'memo',
+      );
+    }
+
     let destinationAccount: OnChainAccount | null = null;
-    if (onChainAccount.accountId === destination) {
+    if (onChainAccount.accountId === baseDestination) {
       destinationAccount = onChainAccount;
     } else {
       destinationAccount = await this.#loadActivatedAccountOrNull(
-        destination,
+        baseDestination,
         scope,
         useCache,
       );
     }
 
-    const isSep41 = isSep41Id(assetId);
+    // `createAccount` cannot carry the muxed id, so the deposit would be unattributable.
+    if (isMuxed && destinationAccount === null) {
+      throw new UnsupportedMuxedDestinationException('unfundedAccount');
+    }
 
     // If it is SEP-41, run SEP-41 transfer flow to build and validate the transaction
     if (isSep41) {
@@ -264,13 +281,15 @@ export class TransactionService {
     let requiresMemoRecovery = false;
     // SEP-29 / SEP-37 apply to inbound payments from other accounts; skip self-payments.
     // Dest was loaded during the draft build; useCache avoids a second Horizon round-trip.
-    if (onChainAccount.accountId !== destination) {
+    const baseDestination = toBaseAddress(destination);
+    if (onChainAccount.accountId !== baseDestination) {
       const destinationAccount = await this.#loadActivatedAccountOrNull(
-        destination,
+        baseDestination,
         scope,
         true,
       );
-      if (destinationAccount !== null) {
+      // Muxed destinations are exempt from SEP-29: the muxed id already routes the payment.
+      if (destinationAccount !== null && baseDestination === destination) {
         try {
           assertMemoWhenDestinationRequires(
             transaction,

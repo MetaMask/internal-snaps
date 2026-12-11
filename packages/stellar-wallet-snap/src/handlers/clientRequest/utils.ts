@@ -18,6 +18,7 @@ import {
   TrustlineExceedLimitException,
   TrustlineNotAuthorizedException,
   TrustlineNotFoundException,
+  UnsupportedMuxedDestinationException,
   UpdateTrustlineException,
   resolveStellarMemo,
 } from '../../services/transaction';
@@ -52,6 +53,31 @@ export function assertRefreshedTransactionFeeWithinBuffer(params: {
       'Refreshed transaction fee exceeds confirmed fee buffer',
     );
   }
+}
+
+const MUXED_ERROR_KEYS = {
+  memo: 'confirmation.txnError.muxedMemo',
+  sep41: 'confirmation.txnError.muxedSep41',
+  unfundedAccount: 'confirmation.txnError.muxedUnfundedAccount',
+} as const satisfies Record<
+  UnsupportedMuxedDestinationException['reason'],
+  LocalizedMessage
+>;
+
+/**
+ * Tells a missing trustline on the sender's own account apart from one on the destination.
+ *
+ * @param error - The trustline-not-found error.
+ * @param senderAddress - The sender account address.
+ * @returns The localized message key for the banner subtitle.
+ */
+function getTrustlineNotFoundKey(
+  error: TrustlineNotFoundException,
+  senderAddress: string,
+): LocalizedMessage {
+  return error.accountAddress === senderAddress
+    ? 'confirmation.txnError.trustlineNotFoundOnAccount'
+    : 'confirmation.txnError.trustlineNotFound';
 }
 
 /**
@@ -94,9 +120,7 @@ export function getTxnErrorMessageKey(
     return 'confirmation.txnError.trustlineNotAuthorized';
   }
   if (error instanceof TrustlineNotFoundException) {
-    return error.accountAddress === senderAddress
-      ? 'confirmation.txnError.trustlineNotFoundOnAccount'
-      : 'confirmation.txnError.trustlineNotFound';
+    return getTrustlineNotFoundKey(error, senderAddress);
   }
   if (error instanceof TrustlineExceedLimitException) {
     return 'confirmation.txnError.trustlineExceedLimit';
@@ -109,6 +133,9 @@ export function getTxnErrorMessageKey(
   }
   if (error instanceof TransactionExpireException) {
     return 'confirmation.txnError.expired';
+  }
+  if (error instanceof UnsupportedMuxedDestinationException) {
+    return MUXED_ERROR_KEYS[error.reason];
   }
   return 'confirmation.txnError.generic';
 }
