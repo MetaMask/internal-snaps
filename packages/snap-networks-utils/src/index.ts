@@ -275,13 +275,21 @@ export {
   getPreferences,
 } from './utils/snap/snapHelpers';
 export {
-  deriveMlDsa44Keys,
-  derivePqSeed,
-  deriveSlhDsaSha2_128sKeys,
+  deriveSeed,
+  generateMlDsa44KeyPair,
+  generateSlhDsaSha2_128sKeyPair,
+  ML_DSA_44_PUBLIC_KEY_LENGTH,
+  ML_DSA_44_SECRET_KEY_LENGTH,
   ML_DSA_44_SEED_LENGTH,
+  ML_DSA_44_SIGNATURE_LENGTH,
+  PQ_SEED_DERIVATION_SALT,
   signMlDsa44,
   signSlhDsaSha2_128s,
+  SLH_DSA_SHA2_128S_PUBLIC_KEY_LENGTH,
+  SLH_DSA_SHA2_128S_SECRET_KEY_LENGTH,
   SLH_DSA_SHA2_128S_SEED_LENGTH,
+  SLH_DSA_SHA2_128S_SIGNATURE_LENGTH,
   verifyMlDsa44,
   verifySlhDsaSha2_128s,
 } from './crypto/index';
+export type { PqKeyPair, PqScheme } from './crypto/index';

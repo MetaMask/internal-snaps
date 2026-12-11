@@ -1,56 +1,82 @@
 import { bytesToHex } from '@metamask/utils';
 
-import { derivePqSeed } from './hkdf';
+import { deriveSeed } from './derivation';
 import {
-  deriveMlDsa44Keys,
+  generateMlDsa44KeyPair,
+  ML_DSA_44_PUBLIC_KEY_LENGTH,
   ML_DSA_44_SEED_LENGTH,
+  ML_DSA_44_SECRET_KEY_LENGTH,
+  ML_DSA_44_SIGNATURE_LENGTH,
   signMlDsa44,
   verifyMlDsa44,
 } from './ml-dsa';
 
 const ENTROPY = new Uint8Array(64).fill(5);
-const MESSAGE = new TextEncoder().encode('WPN-2717 spike message');
+const MESSAGE = new TextEncoder().encode('test message');
 
 /**
- * Golden public key for {@link ENTROPY} with @noble/post-quantum 0.8.0,
- * derived via HKDF-SHA256. The vector was generated with @noble/hashes HKDF;
- * since the derivation now runs through @metamask/cryptography (WebCrypto),
- * this also proves the two HKDF implementations agree byte for byte. A noble
- * upgrade that changes keygen output fails here loudly.
+ * Golden public key for {@link ENTROPY} and the current
+ * {@link PQ_SEED_DERIVATION_SALT} with @noble/post-quantum 0.8.0. A noble
+ * upgrade that changes ML-DSA-44 keygen output, or any change to the
+ * derivation labels, fails here loudly.
  */
-const ML_DSA_44_GOLDEN_PUBLIC_KEY =
-  '0eabe16ff229b39aa501e4a4155dc3910a4cefe9d12f719092e7d0d86205fa58b5bc0fcdbfde53e4f2eaadf3d00d5606c252000a5355154999f8609574eed96180647692009d2fbacadcecc71ad43f198aa1751b6c7c2f3f6adeb0116b174421f9d795cdcdf09dfe766017c40929ef9914828fe9ca93418c9dabc12a8840924dbe7d5f92b60f888baa36c0ac7e479bda735eaade085e72229e99d0e986e544cc554631b7f1b3e5287ec445fd7207c23f38b8cf2c144ee92e56c4a04412f3d87f1c9ccc156c7bd623a2b063305fdd6eacb3991616f62cc62216e72b1778bcd4ed14f31df10f5c347792602081d280f4ec87cde4970c8453e86a70bb8cf635af1015a672ee4be5bf1d5ecbb3adb285f6a044fa8cbbe33060ccb18928140e1031be9340577683932bb0d8bacda613345bd4aadb88d0bce970332d23e77877933cd89ecb1f3f7cb071796ba30b4252b3aeda7b7d610cde57dd269632bf0e8b1c246758ca55acac2ecea7f314dd9b8f3455ff3cd198ca8e1f0d17e70e10948f0809f7abc8a9d6bb7678cf49a6cecccd4e11bd5d3221cdc311aa11dc08da027ea6cf5e80bfb57724ad34e0157a6f5e0b5fed30a22f67ed7748d7dd2707ceb4dd8eb5d272a2349facd4dcaf10356ec2d18e61d62916d2a7497c13ae4db65cd182b11b509ff61589e7704c7dea5003697863abd41353bce2c4a3702347932d0a69650ef052b4892b55253dce53f00881105b161d3e33edb44b720a4a691fe03b302a2c8d8689532479ee60feabf3b1dea2d6e3b1c41b5a1d25edc2d30e12b29842c263d5b220a5a97b58493a15c3900722a92e1ddbeb7264051489636e43d9a09027d301d1bd543ba53e1433dfd0d4562391356deca0d3ea4e850e18b9c57c2221a1ea130f16f79d33b7786919a08576e2814005374d2db5b0c3d426ac67e8b9d98455ef7906962fe76aa8862f46fde7bf359e4bedc4ca1e0e0ab5b3a191836fa26e3ba55128b89759a88e0f9e368e0f7d13803a809eb1e6d3ccd42938ba156712199a63c33c96bf894ed88aa8335643160a782a15b47a6f4c72ed9b69bb37f69e2bd7d5c81f4cd92dfa106f887771417d838cc15ab0a7201bd3055b65fcf5ac22d1261e2c155d77209094fd5e7dfc0e50d5e32938711229b3c2e501f2f0d7c38acda8347c37d13553d92fe09d715a2cb1f9ff7d5905a451cfea7797eba1c7ab84c29108eb54035d8f555b543b077486158326ff87d7a623177fc4f399a211d56507e517454b6ddcf87cc3f442c650aa52890884ae7933bc28492b2793a97fae1f7fb95cece083d45cd08fd33d806e17977c483a15d5c9a2a688ae4b64a889d56889a3cdd2234faa9a471cc3b44ee44c7e438662929b83424e98ddf350a496718fd923d064eed55bd718967579408e8da63d6b1fd96f72c18c93d7c8e8f6a4eee5d8d58f80698965e8eaf9b2a669f9ad5d3e4cadafe4fdd5c016e3c1b94dfe966d760907935903154329d89016a9ef15c0c8bb236485ac60a2a38056138b482833c9c87397df7e5a11c6aadcf22a6d3de2f7741d44657937606dba53536991069d44f8be282bb8858048dc10a71c676e4f4521cb25775d1fe992bd12dc661917dac7652dc70f3da890338efd62761b806c54b7442348facd14b222d34bc09accd06ff5955741a8e9ffb7aa0be23a2a52d2784781c26689eb51ada591150316f4c15b3012824a8e45140b1e734f52089e90405844d18cb6272355dc30027a173a96f6186c9aa93b352fc7c8710368195014741fd67997fe299a3c8632b7fab0d55acd864b3f77fd6161a9a97c5b6a3185b647f3746944a182baf55f62f3d66edacb72b985';
+const GOLDEN_PUBLIC_KEY =
+  'e80f1ba2d5cd908a96d4f981606e9cb2566a1c4645dd6c6f7ff0a36acb9c277cba70ef62f69f04ddd574cd2da56800e8510630105ee6f2a8d6a4808359448629e37c5ad33b8304f4f20613b12d2dab761a520659341eda9b67f421cf196ff7ce13f35fd1c72bc2eab676a19fdc6493dab62cdfb759c0e32f181e2975b2b042f374a51aeb9037adf0ae385f2871e2bd154c8a6f332c01352ffac366fdb5bf18d8c0ae35c4c405c4dab7ff77e85a8132440719d877cd0548e59b68db9de6c2919728e8512d2a961f1469e5ea3a67f80d05e476bab37d43c236f9406b82d047fc424a838ad4803627d7ea28b610612f98228e58a6d9ef429cb0b93d289324369bdfa3552e8846fd0c2a43b002abfd20b821bb77fa9c3fd49fcf6bf9c2616dca15b2385b1a87d4da9de007deb42521439132f8cc011d6cefd3ea3bf3f45c0df64848d12137ec8ea2c0640003a7a89af3467417c15fe427fe4b7a44114e0f95d094e453fb78cfa3e3f3e332846a23739a8f8ad99e82c05665b5615ddc21b1e4c3a25abcb04a2b181484bcdc3ae689386490582becd6d463085ad88e2cbe45433cd825fc1e1fc9e58dde4658735370a65495dd6438391e018a178f6613efc174dcbdb707533c68b8e7eb6a0ada3df86f2d7de3ce63f3c740b8c4f2f359ce2fbda45a2164db2c20553e7a39a0308250e71fe43f142883b145e25ae5a3aa0b5c7b00b597376edf2f4c979f7f0645f84453d181e61df74e756638a46eb3cf67557545dfa2a838b66e3227a2a6420b9646c07900155718b71e986caa6ebba19cb3ffbc6a0649171e5caac96533b414613b67f7d48ac865a02ec7e06e5092370b822d38624e2c1af01a718b3d3ceded6c1afbd4310910564ceb603262c8afb12150b1b5496e28fd651e9ba9f8b8ad02edbe19f4637eb10d6206666d5777322dfc4e303a9819562bf018c2f642b852a7a9bb98115062ec855349a9b35c4d02033cd279df1906b7b41b520ceecbbf856d954d4da079d8c80957cca07610d38565428718e2113e2aa6af92d94aab528f8b601d313506061953cdb8ebd4bcd50f51aa70698f55784bc3662d964521e66b7ea86b0355043a64da0627282436053e15a19f5a6c81d4ac0c5e25ddf1c7fcaa5c7705999fa3f170c976ba36346f8a92a42356adcf75ad3c9f012a3ae7fe25a183c13aef4b3be9a11f4a175c2ce149ccf7df2751eceef85837806d80aea46c2475e841460d01cc87ae58c4f64bc8cdbf227e90d5c69927eba913431bc82b597266e8412f5413f3807c1e489632b41a77f48221d6102353d4a0e6b097fa3714a0054133d3163893995ea37e8ae97c8409cc14b32387aba8228fa36dd468e9032dc1b2510b9c9937462b47658d77cbe6ae1715642e292ac63dd16ee71fef57ba20837c8130bbb69f95b95e7156c72ab717944544d08ab1e7d805bcb030c346c478289e08fcf9819cb400b47bfc4662150693c7e1e79469959209629ea86586207e51ec8bcfeccbadb23c666443d63c1178c8cc4e4431a3448cb76a410389897291ccc4c86b62f815f97db9f21d41e19c483b4265c9b9b201a48919e25f678199e17cff6b32c844beb1bd5566f8398ac6c229738618543c7a6e8f159f5cd1a319d2017d679cc50e26ccb44e760371f7f9403379abb96e6cdb4ca2de708c56fd6941a7dc02f81905295d0ef9b8d8d5c4d1bd07743e5c05830c7695e6303cf6783c13488e2f2b6330a9a006d28634a27f9c3ac16f43f46f14ab4aa933d6f89ead549c6298625e6e132c00b10fcd0de18a1370c871ae0924506ddd67f5676f2f6f1dcce2373b6f88eb44a515e57d8492ef98d13c9c2c94b47ef9';
 
 describe('crypto/ml-dsa', () => {
-  it('uses a 32-byte seed', async () => {
+  it('exposes the FIPS 204 parameter-set sizes', () => {
     expect(ML_DSA_44_SEED_LENGTH).toBe(32);
-    expect(
-      await derivePqSeed(ENTROPY, 'ml-dsa-44', ML_DSA_44_SEED_LENGTH),
-    ).toHaveLength(32);
+    expect(ML_DSA_44_PUBLIC_KEY_LENGTH).toBe(1312);
+    expect(ML_DSA_44_SECRET_KEY_LENGTH).toBe(2560);
+    expect(ML_DSA_44_SIGNATURE_LENGTH).toBe(2420);
   });
 
   it('derives the golden public key', async () => {
-    const { publicKey } = await deriveMlDsa44Keys(ENTROPY);
-    expect(bytesToHex(publicKey)).toBe(`0x${ML_DSA_44_GOLDEN_PUBLIC_KEY}`);
+    const seed = await deriveSeed(ENTROPY, 'ml-dsa-44');
+    const { publicKey } = generateMlDsa44KeyPair(seed);
+    expect(bytesToHex(publicKey)).toBe(`0x${GOLDEN_PUBLIC_KEY}`);
+  });
+
+  it('generates key pairs of the documented sizes', async () => {
+    const seed = await deriveSeed(ENTROPY, 'ml-dsa-44');
+    const { publicKey, secretKey } = generateMlDsa44KeyPair(seed);
+    expect(publicKey).toHaveLength(ML_DSA_44_PUBLIC_KEY_LENGTH);
+    expect(secretKey).toHaveLength(ML_DSA_44_SECRET_KEY_LENGTH);
   });
 
   it('signs and verifies a message', async () => {
-    const { publicKey, secretKey } = await deriveMlDsa44Keys(ENTROPY);
+    const seed = await deriveSeed(ENTROPY, 'ml-dsa-44');
+    const { publicKey, secretKey } = generateMlDsa44KeyPair(seed);
     const signature = signMlDsa44(MESSAGE, secretKey);
+    expect(signature).toHaveLength(ML_DSA_44_SIGNATURE_LENGTH);
     expect(verifyMlDsa44(signature, MESSAGE, publicKey)).toBe(true);
     expect(
-      verifyMlDsa44(
-        signature,
-        new TextEncoder().encode('other message'),
-        publicKey,
-      ),
+      verifyMlDsa44(signature, new TextEncoder().encode('other'), publicKey),
     ).toBe(false);
   });
 
   it('produces deterministic signatures', async () => {
-    const { secretKey } = await deriveMlDsa44Keys(ENTROPY);
+    const seed = await deriveSeed(ENTROPY, 'ml-dsa-44');
+    const { secretKey } = generateMlDsa44KeyPair(seed);
     expect(signMlDsa44(MESSAGE, secretKey)).toStrictEqual(
       signMlDsa44(MESSAGE, secretKey),
     );
+  });
+
+  it('rejects wrong-length inputs', async () => {
+    expect(() => generateMlDsa44KeyPair(new Uint8Array(31))).toThrow(
+      'Invalid seed length',
+    );
+    const seed = await deriveSeed(ENTROPY, 'ml-dsa-44');
+    const { publicKey, secretKey } = generateMlDsa44KeyPair(seed);
+    expect(() => signMlDsa44(MESSAGE, secretKey.slice(0, 2559))).toThrow(
+      'Invalid secret key length',
+    );
+    const signature = signMlDsa44(MESSAGE, secretKey);
+    expect(() =>
+      verifyMlDsa44(signature.slice(0, 2419), MESSAGE, publicKey),
+    ).toThrow('Invalid signature length');
+    expect(() => verifyMlDsa44(signature, MESSAGE, publicKey.slice(0, 1311)))
+      .toThrow('Invalid public key length');
   });
 });
