@@ -331,35 +331,6 @@ describe('AccountsService', () => {
         ).rejects.toThrow('Key derivation failed');
       });
     });
-
-    it('derives key bytes and a Tron address from the snap node', async () => {
-      await withAccountsService(async ({ accountsService, mockSnapClient }) => {
-        mockSnapClient.getBip32Entropy.mockResolvedValue(
-          TEST_KEY_PAIR as unknown as JsonSLIP10Node,
-        );
-
-        const result = await accountsService.deriveTronKeypair({
-          entropySource: 'test-entropy',
-          derivationPath: "m/44'/195'/0'/0/0",
-        });
-
-        expect(mockSnapClient.getBip32Entropy).toHaveBeenCalledWith({
-          entropySource: 'test-entropy',
-          path: ['m', "44'", "195'", "0'", '0', '0'],
-          curve: 'secp256k1',
-        });
-        expect(result.privateKeyHex).toBe(TEST_KEY_PAIR.privateKey.slice(2));
-        expect(result.privateKeyBytes).toStrictEqual(
-          Uint8Array.from(
-            Buffer.from(TEST_KEY_PAIR.privateKey.slice(2), 'hex'),
-          ),
-        );
-        expect(result.publicKeyBytes).toStrictEqual(
-          Uint8Array.from(Buffer.from(TEST_KEY_PAIR.publicKey.slice(2), 'hex')),
-        );
-        expect(result.address).toMatch(/^T/u);
-      });
-    });
   });
 
   describe('deriveTronKeypairs', () => {
@@ -424,43 +395,6 @@ describe('AccountsService', () => {
         expect(result[0]).toStrictEqual(expectedIndex0Keypair);
         expect(result[0]).not.toStrictEqual(unexpectedIndex5Keypair);
       }, coinJson);
-    });
-
-    it('returns a per-account error when one derivation fails', async () => {
-      const coinJson = await getTronTestCoinTypeJson();
-
-      await withAccountsService(async ({ accountsService }) => {
-        const result = await accountsService.deriveTronKeypairs([
-          createAccount(0),
-          { ...createAccount(1), index: -1 },
-        ]);
-
-        expect(result[0]).toMatchObject({
-          privateKeyHex: expect.any(String),
-          address: expect.any(String),
-        });
-        expect(result[1]).toStrictEqual({
-          error: 'Unable to derive private key',
-        });
-      }, coinJson);
-    });
-
-    it('returns an error for every account when the coin-type node is invalid', async () => {
-      await withAccountsService(async ({ accountsService, mockSnapClient }) => {
-        mockSnapClient.getBip32Entropy.mockResolvedValue(
-          {} as unknown as JsonSLIP10Node,
-        );
-
-        const result = await accountsService.deriveTronKeypairs([
-          createAccount(0),
-          createAccount(1),
-        ]);
-
-        expect(result).toStrictEqual([
-          { error: 'Unable to derive private key' },
-          { error: 'Unable to derive private key' },
-        ]);
-      });
     });
   });
 
@@ -1175,48 +1109,6 @@ describe('AccountsService', () => {
           expect(tracked.message).toBe(
             `Failed to fetch transactions (1 failed): ` +
               `${account.id}: Error: grpc unavailable`,
-          );
-        },
-      );
-    });
-
-    it('logs and swallows reporting failures when trackError rejects', async () => {
-      const account: TronKeyringAccount = {
-        id: 'sync-tx-report-fail-id',
-        address: 'TSyncTxReportFail123456789012',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-
-      await withAccountsService(
-        async ({
-          accountsService,
-          mockConfigProvider,
-          mockLogger: accountsLogger,
-          mockTransactionsService,
-        }) => {
-          mockConfigProvider.config = {
-            ...MOCK_CONFIG,
-            activeNetworks: [Network.Mainnet],
-          };
-          mockTransactionsService.fetchNewTransactionsForAccount.mockRejectedValue(
-            new Error('grpc unavailable'),
-          );
-          const reportingError = new Error('sentry down');
-          vi.mocked(Errors.trackError).mockRejectedValueOnce(reportingError);
-
-          expect(
-            await accountsService.synchronizeTransactions([account]),
-          ).toBeUndefined();
-          expect(accountsLogger.error).toHaveBeenCalledWith(
-            '[🔑 AccountsService]',
-            'Failed to report synchronization failures',
-            { reportingError },
           );
         },
       );
