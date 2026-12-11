@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add shared collection helpers (`entries`, `keys`, `values`, `pushToRecordArray`, `pushToMapSet`) ([#717](https://github.com/MetaMask/internal-snaps/pull/717))
 - Add shared Snap RPC helpers (`getSnapProvider`, `getBip32Entropy`, `listEntropySources`, `getDefaultEntropySource`, `getClientStatus`, `scheduleBackgroundEvent`, `cancelBackgroundEvent`, `cancelBackgroundEventIfExists`, `createInterface`, `updateInterfaceIfExists`, `updateInterfaceWithContext`, `getInterfaceContextIfExists`, `showDialog`, `resolveInterface`, `getPreferences`) and the `Duration` constants ([#681](https://github.com/MetaMask/internal-snaps/pull/681))
+- Add `i18n(locale)` for translating messages in any of the available locales, replacing `{placeholder}` values and falling back to English for messages a locale lacks and for locales without a catalog; add `localeCatalogs` with every locale's messages, and the `Locale` and `LocalizedMessage` types and the `FALLBACK_LANGUAGE` constant ([#575](https://github.com/MetaMask/internal-snaps/pull/575))
 
 ### Changed
 
