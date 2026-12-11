@@ -45,6 +45,7 @@ import { TrackTransactionHandler } from './handlers/cronjob/trackTransaction';
 import type { IKeyringRequestHandler } from './handlers/keyring';
 import {
   MultichainMethod,
+  PqSignMessageHandler,
   SignAuthEntryHandler,
   SignMessageHandler,
   SignTransactionHandler,
@@ -194,6 +195,13 @@ const signMessageHandler = new SignMessageHandler({
   confirmationUIController,
 });
 
+// Experimental WPN-2717 spike (POC only); see handlers/keyring/pqSignMessage.ts.
+const pqSignMessageHandler = new PqSignMessageHandler({
+  logger,
+  accountResolver,
+  confirmationUIController,
+});
+
 const signAuthEntryHandler = new SignAuthEntryHandler({
   logger,
   accountResolver,
@@ -204,6 +212,7 @@ const keyringMethodHandlers: Record<MultichainMethod, IKeyringRequestHandler> =
   {
     [MultichainMethod.SignTransaction]: signTransactionHandler,
     [MultichainMethod.SignMessage]: signMessageHandler,
+    [MultichainMethod.PqSignMessage]: pqSignMessageHandler,
     [MultichainMethod.SignAuthEntry]: signAuthEntryHandler,
   };
 

@@ -17,6 +17,7 @@ import {
   enums,
   refine,
   defaulted,
+  pattern,
 } from '@metamask/superstruct';
 import type { Infer } from '@metamask/superstruct';
 import { base64 } from '@metamask/utils';
@@ -38,6 +39,11 @@ export const MultichainMethod = {
   SignMessage: 'signMessage',
   SignTransaction: 'signTransaction',
   SignAuthEntry: 'signAuthEntry',
+  /**
+   * Experimental WPN-2717 spike (POC branch only): same flow and confirmation
+   * as `signMessage`, signed with ML-DSA-44 instead of the ed25519 key.
+   */
+  PqSignMessage: 'pqSignMessage',
 } as const;
 
 export type MultichainMethod =
@@ -187,6 +193,54 @@ export const SignMessageResponseStructWithoutError = object({
 export const SignMessageResponseStruct = union([
   SignMessageResponseStructWithError,
   SignMessageResponseStructWithoutError,
+]);
+
+/**
+ * Validation struct for the pqSignMessage request (WPN-2717 POC).
+ *
+ * Identical to {@link SignMessageRequestStruct} except for the method name.
+ */
+export const PqSignMessageRequestStruct = assign(
+  KeyringRequestStruct,
+  object({
+    request: object({
+      method: literal(MultichainMethod.PqSignMessage),
+      params: object({
+        message: nonempty(Utf8StringStruct),
+        opts: optional(Sep43OptsStruct),
+      }),
+    }),
+    scope: literal(KnownCaip2ChainId.Mainnet),
+    account: UuidStruct,
+  }),
+);
+
+/**
+ * Error-shape of the pqSignMessage response: an `error` envelope is present.
+ */
+export const PqSignMessageResponseStructWithError = object({
+  signedMessage: union([nonempty(base64(string())), literal('')]),
+  signerAddress: union([StellarAddressStruct, literal('')]),
+  publicKeyHex: optional(pattern(string(), /^0x[0-9a-f]+$/u)),
+  error: Sep43ErrorEnvelopeStruct,
+});
+
+/**
+ * Success-shape of the pqSignMessage response: PQ signature, the account
+ * address, and the ML-DSA-44 public key needed to verify it.
+ */
+export const PqSignMessageResponseStructWithoutError = object({
+  signedMessage: nonempty(base64(string())),
+  signerAddress: StellarAddressStruct,
+  publicKeyHex: pattern(string(), /^0x[0-9a-f]+$/u),
+});
+
+/**
+ * Validation struct for the pqSignMessage response.
+ */
+export const PqSignMessageResponseStruct = union([
+  PqSignMessageResponseStructWithError,
+  PqSignMessageResponseStructWithoutError,
 ]);
 
 /**
@@ -403,6 +457,16 @@ export type SignMessageRequest = Infer<typeof SignMessageRequestStruct>;
  * Type for the signMessage response.
  */
 export type SignMessageResponse = Infer<typeof SignMessageResponseStruct>;
+
+/**
+ * Type for the pqSignMessage request (WPN-2717 POC).
+ */
+export type PqSignMessageRequest = Infer<typeof PqSignMessageRequestStruct>;
+
+/**
+ * Type for the pqSignMessage response (WPN-2717 POC).
+ */
+export type PqSignMessageResponse = Infer<typeof PqSignMessageResponseStruct>;
 
 /**
  * Type for the signTransaction request.
