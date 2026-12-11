@@ -284,4 +284,4 @@ export {
   SLH_DSA_SHA2_128S_SEED_LENGTH,
   verifyMlDsa44,
   verifySlhDsaSha2_128s,
-} from './utils/pq/pq';
+} from './crypto/index';
