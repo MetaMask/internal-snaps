@@ -472,7 +472,7 @@ describe('AnalyticsService', () => {
     });
   });
 
-  it('reports the snap account type on transaction lifecycle events', async () => {
+  it('passes the caller account type through on transaction lifecycle events', async () => {
     await analytics.trackTransactionAdded({
       origin: 'https://dapp.example.com',
       accountType: 'tron:eoa',
