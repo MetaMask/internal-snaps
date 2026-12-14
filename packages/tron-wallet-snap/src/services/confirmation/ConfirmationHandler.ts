@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import { TransactionType } from '@metamask/keyring-api';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type {
@@ -8,14 +9,11 @@ import type {
 } from '@metamask/snap-networks-utils';
 import { InternalError } from '@metamask/snaps-sdk';
 import { assert } from '@metamask/superstruct';
-import { BigNumber } from 'bignumber.js';
 import type { Types as TronwebTypes } from 'tronweb';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
-import { ZERO } from '../../constants';
 import type { Network } from '../../constants';
-import type { AssetEntity } from '../../entities/assets';
 import { TronMultichainMethod } from '../../handlers/keyring/keyring-types';
 import { TRX_IMAGE_SVG } from '../../static/tron-logo';
 import { FetchStatus } from '../../types/snap';
@@ -32,10 +30,8 @@ import { resolveTransactionType } from '../../utils/transactionType';
 import { SignTransactionRequestStruct } from '../../validation/structs';
 import type { TronWalletKeyringRequest } from '../../validation/structs';
 import { assertTransactionStructure } from '../../validation/transaction';
-import type { AssetsService } from '../assets/AssetsService';
-import { AssetFetchError } from '../assets/errors';
 import type { FeeCalculatorService } from '../send/FeeCalculatorService';
-import type { ComputeFeeResult } from '../send/types';
+import type { Fee, ResourceUsage } from '../send/types';
 import type { UnencryptedStateValue } from '../state/stateTypes';
 
 export class ConfirmationHandler {
@@ -47,8 +43,6 @@ export class ConfirmationHandler {
 
   readonly #tronWebFactory: TronWebFactory;
 
-  readonly #assetsService: AssetsService;
-
   readonly #feeCalculatorService: FeeCalculatorService;
 
   readonly #analyticsService: AnalyticsService;
@@ -57,7 +51,6 @@ export class ConfirmationHandler {
     snapClient,
     state,
     tronWebFactory,
-    assetsService,
     feeCalculatorService,
     logger,
     analyticsService,
@@ -65,7 +58,6 @@ export class ConfirmationHandler {
     snapClient: SnapClient;
     state: IStateManager<UnencryptedStateValue>;
     tronWebFactory: TronWebFactory;
-    assetsService: AssetsService;
     feeCalculatorService: FeeCalculatorService;
     logger: Logger;
     analyticsService: AnalyticsService;
@@ -74,7 +66,6 @@ export class ConfirmationHandler {
     this.#snapClient = snapClient;
     this.#state = state;
     this.#tronWebFactory = tronWebFactory;
-    this.#assetsService = assetsService;
     this.#feeCalculatorService = feeCalculatorService;
     this.#analyticsService = analyticsService;
   }
@@ -186,6 +177,7 @@ export class ConfirmationHandler {
     toAddress,
     amount,
     fees,
+    resources,
     asset,
     accountType,
     origin,
@@ -195,8 +187,9 @@ export class ConfirmationHandler {
     fromAddress: string;
     toAddress: string;
     amount: string;
-    fees: ComputeFeeResult;
-    asset: AssetEntity;
+    fees: Fee[];
+    resources: ResourceUsage;
+    asset: Asset;
     accountType: string;
     origin: string;
     transactionRawData: TronwebTypes.Transaction['raw_data'];
@@ -227,6 +220,7 @@ export class ConfirmationHandler {
         toAddress,
         amount,
         fees,
+        resources,
         asset,
         /**
          * Pass the raw origin: the confirmation view formats it for display
@@ -283,41 +277,11 @@ export class ConfirmationHandler {
       account.address,
     );
 
-    let bandwidthAsset: AssetEntity | null = null;
-    let energyAsset: AssetEntity | null = null;
-
-    try {
-      const resources = await this.#assetsService.fetchAccountResources(
-        account,
+    const { fees: feeWithoutIcons, resources } =
+      await this.#feeCalculatorService.computeFee({
         scope,
-      );
-      bandwidthAsset = resources.bandwidth;
-      energyAsset = resources.energy;
-    } catch (error) {
-      if (!(error instanceof AssetFetchError)) {
-        throw error;
-      }
-
-      await this.#snapClient.trackError(error);
-      this.#logger.error(
-        { error },
-        'Failed to fetch fresh resources; estimating fees worst-case',
-      );
-    }
-
-    const availableEnergy = energyAsset
-      ? new BigNumber(energyAsset.rawAmount)
-      : ZERO;
-    const availableBandwidth = bandwidthAsset
-      ? new BigNumber(bandwidthAsset.rawAmount)
-      : ZERO;
-
-    const feeWithoutIcons = await this.#feeCalculatorService.computeFee({
-      scope,
-      transaction: unsignedTx,
-      availableEnergy,
-      availableBandwidth,
-    });
+        transaction: unsignedTx,
+      });
 
     const fees = withFeeIcons(feeWithoutIcons);
 
@@ -342,6 +306,7 @@ export class ConfirmationHandler {
       tokenPrices: {},
       tokenPricesFetchStatus: FetchStatus.Fetched,
       fees,
+      resources,
       feesFetchStatus: FetchStatus.Fetched,
       isInsufficientBalance: false,
     };

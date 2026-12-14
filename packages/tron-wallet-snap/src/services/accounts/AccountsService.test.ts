@@ -11,18 +11,15 @@ import type {
 import { AccountCreationType, TrxAccountType } from '@metamask/keyring-api';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import type { Logger } from '@metamask/snap-networks-utils';
-import { BrokenCircuitError, LogLevel } from '@metamask/snap-networks-utils';
+import { LogLevel } from '@metamask/snap-networks-utils';
 import type { MockedFunction, Mocked, Mock } from 'vitest';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import { Network } from '../../constants';
-import type { NativeAsset } from '../../entities/assets';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import { createTronBip44KeypairDeriver } from '../../utils/deriveTronFromCoinTypeNode';
 import * as Errors from '../../utils/errors';
 import { mockLogger } from '../../utils/mockLogger';
-import type { AssetsService } from '../assets/AssetsService';
-import { AssetFetchError } from '../assets/errors';
 import type { Config } from '../config/ConfigProvider';
 import type { TransactionsService } from '../transactions/TransactionsService';
 import type { AccountsRepository } from './AccountsRepository';
@@ -115,12 +112,6 @@ type WithAccountsServiceCallback = (payload: {
   >;
   mockConfigProvider: { config: Config };
   mockLogger: Logger;
-  mockAssetsService: Mocked<
-    Pick<
-      AssetsService,
-      'isAssetsMigrationEnabled' | 'fetchAccountAssets' | 'saveManyAndEmit'
-    >
-  >;
   mockSnapClient: Mocked<
     Pick<SnapClient, 'getBip32Entropy' | 'listEntropySources'>
   >;
@@ -273,17 +264,6 @@ async function withAccountsService(
       .mockResolvedValue([{ id: 'test-entropy', primary: true }]),
   };
 
-  const mockAssetsService: Mocked<
-    Pick<
-      AssetsService,
-      'isAssetsMigrationEnabled' | 'fetchAccountAssets' | 'saveManyAndEmit'
-    >
-  > = {
-    isAssetsMigrationEnabled: vi.fn().mockResolvedValue(false),
-    fetchAccountAssets: vi.fn().mockResolvedValue([]),
-    saveManyAndEmit: vi.fn().mockResolvedValue(undefined),
-  };
-
   const mockTransactionsService: Mocked<
     Pick<
       TransactionsService,
@@ -299,7 +279,6 @@ async function withAccountsService(
     accountsRepository: mockAccountsRepository,
     configProvider: mockConfigProvider,
     logger: mockLogger,
-    assetsService: mockAssetsService,
     snapClient: mockSnapClient,
     transactionsService: mockTransactionsService,
   } as unknown as ConstructorParameters<typeof AccountsService>[0]);
@@ -309,7 +288,6 @@ async function withAccountsService(
     mockAccountsRepository,
     mockConfigProvider,
     mockLogger,
-    mockAssetsService,
     mockSnapClient,
     mockTransactionsService,
   });
@@ -351,6 +329,35 @@ describe('AccountsService', () => {
             derivationPath: "m/44'/195'/0'/0/0",
           }),
         ).rejects.toThrow('Key derivation failed');
+      });
+    });
+
+    it('derives key bytes and a Tron address from the snap node', async () => {
+      await withAccountsService(async ({ accountsService, mockSnapClient }) => {
+        mockSnapClient.getBip32Entropy.mockResolvedValue(
+          TEST_KEY_PAIR as unknown as JsonSLIP10Node,
+        );
+
+        const result = await accountsService.deriveTronKeypair({
+          entropySource: 'test-entropy',
+          derivationPath: "m/44'/195'/0'/0/0",
+        });
+
+        expect(mockSnapClient.getBip32Entropy).toHaveBeenCalledWith({
+          entropySource: 'test-entropy',
+          path: ['m', "44'", "195'", "0'", '0', '0'],
+          curve: 'secp256k1',
+        });
+        expect(result.privateKeyHex).toBe(TEST_KEY_PAIR.privateKey.slice(2));
+        expect(result.privateKeyBytes).toStrictEqual(
+          Uint8Array.from(
+            Buffer.from(TEST_KEY_PAIR.privateKey.slice(2), 'hex'),
+          ),
+        );
+        expect(result.publicKeyBytes).toStrictEqual(
+          Uint8Array.from(Buffer.from(TEST_KEY_PAIR.publicKey.slice(2), 'hex')),
+        );
+        expect(result.address).toMatch(/^T/u);
       });
     });
   });
@@ -417,6 +424,43 @@ describe('AccountsService', () => {
         expect(result[0]).toStrictEqual(expectedIndex0Keypair);
         expect(result[0]).not.toStrictEqual(unexpectedIndex5Keypair);
       }, coinJson);
+    });
+
+    it('returns a per-account error when one derivation fails', async () => {
+      const coinJson = await getTronTestCoinTypeJson();
+
+      await withAccountsService(async ({ accountsService }) => {
+        const result = await accountsService.deriveTronKeypairs([
+          createAccount(0),
+          { ...createAccount(1), index: -1 },
+        ]);
+
+        expect(result[0]).toMatchObject({
+          privateKeyHex: expect.any(String),
+          address: expect.any(String),
+        });
+        expect(result[1]).toStrictEqual({
+          error: 'Unable to derive private key',
+        });
+      }, coinJson);
+    });
+
+    it('returns an error for every account when the coin-type node is invalid', async () => {
+      await withAccountsService(async ({ accountsService, mockSnapClient }) => {
+        mockSnapClient.getBip32Entropy.mockResolvedValue(
+          {} as unknown as JsonSLIP10Node,
+        );
+
+        const result = await accountsService.deriveTronKeypairs([
+          createAccount(0),
+          createAccount(1),
+        ]);
+
+        expect(result).toStrictEqual([
+          { error: 'Unable to derive private key' },
+          { error: 'Unable to derive private key' },
+        ]);
+      });
     });
   });
 
@@ -1037,276 +1081,6 @@ describe('AccountsService', () => {
     });
   });
 
-  describe('synchronize (assets)', () => {
-    it('fetches assets for each account, then saves', async () => {
-      const account: TronKeyringAccount = {
-        id: 'sync-asset-id',
-        address: 'TSyncAsset12345678901234567',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-      const mockAssets: NativeAsset[] = [
-        {
-          assetType: `${Network.Mainnet}/slip44:195`,
-          keyringAccountId: 'sync-asset-id',
-          network: Network.Mainnet,
-          symbol: 'TRX',
-          decimals: 6,
-          rawAmount: '1000000',
-          uiAmount: '1',
-          iconUrl: '',
-        },
-      ];
-
-      await withAccountsService(
-        async ({ accountsService, mockAssetsService }) => {
-          mockAssetsService.fetchAccountAssets.mockResolvedValue(mockAssets);
-
-          await accountsService.synchronize([account]);
-
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(1);
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-            account,
-          );
-          expect(mockAssetsService.saveManyAndEmit).toHaveBeenCalledWith(
-            expect.arrayContaining(mockAssets),
-          );
-          expect(Errors.trackError).not.toHaveBeenCalled();
-        },
-      );
-    });
-
-    it('tracks save failures standalone, without failing', async () => {
-      const account: TronKeyringAccount = {
-        id: 'sync-asset-fail-id',
-        address: 'TSyncFail123456789012345678',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-
-      await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
-          mockConfigProvider.config = {
-            ...MOCK_CONFIG,
-            activeNetworks: [Network.Mainnet, Network.Shasta],
-          };
-          const saveError = new Error('storage full');
-          mockAssetsService.saveManyAndEmit.mockRejectedValue(saveError);
-
-          // Save failures are batch-level: tracked as their own error (not
-          // attributed to individual accounts), and the method still resolves.
-          await accountsService.synchronize([account]);
-
-          expect(Errors.trackError).toHaveBeenCalledTimes(1);
-          const tracked = firstTrackedError(Errors.trackError as Mock);
-          expect(tracked.message).toBe('Failed to save assets');
-          expect((tracked as Error & { cause?: unknown }).cause).toBe(
-            saveError,
-          );
-        },
-      );
-    });
-
-    it('points at the specific account whose fetch failed', async () => {
-      const failingAccount: TronKeyringAccount = {
-        id: 'sync-fail-id',
-        address: 'TSyncFail123456789012345678',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-      const healthyAccount: TronKeyringAccount = {
-        id: 'sync-healthy-id',
-        address: 'TSyncHealthy123456789012345',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/1",
-        index: 1,
-      };
-      const healthyAssets: NativeAsset[] = [
-        {
-          assetType: `${Network.Mainnet}/slip44:195`,
-          keyringAccountId: 'sync-healthy-id',
-          network: Network.Mainnet,
-          symbol: 'TRX',
-          decimals: 6,
-          rawAmount: '1000000',
-          uiAmount: '1',
-          iconUrl: '',
-        },
-      ];
-
-      await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
-          mockConfigProvider.config = {
-            ...MOCK_CONFIG,
-            activeNetworks: [Network.Mainnet],
-          };
-          mockAssetsService.fetchAccountAssets
-            .mockRejectedValueOnce(new Error('grpc unavailable'))
-            .mockResolvedValueOnce(healthyAssets);
-
-          await accountsService.synchronize([failingAccount, healthyAccount]);
-
-          expect(Errors.trackError).toHaveBeenCalledTimes(1);
-          const tracked = firstTrackedError(Errors.trackError as Mock);
-          expect(tracked.name).toBe('SynchronizationError');
-          expect(tracked.message).toBe(
-            'Failed to fetch assets (1 failed): ' +
-              'sync-fail-id: Error: grpc unavailable',
-          );
-          // The healthy account's assets are still saved.
-          expect(mockAssetsService.saveManyAndEmit).toHaveBeenCalledWith(
-            healthyAssets,
-          );
-        },
-      );
-    });
-
-    it('does not report failures the fetch policy already reported', async () => {
-      const account: TronKeyringAccount = {
-        id: 'sync-circuit-open-id',
-        address: 'TSyncCircuitOpen1234567890123',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-
-      await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
-          mockConfigProvider.config = {
-            ...MOCK_CONFIG,
-            activeNetworks: [Network.Mainnet],
-          };
-          mockAssetsService.fetchAccountAssets.mockRejectedValue(
-            new AssetFetchError('Failed to fetch account info', {
-              cause: new BrokenCircuitError(),
-            }),
-          );
-
-          await accountsService.synchronize([account]);
-
-          expect(Errors.trackError).not.toHaveBeenCalled();
-        },
-      );
-    });
-
-    it('survives a hostile rejection reason that cannot be stringified', async () => {
-      const account: TronKeyringAccount = {
-        id: 'sync-hostile-id',
-        address: 'TSyncHostile12345678901234567',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-
-      await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
-          mockConfigProvider.config = {
-            ...MOCK_CONFIG,
-            activeNetworks: [Network.Mainnet],
-          };
-          const hostileReason = {
-            toString: (): never => {
-              throw new Error('toString boom');
-            },
-          };
-          mockAssetsService.fetchAccountAssets.mockRejectedValue(hostileReason);
-
-          // The hostile reason is defused to a placeholder and the failure is
-          // still reported; the sync completes and the save still runs.
-          await accountsService.synchronize([account]);
-
-          expect(mockAssetsService.saveManyAndEmit).toHaveBeenCalledWith([]);
-          expect(Errors.trackError).toHaveBeenCalledTimes(1);
-          const tracked = firstTrackedError(Errors.trackError as Mock);
-          expect(tracked.message).toBe(
-            `Failed to fetch assets (1 failed): ` +
-              `${account.id}: Unknown error`,
-          );
-        },
-      );
-    });
-
-    it('fetches per account regardless of activeNetworks', async () => {
-      await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
-          mockConfigProvider.config = MOCK_CONFIG;
-
-          const account: TronKeyringAccount = {
-            id: 'empty-id',
-            address: 'TEmpty12345678901234567890',
-            type: TrxAccountType.Eoa,
-            options: {},
-            methods: [],
-            scopes: [],
-            entropySource: 'e1',
-            derivationPath: "m/44'/195'/0'/0/0",
-            index: 0,
-          };
-
-          await accountsService.synchronize([account]);
-
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-            account,
-          );
-          expect(mockAssetsService.saveManyAndEmit).toHaveBeenCalledWith([]);
-        },
-      );
-    });
-
-    it('skips fetching and saving assets while the assets migration is active', async () => {
-      const account: TronKeyringAccount = {
-        id: 'sync-migration-id',
-        address: 'TSyncMigration123456789012345',
-        type: TrxAccountType.Eoa,
-        options: {},
-        methods: [],
-        scopes: [],
-        entropySource: 'e1',
-        derivationPath: "m/44'/195'/0'/0/0",
-        index: 0,
-      };
-
-      await withAccountsService(
-        async ({ accountsService, mockAssetsService }) => {
-          mockAssetsService.isAssetsMigrationEnabled.mockResolvedValue(true);
-
-          await accountsService.synchronize([account]);
-
-          expect(mockAssetsService.fetchAccountAssets).not.toHaveBeenCalled();
-          expect(mockAssetsService.saveManyAndEmit).not.toHaveBeenCalled();
-          expect(Errors.trackError).not.toHaveBeenCalled();
-        },
-      );
-    });
-  });
-
   describe('synchronizeTransactions', () => {
     it('calls fetch for each account and scope, then saveMany', async () => {
       const account: TronKeyringAccount = {
@@ -1406,6 +1180,48 @@ describe('AccountsService', () => {
       );
     });
 
+    it('logs and swallows reporting failures when trackError rejects', async () => {
+      const account: TronKeyringAccount = {
+        id: 'sync-tx-report-fail-id',
+        address: 'TSyncTxReportFail123456789012',
+        type: TrxAccountType.Eoa,
+        options: {},
+        methods: [],
+        scopes: [],
+        entropySource: 'e1',
+        derivationPath: "m/44'/195'/0'/0/0",
+        index: 0,
+      };
+
+      await withAccountsService(
+        async ({
+          accountsService,
+          mockConfigProvider,
+          mockLogger: accountsLogger,
+          mockTransactionsService,
+        }) => {
+          mockConfigProvider.config = {
+            ...MOCK_CONFIG,
+            activeNetworks: [Network.Mainnet],
+          };
+          mockTransactionsService.fetchNewTransactionsForAccount.mockRejectedValue(
+            new Error('grpc unavailable'),
+          );
+          const reportingError = new Error('sentry down');
+          vi.mocked(Errors.trackError).mockRejectedValueOnce(reportingError);
+
+          expect(
+            await accountsService.synchronizeTransactions([account]),
+          ).toBeUndefined();
+          expect(accountsLogger.error).toHaveBeenCalledWith(
+            '[🔑 AccountsService]',
+            'Failed to report synchronization failures',
+            { reportingError },
+          );
+        },
+      );
+    });
+
     it('tracks save failures standalone and propagates them to synchronize', async () => {
       const account: TronKeyringAccount = {
         id: 'sync-tx-save-fail-id',
@@ -1450,7 +1266,7 @@ describe('AccountsService', () => {
   });
 
   describe('synchronize', () => {
-    it('fetches both assets and transactions', async () => {
+    it('syncs transactions for the given accounts', async () => {
       const account: TronKeyringAccount = {
         id: 'sync-id',
         address: 'TSync12345678901234567890',
@@ -1467,7 +1283,6 @@ describe('AccountsService', () => {
         async ({
           accountsService,
           mockConfigProvider,
-          mockAssetsService,
           mockTransactionsService,
         }) => {
           mockConfigProvider.config = {
@@ -1477,9 +1292,6 @@ describe('AccountsService', () => {
 
           await accountsService.synchronize([account]);
 
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-            account,
-          );
           expect(
             mockTransactionsService.fetchNewTransactionsForAccount,
           ).toHaveBeenCalledWith(Network.Mainnet, account);
@@ -1509,7 +1321,6 @@ describe('AccountsService', () => {
         async ({
           accountsService,
           mockConfigProvider,
-          mockAssetsService,
           mockTransactionsService,
         }) => {
           mockConfigProvider.config = {
@@ -1523,39 +1334,9 @@ describe('AccountsService', () => {
             accountsService.synchronize([account]),
           ]);
 
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(1);
           expect(
             mockTransactionsService.fetchNewTransactionsForAccount,
           ).toHaveBeenCalledTimes(1);
-          expect(mockAssetsService.saveManyAndEmit).toHaveBeenCalledTimes(1);
-          expect(mockTransactionsService.saveMany).toHaveBeenCalledTimes(1);
-        },
-      );
-    });
-
-    it('skips asset syncing while the assets migration is active, but still syncs transactions', async () => {
-      const account = makeSyncAccount('migration-id', 0);
-
-      await withAccountsService(
-        async ({
-          accountsService,
-          mockConfigProvider,
-          mockAssetsService,
-          mockTransactionsService,
-        }) => {
-          mockConfigProvider.config = {
-            ...MOCK_CONFIG,
-            activeNetworks: [Network.Mainnet],
-          };
-          mockAssetsService.isAssetsMigrationEnabled.mockResolvedValue(true);
-
-          await accountsService.synchronize([account]);
-
-          expect(mockAssetsService.fetchAccountAssets).not.toHaveBeenCalled();
-          expect(mockAssetsService.saveManyAndEmit).not.toHaveBeenCalled();
-          expect(
-            mockTransactionsService.fetchNewTransactionsForAccount,
-          ).toHaveBeenCalledWith(Network.Mainnet, account);
           expect(mockTransactionsService.saveMany).toHaveBeenCalledTimes(1);
         },
       );
@@ -1565,7 +1346,11 @@ describe('AccountsService', () => {
       const account = makeSyncAccount('sequential-id', 0);
 
       await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
+        async ({
+          accountsService,
+          mockConfigProvider,
+          mockTransactionsService,
+        }) => {
           mockConfigProvider.config = {
             ...MOCK_CONFIG,
             activeNetworks: [Network.Mainnet],
@@ -1574,7 +1359,9 @@ describe('AccountsService', () => {
           await accountsService.synchronize([account]);
           await accountsService.synchronize([account]);
 
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(2);
+          expect(
+            mockTransactionsService.fetchNewTransactionsForAccount,
+          ).toHaveBeenCalledTimes(2);
         },
       );
     });
@@ -1584,7 +1371,11 @@ describe('AccountsService', () => {
       const accountB = makeSyncAccount('different-b', 1);
 
       await withAccountsService(
-        async ({ accountsService, mockConfigProvider, mockAssetsService }) => {
+        async ({
+          accountsService,
+          mockConfigProvider,
+          mockTransactionsService,
+        }) => {
           mockConfigProvider.config = {
             ...MOCK_CONFIG,
             activeNetworks: [Network.Mainnet],
@@ -1595,13 +1386,15 @@ describe('AccountsService', () => {
             accountsService.synchronize([accountB]),
           ]);
 
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledTimes(2);
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-            accountA,
-          );
-          expect(mockAssetsService.fetchAccountAssets).toHaveBeenCalledWith(
-            accountB,
-          );
+          expect(
+            mockTransactionsService.fetchNewTransactionsForAccount,
+          ).toHaveBeenCalledTimes(2);
+          expect(
+            mockTransactionsService.fetchNewTransactionsForAccount,
+          ).toHaveBeenCalledWith(Network.Mainnet, accountA);
+          expect(
+            mockTransactionsService.fetchNewTransactionsForAccount,
+          ).toHaveBeenCalledWith(Network.Mainnet, accountB);
         },
       );
     });

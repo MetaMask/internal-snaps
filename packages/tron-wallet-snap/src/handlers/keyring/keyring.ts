@@ -1,3 +1,4 @@
+import type { Asset } from '@metamask/assets-controller';
 import type {
   Balance,
   CreateAccountOptions as KeyringBatchCreateAccountOptions,
@@ -34,14 +35,16 @@ import type {
 import { sortBy } from 'lodash';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
-import { ESSENTIAL_ASSETS } from '../../constants';
+import { assertSupportedNetwork, Networks } from '../../constants';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import { originPermissions } from '../../permissions';
 import type { AccountsService } from '../../services/accounts/AccountsService';
 import type { AssetsService } from '../../services/assets/AssetsService';
+import { readNativeBalanceMetadata } from '../../services/assets/utils/nativeBalanceMetadata';
 import type { ConfirmationHandler } from '../../services/confirmation/ConfirmationHandler';
 import type { TransactionsService } from '../../services/transactions/TransactionsService';
 import type { WalletService } from '../../services/wallet/WalletService';
+import { toRawAmount } from '../../utils/conversion';
 import { sanitizeSensitiveError } from '../../utils/errors';
 import {
   DeleteAccountStruct,
@@ -166,6 +169,20 @@ export class KeyringHandler implements KeyringSnapRpc {
     return account;
   }
 
+  /**
+   * The native asset stays visible at zero balance; tokens only when funded.
+   *
+   * @param asset - The asset to filter.
+   * @returns Whether the asset should be returned to the client.
+   */
+  #isVisibleAsset(asset: Asset): boolean {
+    return (
+      asset.id ===
+        Networks[assertSupportedNetwork(asset.chainId)].nativeToken.id ||
+      Number(toRawAmount(asset.balance.amount, asset.metadata.decimals)) > 0
+    );
+  }
+
   async createAccounts(
     options: KeyringBatchCreateAccountOptions,
   ): Promise<KeyringAccount[]> {
@@ -177,6 +194,17 @@ export class KeyringHandler implements KeyringSnapRpc {
     }
   }
 
+  /**
+   * Lists the account's on-chain assets.
+   *
+   * This is the direct TronGrid fallback the client uses when the
+   * AssetsController has no data for the account yet. It is one of the two
+   * keyring methods allowed to fetch from the chain; every other asset read
+   * goes through {@link AssetsService} and the AssetsController.
+   *
+   * @param accountId - The id of the account.
+   * @returns The account's asset IDs.
+   */
   async getAccountAssets(accountId: string): Promise<CaipAssetTypeOrId[]> {
     try {
       validateRequest({ accountId }, GetAccountAssetsStruct);
@@ -185,18 +213,12 @@ export class KeyringHandler implements KeyringSnapRpc {
 
       this.#logger.info('Getting account assets', { accountId });
 
-      const assetEntities =
+      const assets =
         await this.#assetsService.fetchAccountAssetsFromTrongrid(account);
 
-      await this.#assetsService.saveMany(assetEntities);
-
-      const result = assetEntities
-        .filter(
-          (asset) =>
-            ESSENTIAL_ASSETS.includes(asset.assetType) ||
-            Number(asset.rawAmount) > 0,
-        )
-        .map((asset) => asset.assetType);
+      const result = assets
+        .filter((asset) => this.#isVisibleAsset(asset))
+        .map((asset) => asset.id);
 
       this.#logger.info('Account assets', { accountId, result });
 
@@ -267,6 +289,18 @@ export class KeyringHandler implements KeyringSnapRpc {
     }
   }
 
+  /**
+   * Returns the account's on-chain balances for the requested assets.
+   *
+   * This is the direct TronGrid fallback the client uses when the
+   * AssetsController has no data for the account yet. It is one of the two
+   * keyring methods allowed to fetch from the chain; every other asset read
+   * goes through {@link AssetsService} and the AssetsController.
+   *
+   * @param accountId - The id of the account.
+   * @param assets - The asset IDs to return balances for.
+   * @returns The account's balances keyed by asset ID.
+   */
   async getAccountBalances(
     accountId: string,
     assets: CaipAssetType[],
@@ -281,22 +315,18 @@ export class KeyringHandler implements KeyringSnapRpc {
       const assetsList =
         await this.#assetsService.fetchAccountAssetsFromTrongrid(account);
 
-      await this.#assetsService.saveMany(assetsList);
-
       const assetsToUse = assetsList
-        .filter((asset) => assets.includes(asset.assetType))
+        .filter((asset) => assets.includes(asset.id))
         // Remove token assets with zero balance
-        .filter(
-          (asset) =>
-            ESSENTIAL_ASSETS.includes(asset.assetType) ||
-            Number(asset.rawAmount) > 0,
-        );
+        .filter((asset) => this.#isVisibleAsset(asset));
 
       const result = assetsToUse.reduce<Record<CaipAssetType, Balance>>(
         (acc, asset) => {
-          acc[asset.assetType] = {
-            unit: asset.symbol,
-            amount: asset.uiAmount,
+          const metadata = readNativeBalanceMetadata(asset);
+          acc[asset.id] = {
+            unit: asset.metadata.symbol,
+            amount: asset.balance.amount,
+            ...(metadata ? { metadata } : {}),
           };
           return acc;
         },

@@ -120,6 +120,7 @@ describe('ConfirmSignTransaction', () => {
       tokenPrices: {} as any,
       tokenPricesFetchStatus: FetchStatus.Fetched,
       fees: [] as any,
+      resources: { energy: '0', bandwidth: '0' },
       feesFetchStatus: FetchStatus.Fetched,
       isInsufficientBalance: false,
       ...overrides,

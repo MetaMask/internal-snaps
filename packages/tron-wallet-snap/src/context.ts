@@ -2,7 +2,6 @@ import {
   AssetsProvider,
   createFetchPolicy,
   InMemoryCache,
-  RemoteFeatureFlagsProvider,
   SecurityAlertsApiClient,
   State,
   StateCache,
@@ -11,7 +10,6 @@ import type {
   AnalyticsService,
   AssetsProviderMessenger,
   IStateManager,
-  RemoteFeatureFlagsProviderMessenger,
 } from '@metamask/snap-networks-utils';
 import { getMessenger } from '@metamask/snaps-sdk';
 
@@ -28,9 +26,6 @@ import { RpcHandler } from './handlers/rpc/rpc';
 import { UserInputHandler } from './handlers/user-input/userInput';
 import { AccountsRepository } from './services/accounts/AccountsRepository';
 import { AccountsService } from './services/accounts/AccountsService';
-import { CoreAssetsAdapter } from './services/assets/adapters/CoreAssetsAdapter';
-import { SnapAssetsAdapter } from './services/assets/adapters/SnapAssetsAdapter';
-import { AssetsRepository } from './services/assets/AssetsRepository';
 import { AssetsService } from './services/assets/AssetsService';
 import { configProvider } from './services/config';
 import { ConfirmationHandler } from './services/confirmation/ConfirmationHandler';
@@ -57,7 +52,7 @@ import logger, { noOpLogger } from './utils/logger';
  *
  * Dependency injection order:
  * 1. Core services (ConfigProvider, State, Connection)
- * 2. Repositories (AssetsRepository, TransactionsRepository, AccountsRepository)
+ * 2. Repositories (TransactionsRepository, AccountsRepository)
  * 3. Business services (AssetsService, TransactionsService, AccountsService)
  * 4. Handlers (CronHandler, KeyringHandler, RpcHandler, UserInputHandler)
  */
@@ -71,7 +66,6 @@ const snapClient = new SnapClient();
 
 // Repositories - depend on State
 const accountsRepository = new AccountsRepository(state);
-const assetsRepository = new AssetsRepository(state);
 const transactionsRepository = new TransactionsRepository(state);
 
 // Clients
@@ -100,9 +94,6 @@ const tokenApiClient = new TokenApiClient(configProvider);
  * Core controllers plumbing
  */
 const coreMessenger = getMessenger<CoreMessenger>();
-const remoteFeatureFlagsProvider = new RemoteFeatureFlagsProvider({
-  messenger: coreMessenger as RemoteFeatureFlagsProviderMessenger,
-});
 const assetsProvider = new AssetsProvider({
   messenger: coreMessenger as AssetsProviderMessenger,
 });
@@ -117,30 +108,13 @@ const securityAlertsHttpClient = new SecurityAlertsApiClient({
   }),
 });
 
-const snapAssetsAdapter = new SnapAssetsAdapter({
-  logger,
-  state,
-  assetsRepository,
-  trongridApiClient,
-  tronHttpClient,
-  priceApiClient,
-  tokenApiClient,
-  snapClient,
-});
-const coreAssetsAdapter = new CoreAssetsAdapter({
-  getAccountAssetByID: assetsProvider.getAccountAssetByID.bind(assetsProvider),
-  getAccountAssetsByIDs:
-    assetsProvider.getAccountAssetsByIDs.bind(assetsProvider),
-  getAccountAssetsByScope:
-    assetsProvider.getAccountAssetsByScope.bind(assetsProvider),
-  getAssets: assetsProvider.getAssets.bind(assetsProvider),
-});
-
 // Business Services
 const assetsService = new AssetsService({
-  snapAdapter: snapAssetsAdapter,
-  coreAdapter: coreAssetsAdapter,
-  remoteFeatureFlagsProvider,
+  logger,
+  assetsProvider,
+  trongridApiClient,
+  tronHttpClient,
+  tokenApiClient,
 });
 
 const transactionsService = new TransactionsService({
@@ -157,7 +131,6 @@ const accountsService = new AccountsService({
   snapClient,
   accountsRepository,
   configProvider,
-  assetsService,
   transactionsService,
 });
 
@@ -209,7 +182,6 @@ const confirmationHandler = new ConfirmationHandler({
   snapClient,
   state,
   tronWebFactory,
-  assetsService,
   feeCalculatorService,
   logger,
   analyticsService,
@@ -286,7 +258,6 @@ export type SnapExecutionContext = {
    * Core messenger plumbing.
    */
   coreMessenger: CoreMessengerClient;
-  remoteFeatureFlagsProvider: RemoteFeatureFlagsProvider;
   assetsProvider: AssetsProvider;
   /**
    * Handlers
@@ -321,7 +292,6 @@ const snapContext: SnapExecutionContext = {
   transactionScanService,
   transactionExpirationRefresherService,
   coreMessenger,
-  remoteFeatureFlagsProvider,
   assetsProvider,
   /**
    * Handlers
