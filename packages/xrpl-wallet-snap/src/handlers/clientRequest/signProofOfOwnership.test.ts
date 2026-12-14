@@ -70,21 +70,18 @@ describe('SignProofOfOwnershipHandler', () => {
   }
 
   it('signs the proof message and returns the signature as 0x-prefixed hex', async () => {
-    const { handler, wallet, resolveAccount, createRequest } = setup();
-    // Response struct requires exactly 64-byte lowercase hex (Wallet.signMessage
-    // is still TODO against that shape, so stub a valid response payload).
-    const hexSignature = 'ab'.repeat(64);
-    vi.spyOn(wallet, 'signMessage').mockReturnValue(hexSignature);
+    const { handler, wallet, resolveAccount, createRequest, buildProofMessage } =
+      setup();
 
     const result = await handler.handle(createRequest());
 
     expect(resolveAccount).toHaveBeenCalledWith(
       expect.objectContaining({ accountId }),
     );
-    expect(wallet.signMessage).toHaveBeenCalled();
-    expect(result).toStrictEqual({
-      signature: `0x${hexSignature}`,
-    });
+    expect(result.signature).toMatch(/^0x[0-9a-f]{128}$/u);
+    expect(result.signature).toBe(
+      `0x${wallet.signMessage(buildProofMessage(), 'hex')}`,
+    );
   });
 
   it('throws if the address in the message does not match the signing account', async () => {

@@ -1,3 +1,5 @@
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { sha512 } from '@noble/hashes/sha512';
 import { verify as xrplVerify } from 'ripple-keypairs';
 import type {
   Transaction as XrplTransaction,
@@ -7,10 +9,34 @@ import type {
 import { bufferToUint8Array } from '../../utils/buffer';
 import {
   createBip44XrplWallet,
+  createEd25519XrplWallet,
   createTestWallet,
 } from './__mocks__/wallet.fixtures';
 import { SignMessageException, SignTransactionException } from './exceptions';
 import { Wallet } from './Wallet';
+
+/**
+ * Verifies a compact secp256k1 message signature the same way XRPL hashes
+ * (SHA-512Half) and {@link Wallet.signMessage} signs.
+ *
+ * @param message - UTF-8 message.
+ * @param signatureHex - Compact 64-byte signature as hex.
+ * @param publicKeyHex - Compressed secp256k1 public key hex.
+ * @returns Whether the signature is valid.
+ */
+function verifyCompactSecp256k1Message(
+  message: string,
+  signatureHex: string,
+  publicKeyHex: string,
+): boolean {
+  const digest = sha512(bufferToUint8Array(message, 'utf8')).subarray(0, 32);
+  return secp256k1.verify(
+    bufferToUint8Array(signatureHex, 'hex'),
+    digest,
+    bufferToUint8Array(publicKeyHex, 'hex'),
+    { prehash: false },
+  );
+}
 
 function createPaymentTransaction(account: string): XrplTransaction {
   return {
@@ -93,16 +119,17 @@ describe('Wallet', () => {
 
   describe('signMessage', () => {
     it.each(['hello xrpl', '', 'こんにちは'])(
-      'returns a hex signature that verifies for %j',
+      'returns a compact secp256k1 hex signature that verifies for %j',
       (message) => {
         const xrplWallet = createBip44XrplWallet(0);
         const wallet = new Wallet(xrplWallet);
         const signatureHex = wallet.signMessage(message);
 
-        expect(signatureHex).toMatch(/^[0-9a-f]+$/iu);
+        // Compact ECDSA is 64 bytes → 128 hex chars (not DER 70–72 bytes).
+        expect(signatureHex).toMatch(/^[0-9a-f]{128}$/iu);
         expect(
-          xrplVerify(
-            bufferToUint8Array(message, 'utf8').toString('hex'),
+          verifyCompactSecp256k1Message(
+            message,
             signatureHex,
             xrplWallet.publicKey,
           ),
@@ -121,6 +148,7 @@ describe('Wallet', () => {
       expect(
         bufferToUint8Array(signatureBase64, 'base64').toString('hex'),
       ).toBe(signatureHex);
+      expect(signatureHex).toHaveLength(128);
     });
 
     it('defaults encoding to hex', () => {
@@ -145,12 +173,24 @@ describe('Wallet', () => {
       const signatureHex = new Wallet(signer).signMessage(message);
 
       expect(
+        verifyCompactSecp256k1Message(message, signatureHex, other.publicKey),
+      ).toBe(false);
+    });
+
+    it('signs ed25519 messages with a 64-byte signature', () => {
+      const xrplWallet = createEd25519XrplWallet(0);
+      const wallet = new Wallet(xrplWallet);
+      const message = 'hello xrpl';
+      const signatureHex = wallet.signMessage(message);
+
+      expect(signatureHex).toMatch(/^[0-9a-f]{128}$/iu);
+      expect(
         xrplVerify(
           bufferToUint8Array(message, 'utf8').toString('hex'),
           signatureHex,
-          other.publicKey,
+          xrplWallet.publicKey,
         ),
-      ).toBe(false);
+      ).toBe(true);
     });
 
     it('throws SignMessageException when signing fails', () => {
