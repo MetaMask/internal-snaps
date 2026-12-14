@@ -1,6 +1,6 @@
 import { getErrorMessage, SnapError } from '@metamask/snaps-sdk';
 import type { Json, JsonRpcError } from '@metamask/utils';
-import { isObject } from '@metamask/utils';
+import { isObject, isValidJson } from '@metamask/utils';
 
 /**
  * The phases of a dApp transaction in which a snap can fail.
@@ -21,13 +21,14 @@ export type FailurePhase = (typeof FailurePhase)[keyof typeof FailurePhase];
  * so it also sees the getter-based `data` of `SnapError` instances.
  *
  * @param error - The error to read the data from.
- * @returns The error's data, or an empty object if it has none.
+ * @returns The error's data, or an empty object if it has no usable data.
  */
 function getExistingData(error: unknown): Record<string, Json> {
   const data = isObject(error) ? error.data : undefined;
-  return isObject(data) && !Array.isArray(data)
-    ? (data as Record<string, Json>)
-    : {};
+  if (!isObject(data) || Array.isArray(data) || !isValidJson(data)) {
+    return {};
+  }
+  return data;
 }
 
 /**

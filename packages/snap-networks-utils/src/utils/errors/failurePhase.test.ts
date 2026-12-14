@@ -74,6 +74,28 @@ describe('withFailurePhase', () => {
     expect(tagged.data).toStrictEqual({ failure_phase: 'confirmation' });
   });
 
+  it('drops error data that is not JSON-serializable', () => {
+    const error = Object.assign(new Error('boom'), {
+      data: { amount: 1n },
+    });
+
+    const tagged = withFailurePhase(error, FailurePhase.Broadcast);
+
+    expect(tagged.message).toBe('boom');
+    expect(tagged.data).toStrictEqual({ failure_phase: 'broadcast' });
+  });
+
+  it('drops circular error data', () => {
+    const data: Record<string, unknown> = { existing: 'kept' };
+    data.self = data;
+    const error = Object.assign(new Error('boom'), { data });
+
+    const tagged = withFailurePhase(error, FailurePhase.Broadcast);
+
+    expect(tagged.message).toBe('boom');
+    expect(tagged.data).toStrictEqual({ failure_phase: 'broadcast' });
+  });
+
   it('converts plain errors to SnapErrors, keeping the message and data', () => {
     const error = Object.assign(new Error('Broadcast failed'), {
       data: { existing: 'kept' },
