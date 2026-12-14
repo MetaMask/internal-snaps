@@ -76,13 +76,18 @@ describe('withFailurePhase', () => {
 
   it('drops error data that is not JSON-serializable', () => {
     const error = Object.assign(new Error('boom'), {
+      code: -32000,
       data: { amount: 1n },
     });
 
-    const tagged = withFailurePhase(error, FailurePhase.Broadcast);
+    const tagged = withFailurePhase(error, FailurePhase.Broadcast, 'X');
 
+    expect(tagged.code).toBe(-32000);
     expect(tagged.message).toBe('boom');
-    expect(tagged.data).toStrictEqual({ failure_phase: 'broadcast' });
+    expect(tagged.data).toStrictEqual({
+      failure_phase: 'broadcast',
+      error_code: 'X',
+    });
   });
 
   it('drops circular error data', () => {
