@@ -23,5 +23,22 @@ describe('hex utilities', () => {
     it('decodes numeric string from hex', () => {
       expect(hexToString('31303035313139')).toBe('1005119');
     });
+
+    it('returns an empty string for empty input', () => {
+      expect(hexToString('')).toBe('');
+      expect(hexToString('0x')).toBe('');
+    });
+
+    it('throws for an odd-length hex string', () => {
+      expect(() => hexToString('abc')).toThrow(
+        'Invalid hex string: odd length',
+      );
+    });
+
+    it('throws when the input contains non-hex characters', () => {
+      expect(() => hexToString('zz')).toThrow(
+        'Invalid hex string: contains non-hex characters',
+      );
+    });
   });
 });

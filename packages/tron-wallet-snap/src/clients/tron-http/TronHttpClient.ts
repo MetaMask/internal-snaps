@@ -212,6 +212,46 @@ export class TronHttpClient {
   }
 
   /**
+   * Get unclaimed staking rewards for an address.
+   * Returns the amount of TRX rewards from voting that can be claimed.
+   *
+   * @see https://developers.tron.network/reference/getreward
+   * @param network - Network to query
+   * @param accountAddress - Account address in base58 format
+   * @returns Promise<number> - Unclaimed rewards in sun (0 if no rewards)
+   */
+  async getReward(network: Network, accountAddress: string): Promise<number> {
+    const client = this.#clients.get(network);
+    if (!client) {
+      throw new Error(`No client configured for network: ${network}`);
+    }
+
+    const { baseUrl, headers } = client;
+    const url = buildUrl({
+      baseUrl,
+      path: '/wallet/getReward',
+    });
+
+    const body = JSON.stringify({
+      address: accountAddress,
+      visible: true,
+    });
+
+    const response = await this.#fetch(network, url, {
+      method: 'POST',
+      headers,
+      body,
+    });
+
+    const rewardResponse: GetRewardResponse = JSON.parse(response.body);
+
+    // Validate response schema
+    assert(rewardResponse, GetRewardResponseStruct);
+
+    return rewardResponse.reward ?? 0;
+  }
+
+  /**
    * Get transaction info by transaction ID from Full Node API
    *
    * @see https://developers.tron.network/reference/gettransactioninfobyid
@@ -427,46 +467,6 @@ export class TronHttpClient {
     assert(contractInfo, ContractInfoStruct);
 
     return contractInfo;
-  }
-
-  /**
-   * Get unclaimed staking rewards for an address.
-   * Returns the amount of TRX rewards from voting that can be claimed.
-   *
-   * @see https://developers.tron.network/reference/getreward
-   * @param network - Network to query
-   * @param accountAddress - Account address in base58 format
-   * @returns Promise<number> - Unclaimed rewards in sun (0 if no rewards)
-   */
-  async getReward(network: Network, accountAddress: string): Promise<number> {
-    const client = this.#clients.get(network);
-    if (!client) {
-      throw new Error(`No client configured for network: ${network}`);
-    }
-
-    const { baseUrl, headers } = client;
-    const url = buildUrl({
-      baseUrl,
-      path: '/wallet/getReward',
-    });
-
-    const body = JSON.stringify({
-      address: accountAddress,
-      visible: true,
-    });
-
-    const response = await this.#fetch(network, url, {
-      method: 'POST',
-      headers,
-      body,
-    });
-
-    const rewardResponse: GetRewardResponse = JSON.parse(response.body);
-
-    // Validate response schema
-    assert(rewardResponse, GetRewardResponseStruct);
-
-    return rewardResponse.reward ?? 0;
   }
 
   async #fetch(

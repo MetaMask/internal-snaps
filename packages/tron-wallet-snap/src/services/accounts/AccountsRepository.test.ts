@@ -16,7 +16,6 @@ function createEmptyState(
 ): InMemoryState<UnencryptedStateValue> {
   return new InMemoryState<UnencryptedStateValue>({
     keyringAccounts,
-    assets: {},
     transactions: {},
     mapInterfaceNameToId: {},
   });
@@ -217,5 +216,25 @@ describe('AccountsRepository', () => {
 
     expect(result.id).toBe('existing-0');
     expect(await repository.getAll()).toHaveLength(1);
+  });
+
+  it('findById returns the matching account or null', async () => {
+    const account = createTestAccount({ id: 'find-me' });
+    const repository = new AccountsRepository(
+      createEmptyState({ [account.id]: account }),
+    );
+
+    expect(await repository.findById('find-me')).toStrictEqual(account);
+    expect(await repository.findById('missing')).toBeNull();
+  });
+
+  it('findByAddress returns the matching account or null', async () => {
+    const account = createTestAccount({ id: 'find-me', address: 'TAddress0' });
+    const repository = new AccountsRepository(
+      createEmptyState({ [account.id]: account }),
+    );
+
+    expect(await repository.findByAddress('TAddress0')).toStrictEqual(account);
+    expect(await repository.findByAddress('TMissing')).toBeNull();
   });
 });
