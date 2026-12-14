@@ -57,9 +57,8 @@ export class SignProofOfOwnershipHandler
    *
    * @param request - The JSON-RPC request containing `accountId`, `message`,
    * and coerced `address`.
-   * @returns `{ signature }` — 64-byte secp256k1 signature as hex
+   * @returns `{ signature }` — 64-byte secp256k1 compact signature as hex
    * (128 chars) with a leading `0x` (prefix not included in the 64 bytes).
-   * Signing itself is still TODO on {@link Wallet.signMessage}.
    * @throws {InvalidParamsError} If the address in the message does not match
    * the signing account.
    */
