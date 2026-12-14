@@ -124,19 +124,28 @@ export class TransactionScanService extends BaseTransactionScanService {
 
       const scan = this.#mapScan(result, options);
 
-      await this.trackScanCompleted(
-        { origin, scope, accountType: account?.type },
-        scan,
-      );
+      // Only a requested security validation is a security scan. A
+      // simulation-only request must not be reported as one.
+      if (options.includes('validation')) {
+        await this.trackScanCompleted(
+          { origin, scope, accountType: account?.type },
+          scan,
+        );
+      }
 
       return scan;
     } catch (error) {
       this.logger.error(error);
 
-      await Promise.all([
-        this.trackError(error),
-        this.trackScanFailed({ origin, scope, accountType: account?.type }),
-      ]);
+      await this.trackError(error);
+
+      if (options.includes('validation')) {
+        await this.trackScanFailed({
+          origin,
+          scope,
+          accountType: account?.type,
+        });
+      }
 
       return null;
     }
