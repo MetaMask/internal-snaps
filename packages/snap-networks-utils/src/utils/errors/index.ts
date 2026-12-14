@@ -7,6 +7,7 @@ export {
   getUnreportedSyncFailures,
 } from './syncError';
 export type { AccountSyncFailure } from './syncError';
+export { FailurePhase, withFailurePhase } from './failurePhase';
 export { createWithCatchAndThrowSnapError, normalizeError } from './errors';
 export { stringifyReason } from './stringifyReason';
 export { isSnapRpcError } from './snapRpcError';

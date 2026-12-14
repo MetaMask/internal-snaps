@@ -152,6 +152,7 @@ export {
   createSnapErrorHandling,
   createTrackError,
   createWithCatchAndThrowSnapError,
+  FailurePhase,
   formatAccountSyncFailures,
   getSyncFailuresFromSettledResult,
   getUnreportedSyncFailures,
@@ -160,6 +161,7 @@ export {
   normalizeError,
   stringifyReason,
   SynchronizationError,
+  withFailurePhase,
 } from './utils/errors';
 export { InFlightCoalescer } from './utils/dedupe/InFlightCoalescer';
 export {
