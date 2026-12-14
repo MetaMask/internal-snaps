@@ -1,3 +1,4 @@
+import type { CaipAssetType } from '@metamask/utils';
 import { parseCaipAssetType } from '@metamask/utils';
 
 import type {
@@ -56,7 +57,7 @@ export function isLpTokenAssetId(assetId: string): boolean {
     return false;
   }
   try {
-    const { assetReference } = parseCaipAssetType(assetId);
+    const { assetReference } = parseCaipAssetType(assetId as CaipAssetType);
     const { assetCode } = parseIouAssetCodeIssuer(assetReference);
     return isLpTokenCurrencyCode(assetCode);
   } catch {
