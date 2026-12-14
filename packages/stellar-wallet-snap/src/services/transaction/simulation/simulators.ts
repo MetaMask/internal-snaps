@@ -550,6 +550,10 @@ export class ChangeTrustOPSimulator implements OperationSimulator {
 
     // if it is adding a new trustline, verify if the source has enough balance to cover the base reserve
     if (sourceTrustline === undefined) {
+      // A sponsored trustline's reserve is paid by the sponsor, so the source needs no spendable reserve.
+      if (ctx.sponsorId !== undefined) {
+        return;
+      }
       const spendable = getSpendableNative(source);
       const reserve = new BigNumber(BASE_RESERVE_STROOPS);
       if (spendable.isLessThan(reserve)) {
@@ -593,15 +597,19 @@ export class ChangeTrustOPSimulator implements OperationSimulator {
     // if it is adding a new trustline, we need to update the source account subentry for spendable balance calculation:
     // - increase the subentry count by 1
     if (sourceTrustline === undefined) {
+      const isSponsored = ctx.sponsorId !== undefined;
       source.trustlines.set(assetId, {
         balance: new BigNumber(0),
         limit: trustlineLimit,
         // assume we always authorize the trustline for source account.
         authorized: true,
-        // assume we only support enable the trustline for source account, but not sponsor to other accounts
-        sponsored: false,
+        // sponsored by the sandwich sponsor; the source account never sponsors other accounts.
+        sponsored: isSponsored,
       });
       source.subentryCount += 1;
+      if (isSponsored) {
+        source.numSponsored += 1;
+      }
       return;
     }
 
@@ -696,5 +704,20 @@ export class InvokeHostFunctionOPSimulator implements OperationSimulator {
   apply(_ctx: ApplyContext, _op: Operation.InvokeHostFunction): void {
     // InvokeHostFunction is a single operation transaction,
     // hence we don't need to apply any balance or trustline effects for Soroban invoke during simulation.
+  }
+}
+
+/**
+ * Sandwich markers (`BeginSponsoringFutureReserves` / `EndSponsoringFutureReserves`) do not move
+ * balances themselves. Their effect is carried by {@link ApplyContext.sponsorId} on the operations
+ * inside the sandwich, which the simulator resolves before running the stack.
+ */
+export class SponsorshipMarkerOPSimulator implements OperationSimulator {
+  validate(): void {
+    // no-op: well-formedness is checked when the sandwich is resolved
+  }
+
+  apply(): void {
+    // no-op: state is changed by the sponsored operations
   }
 }

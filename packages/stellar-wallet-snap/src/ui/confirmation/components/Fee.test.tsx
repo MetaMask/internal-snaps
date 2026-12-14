@@ -1,3 +1,4 @@
+import { AppConfig } from '../../../config';
 import { formatFiat, tokenToFiat } from '../../../utils';
 import { defaultPreferences as preferences } from '../__fixtures__/confirmation.fixtures';
 import type { FeeData } from '../api';
@@ -24,6 +25,18 @@ const render = (props: Partial<Parameters<typeof FeeRow>[0]> = {}): string =>
   );
 
 describe('FeeRow', () => {
+  const sponsorship = AppConfig.sponsorship as { gasEnabled: boolean };
+  const originalGasEnabled = sponsorship.gasEnabled;
+
+  beforeEach(() => {
+    // The local .env may enable gas sponsorship; these tests cover the classic display.
+    sponsorship.gasEnabled = false;
+  });
+
+  afterEach(() => {
+    sponsorship.gasEnabled = originalGasEnabled;
+  });
+
   it('renders the fiat value before the fee with the XLM icon', () => {
     const serialized = render();
 
@@ -50,5 +63,18 @@ describe('FeeRow', () => {
     expect(serialized).not.toContain(fiat);
     expect(serialized).not.toContain('"type":"Skeleton"');
     expect(serialized).toContain('"children":"0.00001 XLM"');
+  });
+
+  describe('when gas sponsorship is enabled', () => {
+    beforeEach(() => {
+      sponsorship.gasEnabled = true;
+    });
+
+    it('shows "Sponsored by MetaMask" instead of the fee amount', () => {
+      const serialized = render();
+
+      expect(serialized).toContain('Sponsored by MetaMask');
+      expect(serialized).not.toContain('0.00001 XLM');
+    });
   });
 });

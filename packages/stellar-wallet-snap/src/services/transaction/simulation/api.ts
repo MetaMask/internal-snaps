@@ -56,6 +56,11 @@ export type ApplyContext = {
   txSource: string;
   scope: KnownCaip2ChainId;
   opIndex: number;
+  /**
+   * Sponsor account when this operation's source is inside a sponsorship sandwich
+   * (`BeginSponsoringFutureReserves` … `EndSponsoringFutureReserves`); `undefined` otherwise.
+   */
+  sponsorId?: string;
 };
 
 /** Extends {@link ApplyContext} with the envelope (e.g. memo checks on payment validation). */

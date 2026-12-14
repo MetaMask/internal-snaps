@@ -27,6 +27,8 @@ import {
   InvokeHostFunctionOPSimulator,
   PathPaymentOPSimulator,
   PaymentOPSimulator,
+  SponsorshipMarkerOPSimulator,
+  effectiveSource,
   getSpendableNative,
   getAccount,
 } from './simulation';
@@ -47,7 +49,9 @@ type SupportedOPType =
   | Operation.PathPaymentStrictSend
   | Operation.CreateAccount
   | Operation.ChangeTrust
-  | Operation.InvokeHostFunction;
+  | Operation.InvokeHostFunction
+  | Operation.BeginSponsoringFutureReserves
+  | Operation.EndSponsoringFutureReserves;
 
 /**
  * Stellar operation kinds used when validating or simulating transactions.
@@ -58,6 +62,8 @@ export const SupportedOperations = {
   CreateAccount: 'createAccount',
   ChangeTrust: 'changeTrust',
   InvokeHostFunction: 'invokeHostFunction',
+  BeginSponsoringFutureReserves: 'beginSponsoringFutureReserves',
+  EndSponsoringFutureReserves: 'endSponsoringFutureReserves',
 } as const;
 
 export type SupportedOperations =
@@ -90,6 +96,8 @@ export class TransactionSimulator {
       createAccount: new CreateAccountOPSimulator(),
       changeTrust: new ChangeTrustOPSimulator(),
       invokeHostFunction: new InvokeHostFunctionOPSimulator(),
+      beginSponsoringFutureReserves: new SponsorshipMarkerOPSimulator(),
+      endSponsoringFutureReserves: new SponsorshipMarkerOPSimulator(),
     };
   }
 
@@ -153,6 +161,8 @@ export class TransactionSimulator {
       fee,
     });
 
+    const sponsorIds = this.#resolveSponsorIds(operations, txSource);
+
     return operations.reduce<SimulationState[]>(
       (stack, op, opIndex) => {
         const beforeState = stack[stack.length - 1];
@@ -164,6 +174,7 @@ export class TransactionSimulator {
 
         // Each stack entry is an independent snapshot: we clone before apply.
         const state = this.#cloneSimulationState(beforeState);
+        const sponsorId = sponsorIds[opIndex];
         this.#validateOP({
           op,
           opIndex,
@@ -173,8 +184,9 @@ export class TransactionSimulator {
           operations,
           transaction,
           skipExceptions,
+          sponsorId,
         });
-        this.#applyOP({ op, state, txSource, scope, opIndex });
+        this.#applyOP({ op, state, txSource, scope, opIndex, sponsorId });
         stack.push(state);
         return stack;
       },
@@ -212,6 +224,8 @@ export class TransactionSimulator {
       this.#assertSupportedOP(op, supportedOPTypeSet);
       this.#assertExpectedOP(op, expectedOPTypeSet);
     }
+    // Throws on malformed sandwiches (unclosed, nested, or mismatched End).
+    this.#resolveSponsorIds(ops, transaction.sourceAccount);
   }
 
   #buildInitialState(
@@ -286,6 +300,10 @@ export class TransactionSimulator {
     if (operationType === null) {
       throw new UnsupportedOperationTypeException(op.type);
     }
+    // Sandwich markers are allowed alongside any expected operation type.
+    if (this.#isSponsorshipMarker(operationType)) {
+      return;
+    }
     if (types.size > 0 && !types.has(operationType)) {
       throw new TransactionValidationException(
         `Unexpected operation type ${op.type}, expected one of: ${Array.from(types).join(', ')}`,
@@ -337,6 +355,7 @@ export class TransactionSimulator {
     operations: readonly OperationRecord[];
     transaction: Transaction;
     skipExceptions?: readonly AnyErrorConstructor[];
+    sponsorId?: string;
   }): void {
     const {
       op,
@@ -347,6 +366,7 @@ export class TransactionSimulator {
       operations,
       transaction,
       skipExceptions,
+      sponsorId,
     } = params;
     const operationType = this.#getSupportedOperationType(op);
 
@@ -358,6 +378,7 @@ export class TransactionSimulator {
         opIndex,
         transaction,
         skipExceptions,
+        sponsorId,
       },
       op,
       operations,
@@ -370,12 +391,13 @@ export class TransactionSimulator {
     txSource: string;
     scope: KnownCaip2ChainId;
     opIndex: number;
+    sponsorId?: string;
   }): SimulationState {
-    const { op, state, txSource, scope, opIndex } = params;
+    const { op, state, txSource, scope, opIndex, sponsorId } = params;
     const operationType = this.#getSupportedOperationType(op);
     // the state will pass by reference, so the changes will be reflected in the original state
     this.#operationSimulator[operationType].apply(
-      { state, txSource, scope, opIndex },
+      { state, txSource, scope, opIndex, sponsorId },
       op,
     );
     // return the state after the operation is applied
@@ -432,6 +454,72 @@ export class TransactionSimulator {
     return operationType;
   }
 
+  #isSponsorshipMarker(operationType: SupportedOperations): boolean {
+    return (
+      operationType === SupportedOperations.BeginSponsoringFutureReserves ||
+      operationType === SupportedOperations.EndSponsoringFutureReserves
+    );
+  }
+
+  /**
+   * Maps each operation index to the sponsor of its source account when it sits inside a
+   * sponsorship sandwich, otherwise `undefined`.
+   *
+   * @param operations - Operations in envelope order.
+   * @param txSource - The transaction source account.
+   * @returns Sponsor account per operation index.
+   * @throws {TransactionValidationException} When a sandwich is nested, unclosed, or its End does not match its Begin.
+   */
+  #resolveSponsorIds(
+    operations: readonly OperationRecord[],
+    txSource: string,
+  ): (string | undefined)[] {
+    let open: { sponsorId: string; sponsoredId: string } | undefined;
+    const sponsorIds: (string | undefined)[] = [];
+
+    for (const op of operations) {
+      const source = effectiveSource(op, txSource);
+      const operationType = this.#supportedOperationType(op);
+
+      if (operationType === SupportedOperations.BeginSponsoringFutureReserves) {
+        if (open !== undefined) {
+          throw new TransactionValidationException(
+            'Nested sponsorship sandwiches are not supported',
+          );
+        }
+        open = {
+          sponsorId: source,
+          sponsoredId: (op as Operation.BeginSponsoringFutureReserves)
+            .sponsoredId,
+        };
+        sponsorIds.push(undefined);
+        continue;
+      }
+
+      if (operationType === SupportedOperations.EndSponsoringFutureReserves) {
+        if (open === undefined || open.sponsoredId !== source) {
+          throw new TransactionValidationException(
+            'EndSponsoringFutureReserves does not match an open BeginSponsoringFutureReserves',
+          );
+        }
+        open = undefined;
+        sponsorIds.push(undefined);
+        continue;
+      }
+
+      sponsorIds.push(
+        open?.sponsoredId === source ? open.sponsorId : undefined,
+      );
+    }
+
+    if (open !== undefined) {
+      throw new TransactionValidationException(
+        'BeginSponsoringFutureReserves is missing its EndSponsoringFutureReserves',
+      );
+    }
+    return sponsorIds;
+  }
+
   #supportedOperationType(op: OperationRecord): SupportedOperations | null {
     if (op.type === SupportedOperations.Payment) {
       return SupportedOperations.Payment;
@@ -450,6 +538,12 @@ export class TransactionSimulator {
     }
     if (op.type === SupportedOperations.InvokeHostFunction) {
       return SupportedOperations.InvokeHostFunction;
+    }
+    if (op.type === SupportedOperations.BeginSponsoringFutureReserves) {
+      return SupportedOperations.BeginSponsoringFutureReserves;
+    }
+    if (op.type === SupportedOperations.EndSponsoringFutureReserves) {
+      return SupportedOperations.EndSponsoringFutureReserves;
     }
     return null;
   }

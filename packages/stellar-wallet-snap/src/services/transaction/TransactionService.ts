@@ -8,6 +8,7 @@ import type {
   KnownCaip19Slip44Id,
   KnownCaip2ChainId,
 } from '../../api';
+import { AppConfig } from '../../config';
 import { isSep41Id, isSlip44Id, trackError } from '../../utils';
 import type { AnyErrorConstructor } from '../../utils';
 import type { AccountService } from '../account';
@@ -18,6 +19,7 @@ import {
   TransactionRetryableException,
 } from '../network/exceptions';
 import type { OnChainAccount } from '../on-chain-account/OnChainAccount';
+import { RelayClient } from '../relay';
 import type { ActivatedAccountPair } from '../sync/api';
 import type { Wallet } from '../wallet';
 import {
@@ -56,24 +58,30 @@ export class TransactionService {
 
   readonly #transactionSynchronizeService: TransactionSynchronizeService;
 
+  readonly #relayClient: RelayClient;
+
   constructor({
     logger,
     transactionRepository,
     networkService,
     transactionBuilder,
     accountService,
+    relayClient,
   }: {
     logger: Logger;
     transactionRepository: TransactionRepository;
     networkService: NetworkService;
     transactionBuilder: TransactionBuilder;
     accountService: AccountService;
+    relayClient?: RelayClient;
   }) {
     this.#logger = logger.withPrefix('[🧾 TransactionService]');
     this.#transactionRepository = transactionRepository;
     this.#networkService = networkService;
     this.#transactionBuilder = transactionBuilder;
     this.#keyringTransactionBuilder = new KeyringTransactionBuilder();
+    this.#relayClient =
+      relayClient ?? new RelayClient({ url: AppConfig.sponsorship.relayUrl });
     const transactionMapper = new TransactionMapper({
       keyringTransactionBuilder: this.#keyringTransactionBuilder,
       logger,
@@ -669,6 +677,18 @@ export class TransactionService {
     assertTransactionScope(templateTransaction, scope);
 
     const pollTransaction = params.pollTransaction ?? false;
+
+    // DEV-ONLY sponsored mode: the user-signed envelope is handed to the relay, which fee-bumps it and
+    // submits it. The relay does not rebuild the envelope, so no txBadSeq retry happens here.
+    if (AppConfig.sponsorship.gasEnabled) {
+      const hash = await this.#relayClient.submitTransaction({
+        transactionXdr: templateTransaction.getRaw().toXDR(),
+        scope,
+      });
+      return pollTransaction
+        ? this.#networkService.pollTransaction(hash, scope)
+        : hash;
+    }
 
     const sendOnce = async (transaction: Transaction): Promise<string> =>
       this.#networkService.send({

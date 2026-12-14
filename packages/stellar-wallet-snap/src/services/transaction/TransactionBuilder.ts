@@ -77,9 +77,19 @@ export class TransactionBuilder {
       if (limit !== undefined) {
         operationOpt.limit = limit;
       }
+      const changeTrustOp = Operation.changeTrust(operationOpt);
+      // Removing a trustline (limit 0) never creates a reserve, so only additions are sponsored.
+      const isAddingTrustline = limit !== '0';
+      const operations =
+        AppConfig.sponsorship.trustlinesEnabled && isAddingTrustline
+          ? this.#wrapInSponsorship({
+              sponsoredId: onChainAccount.accountId,
+              operations: [changeTrustOp],
+            })
+          : [changeTrustOp];
       return this.#buildTransaction({
         onChainAccount,
-        operations: [Operation.changeTrust(operationOpt)],
+        operations,
         timeout: this.#getTimeout(),
         scope,
         fee: baseFee,
@@ -202,14 +212,17 @@ export class TransactionBuilder {
     const { amount, baseFee, scope, onChainAccount, destination, memo } =
       params;
 
+    const createAccountOp = Operation.createAccount({
+      startingBalance: amount.toString(),
+      destination,
+    });
+
+    // Account creation is never sandwiched here: sponsoring a new account needs its key to sign
+    // EndSponsoringFutureReserves, and an external recipient's key is not held by the Snap. The
+    // send falls back to a plain CreateAccount, where the sent XLM funds the account's reserve.
     return this.#buildTransaction({
       onChainAccount,
-      operations: [
-        Operation.createAccount({
-          startingBalance: amount.toString(),
-          destination,
-        }),
-      ],
+      operations: [createAccountOp],
       timeout: this.#getTimeout(),
       scope,
       fee: baseFee,
@@ -362,6 +375,44 @@ export class TransactionBuilder {
         }),
       );
     }
+  }
+
+  /**
+   * Wraps operations in a sponsorship sandwich: BeginSponsoringFutureReserves (sourced by the
+   * sponsor), the operations, then EndSponsoringFutureReserves (sourced by the sponsored account).
+   *
+   * Stellar requires BOTH the sponsor and the sponsored account to sign a sandwich. The sponsor
+   * signature is added by the relay after the user signs; see `TransactionService.sendTransaction`.
+   *
+   * @param params - Options object.
+   * @param params.sponsoredId - The account whose reserves the sponsor pays for.
+   * @param params.operations - The operations to sandwich.
+   * @returns The full operation list including the begin/end markers.
+   * @throws {TransactionBuilderException} When no sponsor account is configured.
+   */
+  #wrapInSponsorship({
+    sponsoredId,
+    operations,
+  }: {
+    sponsoredId: string;
+    operations: xdr.Operation[];
+  }): xdr.Operation[] {
+    const sponsorId = AppConfig.sponsorship.sponsorAccountId;
+    if (sponsorId.length === 0) {
+      throw new TransactionBuilderException(
+        'Sponsored mode is enabled but no sponsor account is configured (STELLAR_SPONSOR_ACCOUNT_ID)',
+      );
+    }
+    return [
+      Operation.beginSponsoringFutureReserves({
+        sponsoredId,
+        source: sponsorId,
+      }),
+      ...operations,
+      Operation.endSponsoringFutureReserves({
+        source: sponsoredId,
+      }),
+    ];
   }
 
   #buildTransaction({
