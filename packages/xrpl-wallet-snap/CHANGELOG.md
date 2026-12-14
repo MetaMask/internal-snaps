@@ -7,4 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Stop retrying missing XRPL track-cron txs once `LastLedgerSequence` has passed or max attempts are exhausted; Batch settlement continues to roll up inner legs via `fetchTransaction`
+
 [Unreleased]: https://github.com/MetaMask/internal-snaps/

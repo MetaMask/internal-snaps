@@ -1,4 +1,4 @@
-import type { TransactionStatus, TransactionType } from '@metamask/keyring-api';
+import { TransactionStatus, type TransactionType } from '@metamask/keyring-api';
 import {
   DEFAULT_METAMASK_ORIGIN,
   Duration,
@@ -32,6 +32,12 @@ import { SyncAccountsHandler } from './syncAccounts';
  * via {@link TransactionService.fetchTransaction}, reschedules via `scheduleBackgroundEvent`
  * when the tx is not found yet or the request fails, then schedules account sync when the
  * status is terminal (confirmed or failed).
+ *
+ * Batch outers are settled by {@link TransactionService.fetchTransaction}, which rolls up
+ * inner-leg lookups (hash from `RawTransaction`, `ParentBatchID`, same ledger / `searched_all`).
+ *
+ * Outer `txnNotFound` retries until {@link TrackTransactionParams.lastLedgerSequence} has
+ * passed on the validated ledger (expired → Failed), or until max reschedules.
  */
 export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransactionJsonRpcRequest> {
   static async scheduleBackgroundEvent(
@@ -85,6 +91,7 @@ export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransaction
       accountIdsOrAddresses,
       attempt = 0,
       transactionType,
+      lastLedgerSequence,
     } = request.params;
 
     this.logger.debug('Tracking transaction', {
@@ -95,6 +102,7 @@ export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransaction
 
     try {
       // fetchTransaction throws TransactionNotFoundException until rippled has the tx.
+      // For Batch, status already includes inner-leg rollup when the outer is validated.
       const transaction = await this.#transactionService.fetchTransaction(
         txId,
         scope,
@@ -119,26 +127,62 @@ export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransaction
             attempt,
           },
         );
-        await this.#rescheduleWhenNotFound({
+        await this.#rescheduleOrFail({
           txId,
           scope,
           accountIdsOrAddresses,
           attempt,
           transactionType,
+          lastLedgerSequence,
         });
       }
     } catch (error: unknown) {
-      // Reschedule when the transaction is not found or the network request fails.
-      if (
-        error instanceof TransactionNotFoundException ||
-        error instanceof NetworkServiceException
-      ) {
-        await this.#rescheduleWhenNotFound({
+      if (error instanceof TransactionNotFoundException) {
+        if (
+          lastLedgerSequence !== undefined &&
+          (await this.#transactionService.hasPassedLastLedgerSequence(
+            scope,
+            lastLedgerSequence,
+          ))
+        ) {
+          this.logger.warn(
+            'Transaction missing after LastLedgerSequence; treating as failed',
+            {
+              txId,
+              scope,
+              lastLedgerSequence,
+              attempt,
+            },
+          );
+          await this.#synchronize(
+            scope,
+            accountIdsOrAddresses,
+            transactionType,
+            TransactionStatus.Failed,
+          );
+          return;
+        }
+
+        await this.#rescheduleOrFail({
           txId,
           scope,
           accountIdsOrAddresses,
           attempt,
           transactionType,
+          lastLedgerSequence,
+        });
+        return;
+      }
+
+      // Reschedule when the network request fails (transient).
+      if (error instanceof NetworkServiceException) {
+        await this.#rescheduleOrFail({
+          txId,
+          scope,
+          accountIdsOrAddresses,
+          attempt,
+          transactionType,
+          lastLedgerSequence,
         });
         return;
       }
@@ -155,22 +199,19 @@ export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransaction
   }
 
   /**
-   * Reschedules the track job when rippled has not returned the tx yet and budget remains.
+   * Reschedules the track job when settlement is still unknown and budget remains.
+   * After max attempts, finalizes as Failed so pending settlement does not hang.
    *
    * @param params - Inputs for the follow-up background event.
-   * @param params.txId - Transaction hash to keep tracking.
-   * @param params.scope - CAIP-2 chain id for the network.
-   * @param params.accountIdsOrAddresses - Sender account id and optional receiver address passed through to settlement.
-   * @param params.attempt - Current track cron attempt (matches serialized `attempt` param).
-   * @param params.transactionType - Classification resolved at submit time, forwarded when present.
    */
-  async #rescheduleWhenNotFound(params: TrackTransactionParams): Promise<void> {
+  async #rescheduleOrFail(params: TrackTransactionParams): Promise<void> {
     const {
       txId,
       scope,
       attempt = 0,
       accountIdsOrAddresses,
       transactionType,
+      lastLedgerSequence,
     } = params;
     const maxReschedules = AppConfig.transaction.trackTransactionMaxReschedules;
 
@@ -189,18 +230,28 @@ export class TrackTransactionHandler extends CronjobBaseHandler<TrackTransaction
           accountIdsOrAddresses,
           attempt: attempt + 1,
           ...(transactionType === undefined ? {} : { transactionType }),
+          ...(lastLedgerSequence === undefined ? {} : { lastLedgerSequence }),
         },
         Duration.TwoSeconds,
       );
       return;
     }
 
-    this.logger.warn('Max tracking attempts reached', {
-      txId,
+    this.logger.warn(
+      'Max tracking attempts reached; treating transaction as failed',
+      {
+        txId,
+        scope,
+        attempt,
+        maxReschedules,
+      },
+    );
+    await this.#synchronize(
       scope,
-      attempt,
-      maxReschedules,
-    });
+      accountIdsOrAddresses,
+      transactionType,
+      TransactionStatus.Failed,
+    );
   }
 
   /**

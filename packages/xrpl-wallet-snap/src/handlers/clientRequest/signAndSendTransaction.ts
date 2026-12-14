@@ -148,12 +148,16 @@ export class SignAndSendTransactionHandler extends BaseClientRequestHandler<
     });
 
     // Submission already succeeded; a scheduling failure must not trigger a resend.
+    const lastLedgerSequence = transaction.getRaw().LastLedgerSequence;
     try {
       await TrackTransactionHandler.scheduleBackgroundEvent({
         scope,
         txId: transactionHash,
         accountIdsOrAddresses: [account.id],
         transactionType,
+        ...(typeof lastLedgerSequence === 'number'
+          ? { lastLedgerSequence }
+          : {}),
       });
     } catch (error) {
       this.logger.warn('Failed to schedule XRPL transaction tracking', {

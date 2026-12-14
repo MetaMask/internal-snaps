@@ -718,6 +718,22 @@ describe('TransactionService', () => {
     expect(getBaseFee).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [1001, 1000, true],
+    [1000, 1000, false],
+    [999, 1000, false],
+  ])(
+    'detects LastLedgerSequence expiry (validated=%s, bound=%s)',
+    async (validatedLedger, lastLedgerSequence, expired) => {
+      fetchValidatedLedgerIndex.mockResolvedValueOnce(validatedLedger);
+
+      await expect(
+        service.hasPassedLastLedgerSequence(scope, lastLedgerSequence),
+      ).resolves.toBe(expired);
+      expect(fetchValidatedLedgerIndex).toHaveBeenCalledWith(scope);
+    },
+  );
+
   it('maps a validated ledger result when fetching a transaction', async () => {
     fetchTransaction.mockResolvedValue({
       status: 'success',

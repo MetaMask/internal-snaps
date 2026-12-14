@@ -851,7 +851,30 @@ export class TransactionService {
   }
 
   /**
+   * Whether a still-missing submitted transaction can no longer validate.
+   *
+   * Per XRPL reliable submission: once the validated ledger index is greater
+   * than the transaction's `LastLedgerSequence`, the hash will never appear.
+   *
+   * @param scope - CAIP-2 network.
+   * @param lastLedgerSequence - Submit-time `LastLedgerSequence` bound.
+   * @returns `true` when the validated ledger has passed the bound.
+   */
+  async hasPassedLastLedgerSequence(
+    scope: KnownCaip2ChainId,
+    lastLedgerSequence: number,
+  ): Promise<boolean> {
+    const ledgerIndex =
+      await this.#networkService.fetchValidatedLedgerIndex(scope);
+    return ledgerIndex > lastLedgerSequence;
+  }
+
+  /**
    * Looks up a transaction by hash on rippled.
+   *
+   * For a validated outer `Batch`, also fetches each inner leg (hash from
+   * `RawTransaction`) in the outer ledger and rolls up Confirmed / Failed /
+   * Submitted — outer `tesSUCCESS` alone is not settlement.
    *
    * @param txId - XRPL transaction hash.
    * @param scope - CAIP-2 network.

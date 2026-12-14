@@ -269,6 +269,21 @@ describe('Cronjob API structs', () => {
       expect(value.params.transactionType).toBe(TransactionType.Send);
     });
 
+    it('accepts lastLedgerSequence for expiry-aware tracking', () => {
+      const value = {
+        ...jsonRpcBase,
+        method: BackgroundEventMethod.TrackTransaction,
+        params: {
+          txId,
+          scope: KnownCaip2ChainId.Mainnet,
+          accountIdsOrAddresses: [senderAccountId],
+          lastLedgerSequence: 1_000_042,
+        },
+      };
+      assert(value, TrackTransactionJsonRpcRequestStruct);
+      expect(value.params.lastLedgerSequence).toBe(1_000_042);
+    });
+
     it('rejects invalid accountIdsOrAddresses values', () => {
       expect(() =>
         assert(
