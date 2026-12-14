@@ -9,6 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Block XRPL AMM LP tokens (`0x03`-prefixed 160-bit currencies) from caller IOU inputs and from balances returned to the client ([WPN-2684](https://consensyssoftware.atlassian.net/browse/WPN-2684))
+- Block XRPL AMM LP tokens (`0x03`-prefixed 160-bit currencies) from caller IOU inputs and from balances returned to the client ([#779](https://github.com/MetaMask/internal-snaps/pull/779))
 
 [Unreleased]: https://github.com/MetaMask/internal-snaps/
