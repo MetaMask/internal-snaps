@@ -83,10 +83,11 @@ describe('SignProofOfOwnershipHandler', () => {
     expect(resolveAccount).toHaveBeenCalledWith(
       expect.objectContaining({ accountId }),
     );
-    expect(result.signature).toMatch(/^0x[0-9a-f]{128}$/u);
-    expect(result.signature).toBe(
-      `0x${wallet.signMessage(buildProofMessage(), 'hex')}`,
-    );
+    const expectedSignature = `0x${wallet.signMessage(buildProofMessage(), 'hex')}`;
+    expect(expectedSignature).toMatch(/^0x[0-9a-f]{128}$/u);
+    expect(result).toStrictEqual({
+      signature: expectedSignature,
+    });
   });
 
   it('throws if the address in the message does not match the signing account', async () => {
