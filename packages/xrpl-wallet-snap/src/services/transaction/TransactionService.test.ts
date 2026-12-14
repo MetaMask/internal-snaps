@@ -727,9 +727,11 @@ describe('TransactionService', () => {
     async (validatedLedger, lastLedgerSequence, expired) => {
       fetchValidatedLedgerIndex.mockResolvedValueOnce(validatedLedger);
 
-      await expect(
-        service.hasPassedLastLedgerSequence(scope, lastLedgerSequence),
-      ).resolves.toBe(expired);
+      const result = await service.hasPassedLastLedgerSequence(
+        scope,
+        lastLedgerSequence,
+      );
+      expect(result).toStrictEqual(expired);
       expect(fetchValidatedLedgerIndex).toHaveBeenCalledWith(scope);
     },
   );

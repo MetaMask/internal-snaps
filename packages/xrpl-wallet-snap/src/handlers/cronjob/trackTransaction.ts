@@ -1,4 +1,5 @@
-import { TransactionStatus, type TransactionType } from '@metamask/keyring-api';
+import { TransactionStatus } from '@metamask/keyring-api';
+import type { TransactionType } from '@metamask/keyring-api';
 import {
   DEFAULT_METAMASK_ORIGIN,
   Duration,
