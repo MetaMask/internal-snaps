@@ -70,8 +70,13 @@ describe('SignProofOfOwnershipHandler', () => {
   }
 
   it('signs the proof message and returns the signature as 0x-prefixed hex', async () => {
-    const { handler, wallet, resolveAccount, createRequest, buildProofMessage } =
-      setup();
+    const {
+      handler,
+      wallet,
+      resolveAccount,
+      createRequest,
+      buildProofMessage,
+    } = setup();
 
     const result = await handler.handle(createRequest());
 

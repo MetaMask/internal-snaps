@@ -9,6 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Return secp256k1 message signatures in compact form (64 bytes / 128 hex) instead of DER ([WPN-2739](https://consensyssoftware.atlassian.net/browse/WPN-2739))
+- Return secp256k1 message signatures in compact form (64 bytes / 128 hex) instead of DER ([#788](https://github.com/MetaMask/internal-snaps/pull/788))
 
 [Unreleased]: https://github.com/MetaMask/internal-snaps/
