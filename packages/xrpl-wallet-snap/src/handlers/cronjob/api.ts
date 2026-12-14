@@ -22,6 +22,7 @@ import type { Json, JsonRpcRequest } from '@metamask/utils';
 import {
   JsonRpcRequestStruct,
   KnownCaip2ChainIdStruct,
+  UnSignedIntegerStruct,
   XrplAddressStruct,
   XrplTransactionHashStruct,
 } from '../../api';
@@ -79,6 +80,12 @@ export const TrackTransactionParamsStruct = type({
    * track job scheduled before this field existed still validates.
    */
   transactionType: optional(enums(Object.values(TransactionType))),
+  /**
+   * Submit-time XRPL `LastLedgerSequence`. When set, a still-missing tx after
+   * the validated ledger passes this value is treated as expired (Failed)
+   * instead of retried forever as `txnNotFound`.
+   */
+  lastLedgerSequence: optional(UnSignedIntegerStruct),
   /** Reschedule counter; omitted on first schedule (treated as 0). */
   attempt: optional(
     size(integer(), 0, AppConfig.transaction.trackTransactionMaxReschedules),
