@@ -102,7 +102,10 @@ describe('KnownCaip19IouAssetStruct', () => {
 
   it('rejects AMM LP token asset ids', () => {
     expect(() =>
-      assert(`xrpl:0/token:${lpCurrency}.${address}`, KnownCaip19IouAssetStruct),
+      assert(
+        `xrpl:0/token:${lpCurrency}.${address}`,
+        KnownCaip19IouAssetStruct,
+      ),
     ).toThrow(StructError);
   });
 });
