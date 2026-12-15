@@ -1,8 +1,3 @@
-// `ConfirmationHandler` and the confirmation views import the Snap context,
-// so the context module must be loaded first for the cycle to resolve in the
-// same order production sees it.
-// eslint-disable-next-line import-x/no-unassigned-import
-import '../../src/context';
 import type { Asset } from '@metamask/assets-controller';
 import { mnemonicPhraseToBytes, SLIP10Node } from '@metamask/key-tree';
 import type {
@@ -34,6 +29,7 @@ import { TronHttpClient } from '../../src/clients/tron-http/TronHttpClient';
 import { TrongridApiClient } from '../../src/clients/trongrid/TrongridApiClient';
 import { TronWebFactory } from '../../src/clients/tronweb/TronWebFactory';
 import { Network } from '../../src/constants';
+import snapContext from '../../src/context';
 import type { TronKeyringAccount } from '../../src/entities/tronKeyringAccount';
 import { ClientRequestHandler } from '../../src/handlers/clientRequest/clientRequest';
 import { KeyringHandler } from '../../src/handlers/keyring/keyring';
@@ -453,6 +449,32 @@ export function createIntegrationHarness(): IntegrationHarness {
     transactionsService,
     walletService,
     confirmationHandler,
+  });
+
+  /**
+   * `ConfirmationHandler` and the confirmation views read the Snap context
+   * singleton, and some suites replace that module with a stub. Module mocks
+   * outlive their file in a shared worker (`isolate: false`), so the context is
+   * re-pointed at the services built here: the confirmation flows then always
+   * run against this harness, with this test's state and network doubles.
+   */
+  Object.assign(snapContext, {
+    snapClient,
+    state,
+    analyticsService,
+    priceApiClient,
+    accountsService,
+    assetsService,
+    transactionsService,
+    sendService,
+    walletService,
+    feeCalculatorService,
+    tronHttpClient,
+    tronWebFactory,
+    confirmationHandler,
+    transactionExpirationRefresherService,
+    clientRequestHandler,
+    keyringHandler,
   });
 
   const { baseUrls: tronHttpBaseUrls } = configProvider.config.tronHttpApi;
