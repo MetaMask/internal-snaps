@@ -423,6 +423,10 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
         renderContext: {
           account,
           assetMetadata,
+          // An activation is sourced by the sponsor, so the sponsor pays the fee.
+          paidBySponsor:
+            transaction.sourceAccount ===
+            AppConfig.sponsorship.sponsorAccountId,
         },
         fee,
         interfaceKey: confirmationInterfaceKey,

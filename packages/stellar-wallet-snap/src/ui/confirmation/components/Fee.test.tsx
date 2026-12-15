@@ -65,6 +65,16 @@ describe('FeeRow', () => {
     expect(serialized).toContain('"children":"0.00001 XLM"');
   });
 
+  describe('when the sponsor pays the fee of this transaction', () => {
+    it('shows "Paid by MetaMask" instead of the fee amount even when gas sponsorship is off', () => {
+      const serialized = render({ paidBySponsor: true });
+
+      expect(sponsorship.gasEnabled).toBe(false);
+      expect(serialized).toContain('"children":"Paid by MetaMask"');
+      expect(serialized).not.toContain('0.00001 XLM');
+    });
+  });
+
   describe('when gas sponsorship is enabled', () => {
     beforeEach(() => {
       sponsorship.gasEnabled = true;

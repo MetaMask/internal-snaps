@@ -270,6 +270,7 @@ describe('ChangeTrustOptHandler', () => {
         renderContext: {
           account,
           assetMetadata,
+          paidBySponsor: false,
         },
         renderOptions: {
           loadPrice: true,
@@ -401,6 +402,7 @@ describe('ChangeTrustOptHandler', () => {
       expect(renderConfirmationDialog).toHaveBeenCalledWith(
         expect.objectContaining({
           interfaceKey: ConfirmationInterfaceKey.ChangeTrustlineOptIn,
+          renderContext: expect.objectContaining({ paidBySponsor: true }),
         }),
       );
       expect(signTransactionSpy).toHaveBeenCalledTimes(1);

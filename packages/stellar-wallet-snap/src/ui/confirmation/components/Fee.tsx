@@ -17,6 +17,8 @@ type FeesProps = {
   price: string | null;
   preferences: GetPreferencesResult;
   tokenPricesFetchStatus?: FetchStatus;
+  // True when the transaction's source is the sponsor, so the sponsor pays the network fee.
+  paidBySponsor?: boolean;
 };
 
 export const FeeRow = ({
@@ -24,6 +26,7 @@ export const FeeRow = ({
   preferences,
   price,
   tokenPricesFetchStatus = FetchStatus.Initial,
+  paidBySponsor = false,
 }: FeesProps): ComponentOrElement => {
   const translate = i18n(preferences.locale);
   const priceLoading = tokenPricesFetchStatus === FetchStatus.Fetching;
@@ -34,9 +37,9 @@ export const FeeRow = ({
     preferences.locale,
   );
 
-  // DEV-ONLY: when gas sponsorship is on, the relay pays the fee. Show the sponsored row instead
-  // of the amount.
-  const sponsored = AppConfig.sponsorship.gasEnabled;
+  // DEV-ONLY: when gas sponsorship is on, or the sponsor is the transaction source, the sponsor
+  // pays the fee. Show the sponsored row instead of the amount.
+  const sponsored = AppConfig.sponsorship.gasEnabled || paidBySponsor;
 
   return (
     <Box>
