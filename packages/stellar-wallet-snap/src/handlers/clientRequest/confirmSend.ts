@@ -2,6 +2,7 @@ import { TransactionType } from '@metamask/keyring-api';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type {
   AnalyticsService,
+  LocalizedMessage,
   Logger,
   TransactionEventProperties,
 } from '@metamask/snap-networks-utils';
@@ -35,7 +36,6 @@ import {
 } from '../../ui/confirmation/api';
 import type { ConfirmationUXController } from '../../ui/confirmation/controller';
 import { parseTransactionConfirmationResult } from '../../ui/confirmation/utils';
-import type { LocalizedMessage } from '../../utils';
 import {
   hasDecimals,
   isSep41Id,

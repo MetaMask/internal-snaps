@@ -685,6 +685,9 @@
     "confirmation.transactionFee": {
       "message": "Network fee"
     },
+    "confirmation.paidByMetaMask": {
+      "message": "Paid by MetaMask"
+    },
     "confirmation.txnError.expired": {
       "message": "This transaction has expired. Close this request and try again."
     },

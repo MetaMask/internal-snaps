@@ -1,7 +1,7 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Banner, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 
-import { i18n } from '../../../utils';
 import type { ConfirmationBaseProps } from '../api';
 import { FetchStatus } from '../api';
 

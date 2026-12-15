@@ -1,4 +1,7 @@
-import { EstimatedChanges as SharedEstimatedChanges } from '@metamask/snap-networks-utils';
+import {
+  EstimatedChanges as SharedEstimatedChanges,
+  i18n,
+} from '@metamask/snap-networks-utils';
 import type {
   ComponentOrElement,
   GetPreferencesResult,
@@ -6,7 +9,6 @@ import type {
 
 import { NATIVE_ASSET_SYMBOL } from '../../../../constants';
 import type { TransactionScanEstimatedChanges } from '../../../../services/transaction-scan';
-import { i18n } from '../../../../utils';
 import { xlmIcon } from '../../../images';
 import { FetchStatus } from '../../api';
 import { isFetchInProgress } from '../../utils';

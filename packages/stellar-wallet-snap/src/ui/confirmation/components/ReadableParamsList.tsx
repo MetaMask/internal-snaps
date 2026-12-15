@@ -1,4 +1,5 @@
-import { Asset } from '@metamask/snap-networks-utils';
+import type { LocalizedMessage } from '@metamask/snap-networks-utils';
+import { Asset, i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Box, Copyable, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 import type { Json } from '@metamask/utils';
@@ -7,8 +8,7 @@ import { isNullOrUndefined } from '@metamask/utils';
 import type { KnownCaip2ChainId } from '../../../api';
 import { FieldType } from '../../../services/transaction';
 import type { ReadableOperationField } from '../../../services/transaction';
-import type { LocalizedMessage } from '../../../utils';
-import { i18n, tokenPriceToFiat } from '../../../utils';
+import { tokenPriceToFiat } from '../../../utils';
 import type { ConfirmationBaseProps } from '../api';
 import { resolveAssetDisplay } from '../utils';
 import { JsonParamsSummary } from './JsonParamsSummary';

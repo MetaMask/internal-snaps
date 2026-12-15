@@ -1,12 +1,13 @@
-import { TransactionAlert } from '@metamask/snap-networks-utils';
-import type { TransactionAlertLabels } from '@metamask/snap-networks-utils';
+import { i18n, TransactionAlert } from '@metamask/snap-networks-utils';
+import type {
+  LocalizedMessage,
+  TransactionAlertLabels,
+} from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Banner, Box, Text } from '@metamask/snaps-sdk/jsx';
 import type { GenericSnapElement } from '@metamask/snaps-sdk/jsx';
 
 import type { TransactionScanError } from '../../../services/transaction-scan';
-import type { LocalizedMessage } from '../../../utils';
-import { i18n } from '../../../utils';
 import type { ConfirmationBaseProps } from '../api';
 import { FetchStatus } from '../api';
 import { ConfirmationBanner, resolveConfirmationBanner } from '../utils';

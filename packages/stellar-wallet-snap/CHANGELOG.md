@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - In-app sends, trustline opt-ins and opt-outs: "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized"
   - dApp `signTransaction` requests: "Transaction Approved" and "Transaction Rejected"
 
+### Changed
+
+- Use `i18n` and the locale catalogs shared through `@metamask/snap-networks-utils` instead of a local i18n implementation and `locales/` directory, which is no longer published with the snap. The snap now serves every available locale instead of only English and Spanish, falling back to English per message Spanish now shows real translations of shared strings where the local catalog had English placeholders, and, and the unified shared copy slightly changes some user-facing strings ([#669](https://github.com/MetaMask/internal-snaps/pull/669))
+
 ## [2.2.0]
 
 ### Added

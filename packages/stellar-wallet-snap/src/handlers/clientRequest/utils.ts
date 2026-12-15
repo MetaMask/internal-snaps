@@ -1,5 +1,8 @@
 import { parseProofOfOwnershipMessage as parseSharedProofOfOwnershipMessage } from '@metamask/snap-networks-utils';
-import type { ProofOfOwnershipMessage } from '@metamask/snap-networks-utils';
+import type {
+  LocalizedMessage,
+  ProofOfOwnershipMessage,
+} from '@metamask/snap-networks-utils';
 
 import { StellarAddressStruct } from '../../api/address';
 import { CONFIRMED_TRANSACTION_FEE_BUFFER_RATIO } from '../../constants';
@@ -21,7 +24,6 @@ import {
   UpdateTrustlineException,
   resolveStellarMemo,
 } from '../../services/transaction';
-import type { LocalizedMessage } from '../../utils';
 
 /**
  * Guards the user-approved fee during submit-time transaction refresh.

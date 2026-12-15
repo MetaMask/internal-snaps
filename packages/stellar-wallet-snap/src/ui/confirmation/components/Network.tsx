@@ -1,9 +1,9 @@
+import type { Locale } from '@metamask/snap-networks-utils';
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Box, Image, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 
 import type { KnownCaip2ChainId } from '../../../api';
-import type { Locale } from '../../../utils';
-import { i18n } from '../../../utils';
 import { xlmIcon } from '../../images';
 import { getNetworkName } from '../utils';
 

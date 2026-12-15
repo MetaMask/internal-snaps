@@ -1,4 +1,5 @@
-import { ActionHeader } from '@metamask/snap-networks-utils';
+import type { Locale } from '@metamask/snap-networks-utils';
+import { ActionHeader, i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import {
   Address,
@@ -13,8 +14,6 @@ import {
 } from '@metamask/snaps-sdk/jsx';
 
 import type { StellarKeyringAccount } from '../../../../services/account';
-import type { Locale } from '../../../../utils';
-import { i18n } from '../../../../utils';
 import type { ConfirmationBaseProps } from '../../api';
 import { NetworkRow } from '../../components/Network';
 import { getAccountName } from '../../utils';

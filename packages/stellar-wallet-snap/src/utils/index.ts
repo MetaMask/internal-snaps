@@ -16,5 +16,4 @@ export {
 } from '@metamask/snap-networks-utils';
 export * from './assert';
 export * from './array';
-export * from './i18n';
 export * from './xdr';

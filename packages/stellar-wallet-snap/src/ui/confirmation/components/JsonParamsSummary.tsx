@@ -1,8 +1,7 @@
+import { i18n } from '@metamask/snap-networks-utils';
 import type { ComponentOrElement } from '@metamask/snaps-sdk';
 import { Box, Copyable, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 import type { Json } from '@metamask/utils';
-
-import { i18n } from '../../../utils';
 
 /**
  * Renders decoded Soroban args as labeled rows (`Arg 1`, `Arg 2`, …).
