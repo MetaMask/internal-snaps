@@ -1756,11 +1756,6 @@
       "count": 2
     }
   },
-  "packages/tron-wallet-snap/src/clients/tron-http/TronHttpClient.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 8
-    }
-  },
   "packages/tron-wallet-snap/src/services/confirmation/ConfirmationHandler.ts": {
     "typescript/no-unsafe-argument": {
       "count": 2
