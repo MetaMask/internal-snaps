@@ -112,6 +112,9 @@ describe('ConfirmationTransactionRefresher', () => {
       createValidatedChangeTrustTransaction: vi
         .fn()
         .mockResolvedValue(transaction),
+      createValidatedActivatingChangeTrustTransaction: vi
+        .fn()
+        .mockResolvedValue(transaction),
     };
     const assetMetadataService = {
       resolve: vi.fn().mockResolvedValue({ units: [{ decimals: 7 }] }),
@@ -337,6 +340,53 @@ describe('ConfirmationTransactionRefresher', () => {
         transaction: transactionXdr,
       }),
     );
+  });
+
+  it('rebuilds the activating trustline for an unactivated account when sponsored trustlines are on', async () => {
+    const { refresher, accountResolver, transactionService } = setup();
+    const { AppConfig } = await import('../../../config');
+    const sponsorship = AppConfig.sponsorship as { trustlinesEnabled: boolean };
+    const original = sponsorship.trustlinesEnabled;
+    sponsorship.trustlinesEnabled = true;
+    try {
+      const { AccountNotActivatedException } =
+        await import('../../../services/network/exceptions');
+      const keyringAccount = { address: accountId };
+      accountResolver.resolveAccount
+        .mockRejectedValueOnce(
+          new AccountNotActivatedException(accountId, scope),
+        )
+        .mockResolvedValueOnce({ account: keyringAccount });
+
+      const result = await refresher.refresh(
+        createTransactionContext({ request: changeTrustAddRequest }),
+      );
+
+      expect(
+        (
+          transactionService as unknown as {
+            createValidatedActivatingChangeTrustTransaction: ReturnType<
+              typeof vi.fn
+            >;
+          }
+        ).createValidatedActivatingChangeTrustTransaction,
+      ).toHaveBeenCalledWith({
+        scope,
+        newAccountId: accountId,
+        assetId: classicAssetId,
+        limit: '1000',
+      });
+      expect(result).toStrictEqual(
+        expectedSuccessResult({
+          accountAddress: accountId,
+          origin: 'https://metamask.io',
+          scope,
+          transaction: transactionXdr,
+        }),
+      );
+    } finally {
+      sponsorship.trustlinesEnabled = original;
+    }
   });
 
   it('re-validates a change-trust opt-out transaction with a zero limit', async () => {

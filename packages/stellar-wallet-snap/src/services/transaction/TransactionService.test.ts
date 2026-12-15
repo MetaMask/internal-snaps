@@ -7,6 +7,7 @@ import type { Transaction as KeyringTransaction } from '@metamask/keyring-api';
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { hexToBytes } from '@metamask/utils';
+import type { Transaction as StellarTransaction } from '@stellar/stellar-sdk';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { BigNumber } from 'bignumber.js';
 import type { MockInstance } from 'vitest';
@@ -656,6 +657,107 @@ describe('TransactionService', () => {
       expect(sendSpy).toHaveBeenCalledTimes(1);
       expect(getAccountSpy).not.toHaveBeenCalled();
       expect(rebuildTxnWithNewSeqSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createValidatedSponsoredAccountTransaction', () => {
+    type MutableSponsorship = { sponsorAccountId: string };
+    const sponsorship = AppConfig.sponsorship as MutableSponsorship;
+    const originalSponsorAccountId = sponsorship.sponsorAccountId;
+
+    afterEach(() => {
+      sponsorship.sponsorAccountId = originalSponsorAccountId;
+    });
+
+    it('builds an unsigned sponsored account creation with the sponsor as source', async () => {
+      const sponsorId = Keypair.random().publicKey();
+      sponsorship.sponsorAccountId = sponsorId;
+      const newAccountId = getTestWallet().address;
+      const sponsorRaw = createMockAccountWithBalances(sponsorId, '1', {
+        ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        nativeBalance: 100,
+      });
+      const sponsorOnChain = new OnChainAccount(
+        sponsorRaw,
+        KnownCaip2ChainId.Mainnet,
+        horizonSource(sponsorRaw, KnownCaip2ChainId.Mainnet),
+      );
+      vi.spyOn(NetworkService.prototype, 'getAccount').mockResolvedValue(
+        sponsorOnChain,
+      );
+      vi.spyOn(NetworkService.prototype, 'getBaseFee').mockResolvedValue(
+        new BigNumber('100'),
+      );
+      const { transactionService } = createMockTransactionService();
+
+      const tx =
+        await transactionService.createValidatedSponsoredAccountTransaction({
+          scope: KnownCaip2ChainId.Mainnet,
+          newAccountId,
+        });
+      const raw = tx.getRaw() as StellarTransaction;
+
+      expect(tx.sourceAccount).toBe(sponsorId);
+      expect(raw.operations.map((op) => op.type)).toStrictEqual([
+        'beginSponsoringFutureReserves',
+        'createAccount',
+        'endSponsoringFutureReserves',
+      ]);
+      // Only the new account has signed so far; the relay adds the sponsor signature.
+      expect(raw.signatures).toHaveLength(0);
+    });
+  });
+
+  describe('createValidatedActivatingChangeTrustTransaction', () => {
+    type MutableSponsorship = { sponsorAccountId: string };
+    const sponsorship = AppConfig.sponsorship as MutableSponsorship;
+    const originalSponsorAccountId = sponsorship.sponsorAccountId;
+
+    afterEach(() => {
+      sponsorship.sponsorAccountId = originalSponsorAccountId;
+    });
+
+    it('builds an unsigned activating trustline with the sponsor as source', async () => {
+      const sponsorId = Keypair.random().publicKey();
+      sponsorship.sponsorAccountId = sponsorId;
+      const newAccountId = getTestWallet().address;
+      const sponsorRaw = createMockAccountWithBalances(sponsorId, '1', {
+        ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        nativeBalance: 100,
+      });
+      const sponsorOnChain = new OnChainAccount(
+        sponsorRaw,
+        KnownCaip2ChainId.Mainnet,
+        horizonSource(sponsorRaw, KnownCaip2ChainId.Mainnet),
+      );
+      vi.spyOn(NetworkService.prototype, 'getAccount').mockResolvedValue(
+        sponsorOnChain,
+      );
+      vi.spyOn(NetworkService.prototype, 'getBaseFee').mockResolvedValue(
+        new BigNumber('100'),
+      );
+      const { transactionService } = createMockTransactionService();
+      const usdc =
+        'stellar:pubnet/asset:USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+
+      const tx =
+        await transactionService.createValidatedActivatingChangeTrustTransaction(
+          {
+            scope: KnownCaip2ChainId.Mainnet,
+            newAccountId,
+            assetId: usdc,
+          },
+        );
+      const raw = tx.getRaw() as StellarTransaction;
+
+      expect(tx.sourceAccount).toBe(sponsorId);
+      expect(raw.operations.map((op) => op.type)).toStrictEqual([
+        'beginSponsoringFutureReserves',
+        'createAccount',
+        'changeTrust',
+        'endSponsoringFutureReserves',
+      ]);
+      expect(raw.signatures).toHaveLength(0);
     });
   });
 

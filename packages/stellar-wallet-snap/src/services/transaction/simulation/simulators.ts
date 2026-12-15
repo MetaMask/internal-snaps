@@ -457,10 +457,11 @@ export class CreateAccountOPSimulator implements OperationSimulator {
     }
     const { source, destId, startingBalance } = this.#getContextData(ctx, op);
 
-    // Minimum starting balance is 1 XLM if we are not sponsoring the account
+    // Minimum starting balance is 1 XLM, unless the sponsor pays the new account's base reserve
+    // inside a sponsorship sandwich (CAP-33), in which case the starting balance can be zero.
     const minCreate = toSmallestUnit(new BigNumber(1));
 
-    if (startingBalance.isLessThan(minCreate)) {
+    if (ctx.sponsorId === undefined && startingBalance.isLessThan(minCreate)) {
       throw new InvalidAmountForCreateAccountException(
         startingBalance.toString(),
       );
@@ -489,11 +490,19 @@ export class CreateAccountOPSimulator implements OperationSimulator {
 
     source.nativeRawBalance = source.nativeRawBalance.minus(startingBalance);
 
+    // A sponsored account owns its two base reserves (account entry + native balance) without
+    // paying them: the sponsor counts them in `numSponsoring`, the new account in `numSponsored`.
+    const isSponsored = ctx.sponsorId !== undefined;
+    const sponsoredBaseReserves = 2;
+    if (isSponsored) {
+      source.numSponsoring += sponsoredBaseReserves;
+    }
+
     state.accounts.set(destId, {
       nativeRawBalance: startingBalance,
       subentryCount: 0,
       numSponsoring: 0,
-      numSponsored: 0,
+      numSponsored: isSponsored ? sponsoredBaseReserves : 0,
       requiresMemo: false,
       trustlines: new Map(),
       sep41Balances: new Map(),

@@ -114,6 +114,130 @@ describe('TransactionBuilder (sponsored mode)', () => {
     );
   });
 
+  describe('createSponsoredAccount', () => {
+    let newAccountId: string;
+    let sponsorAccount: OnChainAccount;
+
+    beforeEach(() => {
+      newAccountId = generateStellarAddress();
+      sponsorAccount = new OnChainAccount(
+        createMockAccountWithBalances(
+          sponsorId,
+          '1',
+          DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        ),
+        KnownCaip2ChainId.Mainnet,
+      );
+    });
+
+    it('sandwiches a zero-balance create account, sourced by the sponsor', () => {
+      const transaction = builder.createSponsoredAccount({
+        baseFee: '100',
+        scope: KnownCaip2ChainId.Mainnet,
+        sponsorAccount,
+        newAccountId,
+      });
+      const raw = transaction.getRaw() as StellarTransaction;
+
+      expect(opTypesOf(raw)).toStrictEqual([
+        'beginSponsoringFutureReserves',
+        'createAccount',
+        'endSponsoringFutureReserves',
+      ]);
+      expect(raw.source).toBe(sponsorId);
+      expect(raw.operations[0]?.source).toBe(sponsorId);
+      expect(raw.operations[2]?.source).toBe(newAccountId);
+      expect(
+        Number(
+          (raw.operations[1] as { startingBalance?: string }).startingBalance,
+        ),
+      ).toBe(0);
+      expect((raw.operations[1] as { destination?: string }).destination).toBe(
+        newAccountId,
+      );
+    });
+
+    it('throws when the sponsor account is not the configured sponsor', () => {
+      const otherSponsor = new OnChainAccount(
+        createMockAccountWithBalances(
+          generateStellarAddress(),
+          '1',
+          DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        ),
+        KnownCaip2ChainId.Mainnet,
+      );
+
+      expect(() =>
+        builder.createSponsoredAccount({
+          baseFee: '100',
+          scope: KnownCaip2ChainId.Mainnet,
+          sponsorAccount: otherSponsor,
+          newAccountId,
+        }),
+      ).toThrow(TransactionBuilderException);
+    });
+  });
+
+  describe('createActivatingChangeTrust', () => {
+    it('sponsors a zero-balance account creation and its first trustline in one sandwich', () => {
+      const newAccountId = generateStellarAddress();
+      const sponsorAccount = new OnChainAccount(
+        createMockAccountWithBalances(
+          sponsorId,
+          '1',
+          DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        ),
+        KnownCaip2ChainId.Mainnet,
+      );
+
+      const transaction = builder.createActivatingChangeTrust({
+        baseFee: '100',
+        scope: KnownCaip2ChainId.Mainnet,
+        sponsorAccount,
+        newAccountId,
+        assetId: usdcAsset,
+      });
+      const raw = transaction.getRaw() as StellarTransaction;
+
+      expect(opTypesOf(raw)).toStrictEqual([
+        'beginSponsoringFutureReserves',
+        'createAccount',
+        'changeTrust',
+        'endSponsoringFutureReserves',
+      ]);
+      expect(raw.source).toBe(sponsorId);
+      expect(raw.operations[1]).toMatchObject({ destination: newAccountId });
+      expect(
+        Number(
+          (raw.operations[1] as { startingBalance?: string }).startingBalance,
+        ),
+      ).toBe(0);
+      expect(raw.operations[2]?.source).toBe(newAccountId);
+      expect(raw.operations[3]?.source).toBe(newAccountId);
+    });
+
+    it('throws when the sponsor account is not the configured sponsor', () => {
+      const otherSponsor = new OnChainAccount(
+        createMockAccountWithBalances(
+          generateStellarAddress(),
+          '1',
+          DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        ),
+        KnownCaip2ChainId.Mainnet,
+      );
+
+      expect(() =>
+        builder.createActivatingChangeTrust({
+          baseFee: '100',
+          scope: KnownCaip2ChainId.Mainnet,
+          sponsorAccount: otherSponsor,
+          newAccountId: generateStellarAddress(),
+          assetId: usdcAsset,
+        }),
+      ).toThrow(TransactionBuilderException);
+    });
+  });
+
   it('keeps the classic single-op trustline when sponsored mode is off', () => {
     sponsorship.trustlinesEnabled = false;
 

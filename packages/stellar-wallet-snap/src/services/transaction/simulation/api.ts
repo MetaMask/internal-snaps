@@ -28,6 +28,11 @@ export type TrustlineState = {
  * Amounts are in stroops / smallest units; trustline limit and balance match Horizon semantics.
  */
 export type AccountState = {
+  /**
+   * The account's native balance and reserves are paid by the sponsor (Metamask-managed funding),
+   * so they are not validated. Only the account's sequence matters for building the transaction.
+   */
+  sponsorFunded?: boolean;
   nativeRawBalance: BigNumber;
   subentryCount: number;
   numSponsoring: number;

@@ -80,6 +80,11 @@ export type TransactionSimulatorOptions = {
    */
   preloadedAccounts?: OnChainAccount[];
   /**
+   * The source account's fees, reserves and balances are paid by the sponsor, so they are not validated.
+   * Only the source account's sequence is needed (the sponsor's balance is never read).
+   */
+  sponsorFunded?: boolean;
+  /**
    * Validation exception constructors to suppress during simulation
    * (e.g. `[RequiresMemoException]` for RequiresMemo drafts).
    * Uses the same `AnyErrorConstructor` list shape as `rethrowIfInstanceElseThrow`.
@@ -239,8 +244,20 @@ export class TransactionSimulator {
     sourceAccount: OnChainAccount,
     options?: TransactionSimulatorOptions,
   ): SimulationState {
-    const { preloadedAccounts } = options ?? {};
-    const sourceAccountState = this.#buildAccountState(sourceAccount);
+    const { preloadedAccounts, sponsorFunded } = options ?? {};
+    const sourceAccountState: AccountState = sponsorFunded
+      ? // The sponsor's balance is never read, so a minimal (RPC) account is enough.
+        {
+          sponsorFunded: true,
+          nativeRawBalance: new BigNumber(0),
+          subentryCount: 0,
+          numSponsoring: 0,
+          numSponsored: 0,
+          requiresMemo: false,
+          trustlines: new Map(),
+          sep41Balances: new Map(),
+        }
+      : this.#buildAccountState(sourceAccount);
     const accounts = new Map([[sourceAccount.accountId, sourceAccountState]]);
 
     if (preloadedAccounts !== undefined && preloadedAccounts.length > 0) {
@@ -443,6 +460,7 @@ export class TransactionSimulator {
       sep41Balances.set(assetId, new BigNumber(balance.toString()));
     }
     return {
+      sponsorFunded: accountState.sponsorFunded,
       nativeRawBalance: new BigNumber(nativeRawBalance.toString()),
       subentryCount,
       numSponsoring,
@@ -514,8 +532,13 @@ export class TransactionSimulator {
         continue;
       }
 
+      // A CreateAccount sponsors the account it creates, so match on its destination instead of its source.
+      const sponsoredId =
+        operationType === SupportedOperations.CreateAccount
+          ? (op as Operation.CreateAccount).destination
+          : source;
       sponsorIds.push(
-        open?.sponsoredId === source ? open.sponsorId : undefined,
+        open?.sponsoredId === sponsoredId ? open.sponsorId : undefined,
       );
     }
 

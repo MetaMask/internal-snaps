@@ -152,6 +152,95 @@ export class TransactionService {
   }
 
   /**
+   * Creates a validated, sponsored account creation for a snap-held account (0 XLM starting balance).
+   *
+   * The sponsor is the transaction source. The transaction is returned unsigned: the caller signs it
+   * with the new account's key (`EndSponsoringFutureReserves`), and the relay adds the sponsor signature.
+   *
+   * @param params - The parameters for the transaction.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.newAccountId - Address of the snap-held account to create and sponsor.
+   * @returns The validated, unsigned transaction.
+   */
+  async createValidatedSponsoredAccountTransaction(params: {
+    scope: KnownCaip2ChainId;
+    newAccountId: string;
+  }): Promise<Transaction> {
+    const { scope, newAccountId } = params;
+
+    const [baseFee, sponsorAccount] = await Promise.all([
+      this.getBaseFee(scope),
+      this.#networkService.getAccount(
+        AppConfig.sponsorship.sponsorAccountId,
+        scope,
+      ),
+    ]);
+
+    const transaction = this.#transactionBuilder.createSponsoredAccount({
+      baseFee: baseFee.toString(),
+      scope,
+      sponsorAccount,
+      newAccountId,
+    });
+
+    this.validateTransaction(transaction, sponsorAccount, {
+      expectedOPTypes: [SupportedOperations.CreateAccount],
+      sponsorFunded: true,
+    });
+
+    return transaction;
+  }
+
+  /**
+   * Creates a validated activation of a snap-held account that opens its first classic trustline in
+   * the same sponsored transaction. The sponsor pays the account's base reserves and the trustline reserve.
+   *
+   * The transaction is returned unsigned: the caller signs it with the new account's key.
+   *
+   * @param params - The parameters for the transaction.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.newAccountId - Address of the snap-held account to activate.
+   * @param params.assetId - The classic asset to open a trustline for.
+   * @param params.limit - [optional] limit of the trustline.
+   * @returns The validated, unsigned transaction.
+   */
+  async createValidatedActivatingChangeTrustTransaction(params: {
+    scope: KnownCaip2ChainId;
+    newAccountId: string;
+    assetId: KnownCaip19ClassicAssetId;
+    limit?: string;
+  }): Promise<Transaction> {
+    const { scope, newAccountId, assetId, limit } = params;
+
+    const [baseFee, sponsorAccount] = await Promise.all([
+      this.getBaseFee(scope),
+      this.#networkService.getAccount(
+        AppConfig.sponsorship.sponsorAccountId,
+        scope,
+      ),
+    ]);
+
+    const transaction = this.#transactionBuilder.createActivatingChangeTrust({
+      baseFee: baseFee.toString(),
+      scope,
+      sponsorAccount,
+      newAccountId,
+      assetId,
+      limit,
+    });
+
+    this.validateTransaction(transaction, sponsorAccount, {
+      expectedOPTypes: [
+        SupportedOperations.CreateAccount,
+        SupportedOperations.ChangeTrust,
+      ],
+      sponsorFunded: true,
+    });
+
+    return transaction;
+  }
+
+  /**
    * Creates a validated send transaction.
    *
    * When `skipExceptions` includes {@link RequiresMemoException}, SEP-29 is skipped
@@ -663,7 +752,7 @@ export class TransactionService {
    */
   async sendTransaction(params: {
     wallet: Wallet;
-    onChainAccount: OnChainAccount;
+    onChainAccount?: OnChainAccount;
     scope: KnownCaip2ChainId;
     transaction: Transaction;
     pollTransaction?: boolean;
@@ -707,7 +796,10 @@ export class TransactionService {
     } catch (error: unknown) {
       if (error instanceof TransactionRetryableException) {
         const txSource = templateTransaction.sourceAccount;
-        if (txSource !== onChainAccount.accountId) {
+        if (
+          onChainAccount === undefined ||
+          txSource !== onChainAccount.accountId
+        ) {
           this.#logger.warn(
             'transaction failed with txBadSeq but transaction source does not match wallet; cannot bump sequence.',
           );
