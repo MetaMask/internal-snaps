@@ -21,6 +21,7 @@ describe('RelayClient', () => {
     const hash = await client.submitTransaction({
       transactionXdr: SIGNED_XDR,
       scope: KnownCaip2ChainId.Mainnet,
+      payFee: 'sponsor',
     });
 
     expect(hash).toBe('abc123');
@@ -30,8 +31,25 @@ describe('RelayClient', () => {
       body: JSON.stringify({
         transaction: SIGNED_XDR,
         scope: KnownCaip2ChainId.Mainnet,
+        payFee: 'sponsor',
       }),
     });
+  });
+
+  it('tells the relay the user pays the fee when it is not sponsored', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ hash: 'abc123' }));
+    const client = new RelayClient({ url: RELAY_URL }, fetchMock);
+
+    await client.submitTransaction({
+      transactionXdr: SIGNED_XDR,
+      scope: KnownCaip2ChainId.Mainnet,
+      payFee: 'user',
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ payFee: 'user' });
   });
 
   it('throws TransactionSendException on a non-2xx response', async () => {
@@ -44,6 +62,7 @@ describe('RelayClient', () => {
       client.submitTransaction({
         transactionXdr: SIGNED_XDR,
         scope: KnownCaip2ChainId.Mainnet,
+        payFee: 'sponsor',
       }),
     ).rejects.toBeInstanceOf(TransactionSendException);
   });
@@ -56,6 +75,7 @@ describe('RelayClient', () => {
       client.submitTransaction({
         transactionXdr: SIGNED_XDR,
         scope: KnownCaip2ChainId.Mainnet,
+        payFee: 'sponsor',
       }),
     ).rejects.toBeInstanceOf(TransactionSendException);
   });
@@ -68,6 +88,7 @@ describe('RelayClient', () => {
       client.submitTransaction({
         transactionXdr: SIGNED_XDR,
         scope: KnownCaip2ChainId.Mainnet,
+        payFee: 'sponsor',
       }),
     ).rejects.toBeInstanceOf(TransactionSendException);
   });

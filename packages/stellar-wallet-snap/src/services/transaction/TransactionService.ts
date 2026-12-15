@@ -43,6 +43,7 @@ import {
   assertMemoWhenDestinationRequires,
   assertTransactionScope,
   emitAccountTransactionsUpdated,
+  isSponsoredTransaction,
 } from './utils';
 
 export class TransactionService {
@@ -678,12 +679,16 @@ export class TransactionService {
 
     const pollTransaction = params.pollTransaction ?? false;
 
-    // DEV-ONLY sponsored mode: the user-signed envelope is handed to the relay, which fee-bumps it and
-    // submits it. The relay does not rebuild the envelope, so no txBadSeq retry happens here.
-    if (AppConfig.sponsorship.gasEnabled) {
+    // DEV-ONLY sponsored mode: the user-signed envelope is handed to the relay, which co-signs
+    // sponsorship sandwiches as the sponsor, fee-bumps the envelope and submits it. The relay does not rebuild the envelope, so no txBadSeq retry happens here.
+    if (
+      AppConfig.sponsorship.gasEnabled ||
+      isSponsoredTransaction(templateTransaction)
+    ) {
       const hash = await this.#relayClient.submitTransaction({
         transactionXdr: templateTransaction.getRaw().toXDR(),
         scope,
+        payFee: AppConfig.sponsorship.gasEnabled ? 'sponsor' : 'user',
       });
       return pollTransaction
         ? this.#networkService.pollTransaction(hash, scope)

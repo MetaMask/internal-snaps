@@ -390,6 +390,20 @@ export function isBridgeSendTransaction(
 }
 
 /**
+ * Detects whether the transaction contains a sponsorship sandwich (BeginSponsoringFutureReserves).
+ * Such envelopes need the sponsor's signature, so they must be submitted through the relay.
+ *
+ * @param transaction - The transaction to check.
+ * @returns Whether the transaction sponsors reserves for an account.
+ */
+export function isSponsoredTransaction(transaction: Transaction): boolean {
+  return transaction.transactionOperations.some(
+    (operation) =>
+      operation.type === StellarOperationType.BeginSponsoringFutureReserves,
+  );
+}
+
+/**
  * Drops the sponsorship sandwich markers (BeginSponsoringFutureReserves / EndSponsoringFutureReserves)
  * so that classification looks at the business operations only.
  *
