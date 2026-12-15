@@ -70,11 +70,15 @@ describe('FeeRow', () => {
       sponsorship.gasEnabled = true;
     });
 
-    it('shows "Sponsored by MetaMask" instead of the fee amount', () => {
+    it('shows the translated "Paid by MetaMask" with a check icon instead of the fee amount', () => {
       const serialized = render();
 
-      expect(serialized).toContain('Sponsored by MetaMask');
+      expect(serialized).toContain('"children":"Paid by MetaMask"');
+      expect(serialized).toContain('"name":"check"');
+      expect(serialized).toContain('"name":"arrow-right"');
       expect(serialized).not.toContain('0.00001 XLM');
+      expect(serialized).not.toContain('Sponsored by MetaMask');
+      expect(serialized).not.toContain('"children":"confirmation.paidByMetaMask"');
     });
   });
 });

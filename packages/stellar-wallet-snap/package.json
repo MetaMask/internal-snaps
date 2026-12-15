@@ -29,7 +29,7 @@
   "scripts": {
     "allow-scripts": "yarn workspace root allow-scripts",
     "build": "mm-snap build --preinstalled && yarn build:locale",
-    "build:dev": "ENVIRONMENT=local node scripts/update-manifest-local.js && mm-snap build && yarn build:locale",
+    "build:dev": "ENVIRONMENT=local node scripts/update-manifest-local.js && ENVIRONMENT=local mm-snap build --preinstalled && yarn build:locale",
     "build:prod": "ENVIRONMENT=production node scripts/update-manifest-local.js && yarn build:locale && mm-snap build --preinstalled",
     "build:locale": "node ./scripts/populate-en-locale.js && oxfmt 'locales/**/*.json'",
     "build:locale:watch": "npx nodemon --watch messages.json --exec \"node ./scripts/populate-en-locale.js && oxfmt 'locales/**/*.json'\"",

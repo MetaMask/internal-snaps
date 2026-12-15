@@ -3,7 +3,7 @@ import type {
   ComponentOrElement,
   GetPreferencesResult,
 } from '@metamask/snaps-sdk';
-import { Box, Text as SnapText } from '@metamask/snaps-sdk/jsx';
+import { Box, Icon, Text as SnapText } from '@metamask/snaps-sdk/jsx';
 
 import { AppConfig } from '../../../config';
 import { tokenPriceToFiat } from '../../../utils';
@@ -34,8 +34,8 @@ export const FeeRow = ({
     preferences.locale,
   );
 
-  // DEV-ONLY: when gas sponsorship is on, the relay pays the fee. Say so on screen, so the
-  // user can tell which snap build handled the transaction.
+  // DEV-ONLY: when gas sponsorship is on, the relay pays the fee. Show the sponsored row instead
+  // of the amount.
   const sponsored = AppConfig.sponsorship.gasEnabled;
 
   return (
@@ -47,7 +47,14 @@ export const FeeRow = ({
         </SnapText>
 
         {sponsored ? (
-          <SnapText fontWeight="medium">Sponsored by MetaMask</SnapText>
+          // "Paid by MetaMask" design: green check, green label, muted chevron.
+          <Box direction="horizontal" alignment="end">
+            <Icon name="check" color="success" size="inherit" />
+            <SnapText fontWeight="medium" color="success">
+              {translate('confirmation.paidByMetaMask')}
+            </SnapText>
+            <Icon name="arrow-right" color="muted" size="inherit" />
+          </Box>
         ) : (
           /* Right side - fee value with asset display including price */
           <Asset

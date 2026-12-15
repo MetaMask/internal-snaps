@@ -6,6 +6,7 @@ import type {
   KnownCaip19Sep41AssetId,
   KnownCaip2ChainId,
 } from '../../api';
+import { AppConfig } from '../../config';
 import { isClassicAssetId, isSep41Id } from '../../utils';
 import type { AnyErrorConstructor } from '../../utils';
 import type { OnChainAccount } from '../on-chain-account/OnChainAccount';
@@ -155,11 +156,17 @@ export class TransactionSimulator {
     // - A account has 1.5 XLM total, two trust lines, one of them sponsored (`num_sponsored` = 1).
     // - The Spendable balance = 1.5 XLM - 1 XLM (account base reserve) - 0.5 XLM (trust line base reserve) = 0 XLM
     // - A transaction with 0.0000001 XLM fee will fail the fee validation.
-    const feeState = this.#validateAndApplyFeeState({
-      state: this.#cloneSimulationState(initialState),
-      feeSource,
-      fee,
-    });
+    //
+    // DEV-ONLY gas sponsorship: the relay fee-bumps the envelope and pays the network fee, so the
+    // user's balance is neither checked for the fee nor debited by it. Reserves are still enforced
+    // per operation below.
+    const feeState = AppConfig.sponsorship.gasEnabled
+      ? this.#cloneSimulationState(initialState)
+      : this.#validateAndApplyFeeState({
+          state: this.#cloneSimulationState(initialState),
+          feeSource,
+          fee,
+        });
 
     const sponsorIds = this.#resolveSponsorIds(operations, txSource);
 
