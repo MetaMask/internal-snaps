@@ -6,8 +6,10 @@ import {
   AccountState as TokenState,
   TOKEN_PROGRAM_ADDRESS,
   findAssociatedTokenPda,
+  getCreateAssociatedTokenIdempotentInstruction,
   getMintEncoder,
   getTokenEncoder,
+  getTransferCheckedInstruction,
   getTransferInstruction,
 } from '@solana-program/token';
 import {
@@ -50,6 +52,7 @@ const nft = address('11111111111111111111111111111113');
 const inventory = address('Low6UekJP3QrFVMfNRTL8CPK2SiGFhvp57sgF2pkmVu');
 const collection = address('CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf');
 const other = address('11111111111111111111111111111114');
+const ruleSet = address('eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9');
 const rulesProgram = address('auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg');
 const instructionsSysvar = address(
   'Sysvar1nstructions1111111111111111111111111',
@@ -176,7 +179,16 @@ type Mutation = (
   accounts: PnftAddresses,
 ) => void;
 
-async function fixture(mutate?: Mutation) {
+async function fixture(
+  mutate?: Mutation,
+  {
+    unchecked = false,
+    ata = 'existing',
+  }: {
+    unchecked?: boolean;
+    ata?: 'new' | 'existing' | 'omitted' | 'user-paid' | 'duplicate';
+  } = {},
+) {
   vi.clearAllMocks();
   vi.spyOn(DeriveSolanaKeypair, 'deriveSolanaKeypair');
   const getNetworkConfig = PackPartnerConstants.getPackPartnerNetworkConfig;
@@ -273,7 +285,7 @@ async function fixture(mutate?: Mutation) {
       { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
       { address: associatedTokenProgram, role: AccountRole.READONLY },
       { address: rulesProgram, role: AccountRole.READONLY },
-      { address: TOKEN_METADATA_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+      { address: ruleSet, role: AccountRole.READONLY },
     ],
   };
   const closeSource = {
@@ -285,16 +297,31 @@ async function fixture(mutate?: Mutation) {
       { address: user.address, role: AccountRole.READONLY_SIGNER },
     ],
   };
+  const createAta = getCreateAssociatedTokenIdempotentInstruction({
+    payer: ata === 'user-paid' ? user : sponsor,
+    ata: userUsdc,
+    owner: user.address,
+    mint: PACK_PARTNER_USDC_MINT,
+  });
+  const refund = {
+    source: sponsorUsdc,
+    destination: userUsdc,
+    authority: sponsor,
+    amount,
+  };
   const message = appendTransactionMessageInstructions(
     [
       pnftTransfer,
+      ...(ata === 'omitted' ? [] : [createAta]),
+      ...(ata === 'duplicate' ? [createAta] : []),
+      unchecked
+        ? getTransferInstruction(refund)
+        : getTransferCheckedInstruction({
+            ...refund,
+            mint: PACK_PARTNER_USDC_MINT,
+            decimals: 6,
+          }),
       closeSource,
-      getTransferInstruction({
-        source: sponsorUsdc,
-        destination: userUsdc,
-        authority: sponsor,
-        amount,
-      }),
       {
         programAddress: PACK_PARTNER_MEMO_PROGRAM,
         data: new Uint8Array([1]),
@@ -306,7 +333,8 @@ async function fixture(mutate?: Mutation) {
         lastValidBlockHeight: 100n,
       },
       setTransactionMessageFeePayer(
-        sponsor.address,
+        // Keep the user's writable role valid so only the ATA payer check fails.
+        ata === 'user-paid' ? user.address : sponsor.address,
         createTransactionMessage({ version: 'legacy' }),
       ),
     ),
@@ -326,10 +354,16 @@ async function fixture(mutate?: Mutation) {
     publicKeyBytes: new Uint8Array(32),
   });
 
+  const startingUsdc = ata === 'new' ? 0n : 1_000_000n;
   const before: Snapshot = new Map([
     [user.address, sol(1_000_000n)],
     [sponsor.address, sol(5_000_000n)],
-    [userUsdc, token(PACK_PARTNER_USDC_MINT, user.address, 1_000_000n)],
+    [
+      userUsdc,
+      ata === 'new'
+        ? null
+        : token(PACK_PARTNER_USDC_MINT, user.address, startingUsdc),
+    ],
     [sponsorUsdc, token(PACK_PARTNER_USDC_MINT, sponsor.address, 50_000_000n)],
     [sourceToken, token(nft, user.address, 1n, TokenState.Frozen)],
     [destinationToken, token(nft, inventory, 0n)],
@@ -351,11 +385,12 @@ async function fixture(mutate?: Mutation) {
       ),
     ],
     [nft, mintAccount()],
+    [ruleSet, accountData(rulesProgram, new Uint8Array([1]), 1_000_000n)],
   ]);
   const after: Snapshot = new Map(before);
   after.set(
     userUsdc,
-    token(PACK_PARTNER_USDC_MINT, user.address, 1_000_000n + amount),
+    token(PACK_PARTNER_USDC_MINT, user.address, startingUsdc + amount),
   );
   after.set(
     sponsorUsdc,
@@ -409,27 +444,102 @@ function getSnapshotAccount(
 }
 
 describe('PackPartnerSigner programmable NFT buyback', () => {
-  it('signs after the NFT moves to inventory and the user receives exact USDC', async () => {
-    const { account, wire } = await fixture();
+  it.each(['existing', 'new', 'omitted'] as const)(
+    'signs an exact pNFT refund with USDC ATA setup: %s',
+    async (ata) => {
+      const { account, wire } = await fixture(undefined, { ata });
 
-    const result = await new PackPartnerSigner(connection).signBuyback(
-      account,
-      wire,
-      {
-        amount: amount.toString(),
-        assetAddress: nft,
-        expectedStandard: 'pnft',
-      },
-      Network.Mainnet,
-    );
+      const result = await new PackPartnerSigner(connection).signBuyback(
+        account,
+        wire,
+        {
+          amount: amount.toString(),
+          assetAddress: nft,
+          expectedStandard: 'pnft',
+        },
+        Network.Mainnet,
+      );
 
-    expect(result.signature).toStrictEqual(expect.any(String));
-    expect(result.signedTransaction).toStrictEqual(expect.any(String));
-    expect(deriveSolanaKeypair).toHaveBeenCalledTimes(1);
-    expect(rpc.sendTransaction).not.toHaveBeenCalled();
+      expect(result.signature).toStrictEqual(expect.any(String));
+      expect(result.signedTransaction).toStrictEqual(expect.any(String));
+      expect(deriveSolanaKeypair).toHaveBeenCalledTimes(1);
+      expect(rpc.sendTransaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      'an unchecked refund',
+      { unchecked: true },
+      'only checked USDC transfers are allowed',
+    ],
+    [
+      'duplicate ATA creation',
+      { ata: 'duplicate' },
+      'invalid transaction shape',
+    ],
+    [
+      'user-funded ATA creation',
+      { ata: 'user-paid' },
+      'only sponsored creation of the user USDC ATA is allowed',
+    ],
+  ] as const)('rejects %s before signing', async (_label, options, reason) => {
+    const { account, wire } = await fixture(undefined, options);
+
+    await expect(
+      new PackPartnerSigner(connection).signBuyback(
+        account,
+        wire,
+        {
+          amount: amount.toString(),
+          assetAddress: nft,
+          expectedStandard: 'pnft',
+        },
+        Network.Mainnet,
+      ),
+    ).rejects.toThrow(reason);
+    expect(deriveSolanaKeypair).not.toHaveBeenCalled();
   });
 
   it.each([
+    [
+      'rule set is missing',
+      (before: Snapshot, after: Snapshot) => {
+        before.delete(ruleSet);
+        after.delete(ruleSet);
+      },
+    ],
+    [
+      'rule set belongs to a different program',
+      (before: Snapshot, after: Snapshot) => {
+        const wrongOwner = accountData(
+          TOKEN_PROGRAM_ADDRESS,
+          new Uint8Array([1]),
+          1_000_000n,
+        );
+        before.set(ruleSet, wrongOwner);
+        after.set(ruleSet, wrongOwner);
+      },
+    ],
+    [
+      'rule set is executable',
+      (before: Snapshot, after: Snapshot) => {
+        const executable = {
+          ...accountData(rulesProgram, new Uint8Array([1]), 1_000_000n),
+          executable: true,
+        };
+        before.set(ruleSet, executable);
+        after.set(ruleSet, executable);
+      },
+    ],
+    [
+      'rule set changes during simulation',
+      (_before: Snapshot, after: Snapshot) =>
+        after.set(
+          ruleSet,
+          accountData(rulesProgram, new Uint8Array([2]), 1_000_000n),
+        ),
+    ],
     [
       'source NFT remains in the user token account',
       (before: Snapshot, after: Snapshot, accounts: PnftAddresses) =>

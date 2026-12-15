@@ -19,9 +19,10 @@ const USER = address('GmHciaaar2PjaeFBAYVEzyeQKkhgjD4uZbwACvesWiYq');
 const NFT = address('5y9GsvBdAYrTHBwybZRJQVEkEVfcyr3v9WqzRktJxdue');
 const INVENTORY = address('onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs');
 const COLLECTION = address('CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf');
+const RULE_SET = address('eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9');
 const OTHER = address('11111111111111111111111111111112');
 
-// Addresses and account order captured from Pack Partner's ordinary pNFT
+// Account layout with the current rule set applied to the historical pNFT
 // buyback 2UgRzKR9ixnc9tPNpVQvArKZxqj7w7wCxbnv4Q5j7bX53fspySiuWwgZdgcNugK6LRZLZWdzT5uwMD6SeeNgcELe.
 const accounts: readonly AccountMeta[] = [
   {
@@ -73,7 +74,7 @@ const accounts: readonly AccountMeta[] = [
     address: address('auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg'),
     role: AccountRole.READONLY,
   },
-  { address: TOKEN_METADATA_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+  { address: RULE_SET, role: AccountRole.READONLY },
 ];
 const userPaidAccounts = accounts.map((account) =>
   account.address === USER
@@ -194,7 +195,14 @@ describe('validatePnftTransfer', () => {
     };
     const transfer = { ...instruction, accounts: transferAccounts };
     expect(
-      await validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
+      await validatePnftTransfer(
+        transfer,
+        USER,
+        NFT,
+        PROVIDER,
+        PROVIDER,
+        RULE_SET,
+      ),
     ).toMatchObject({
       recipient: OTHER,
       destinationToken,
@@ -211,7 +219,7 @@ describe('validatePnftTransfer', () => {
       };
 
       await expect(
-        validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
+        validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, RULE_SET),
       ).rejects.toThrow(/recipient/u);
     },
   );
@@ -223,13 +231,13 @@ describe('validatePnftTransfer', () => {
     };
 
     expect(
-      await validatePnftTransfer(transfer, USER, NFT, PROVIDER, USER),
+      await validatePnftTransfer(transfer, USER, NFT, PROVIDER, USER, RULE_SET),
     ).toMatchObject({ recipient: INVENTORY });
   });
 
   it('rejects a readonly user when the user pays network fees', async () => {
     await expect(
-      validatePnftTransfer(instruction, USER, NFT, PROVIDER, USER),
+      validatePnftTransfer(instruction, USER, NFT, PROVIDER, USER, RULE_SET),
     ).rejects.toThrow(/transfer accounts/u);
   });
 
@@ -240,7 +248,7 @@ describe('validatePnftTransfer', () => {
     };
 
     await expect(
-      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
+      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, RULE_SET),
     ).rejects.toThrow(/transfer accounts/u);
   });
 
@@ -259,20 +267,28 @@ describe('validatePnftTransfer', () => {
       NFT,
       devnetProvider,
       devnetProvider,
+      RULE_SET,
     );
 
     await expect(
-      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
+      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, RULE_SET),
     ).rejects.toThrow(/Pack Partner|Unexpected/u);
   });
 
-  it('accepts the observed TransferV1 and returns the checked addresses', async () => {
+  it('requires the rule set configured for the selected network', async () => {
+    await expect(
+      validatePnftTransfer(instruction, USER, NFT, PROVIDER, PROVIDER, OTHER),
+    ).rejects.toThrow('unexpected pNFT transfer accounts');
+  });
+
+  it('accepts the reviewed TransferV1 and returns the checked addresses', async () => {
     const validated = await validatePnftTransfer(
       instruction,
       USER,
       NFT,
       PROVIDER,
       PROVIDER,
+      RULE_SET,
     );
 
     expect(validated).toStrictEqual({
@@ -283,6 +299,7 @@ describe('validatePnftTransfer', () => {
       destinationTokenRecord: accounts[8]?.address,
       metadata: accounts[5]?.address,
       edition: accounts[6]?.address,
+      ruleSet: RULE_SET,
     });
   });
 
@@ -295,7 +312,7 @@ describe('validatePnftTransfer', () => {
       };
 
       await expect(
-        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER),
+        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER, RULE_SET),
       ).rejects.toThrow(/Pack Partner/u);
     },
   );
@@ -309,7 +326,7 @@ describe('validatePnftTransfer', () => {
       };
 
       await expect(
-        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER),
+        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER, RULE_SET),
       ).rejects.toThrow(/Pack Partner/u);
     },
   );
@@ -325,6 +342,7 @@ describe('validatePnftTransfer', () => {
         NFT,
         PROVIDER,
         PROVIDER,
+        RULE_SET,
       ),
     ).rejects.toThrow(/Pack Partner/u);
     await expect(
@@ -337,16 +355,31 @@ describe('validatePnftTransfer', () => {
         NFT,
         PROVIDER,
         PROVIDER,
+        RULE_SET,
       ),
     ).rejects.toThrow(/Pack Partner/u);
   });
 
   it('rejects a mismatched user or NFT context', async () => {
     await expect(
-      validatePnftTransfer(instruction, OTHER, NFT, PROVIDER, PROVIDER),
+      validatePnftTransfer(
+        instruction,
+        OTHER,
+        NFT,
+        PROVIDER,
+        PROVIDER,
+        RULE_SET,
+      ),
     ).rejects.toThrow(/Pack Partner/u);
     await expect(
-      validatePnftTransfer(instruction, USER, OTHER, PROVIDER, PROVIDER),
+      validatePnftTransfer(
+        instruction,
+        USER,
+        OTHER,
+        PROVIDER,
+        PROVIDER,
+        RULE_SET,
+      ),
     ).rejects.toThrow(/Pack Partner/u);
   });
 });

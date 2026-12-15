@@ -35,19 +35,21 @@ export type PnftTransferAccounts = {
   destinationTokenRecord: Address;
   metadata: Address;
   edition: Address;
+  ruleSet: Address;
 };
 
 /**
  * Validate the observed Token Metadata programmable-NFT buyback.
  * Account order, transaction-wide privileges and all derived addresses are
- * checked before the user's signature can be added. Unreviewed TransferV1
- * variants (including authorization rule sets) remain unsupported.
+ * checked before the user's signature can be added. Only the configured
+ * read-only rule set is allowed.
  *
  * @param instruction - Decompiled instruction with transaction-wide privileges.
  * @param user - Selected Solana account.
  * @param assetAddress - Expected NFT mint from the buyback context.
  * @param provider - Authenticated Pack Partner signer for the selected network.
  * @param feePayer - Transaction fee payer already checked against the user and provider.
+ * @param ruleSet - Reviewed Token Auth Rules account for this network.
  * @returns Addresses whose simulated before/after state must be checked.
  */
 export async function validatePnftTransfer(
@@ -56,6 +58,7 @@ export async function validatePnftTransfer(
   assetAddress: Address,
   provider: Address,
   feePayer: Address,
+  ruleSet: Address,
 ): Promise<PnftTransferAccounts> {
   const { accounts, data, programAddress } = instruction;
   if (
@@ -74,6 +77,7 @@ export async function validatePnftTransfer(
   const recipient = accounts[3]?.address;
   if (
     !recipient ||
+    recipient === programAddress ||
     accounts.some(
       (account, index) => index !== 3 && account.address === recipient,
     )
@@ -148,8 +152,7 @@ export async function validatePnftTransfer(
       address: AUTHORIZATION_RULES_PROGRAM_ADDRESS,
       role: AccountRole.READONLY,
     },
-    // Token Metadata uses its program address for the absent rule-set account.
-    { address: TOKEN_METADATA_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+    { address: ruleSet, role: AccountRole.READONLY },
   ];
   if (
     expectedAccounts.some(
@@ -169,6 +172,7 @@ export async function validatePnftTransfer(
     destinationTokenRecord,
     metadata,
     edition,
+    ruleSet,
   };
 }
 

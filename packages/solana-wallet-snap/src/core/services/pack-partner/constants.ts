@@ -13,7 +13,7 @@ type PackPartnerNetworkConfig = Readonly<{
   usdcMint: Address;
   buyback: Readonly<{
     core?: Readonly<{ collection: Address }>;
-    pnft?: Readonly<{ collection: Address }>;
+    pnft?: Readonly<{ collection: Address; ruleSet: Address }>;
     nft?: Readonly<{ collection: Address }>;
     'cnft-core'?: Readonly<{ collection: Address }>;
   }>;
@@ -43,6 +43,8 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
       }),
       pnft: Object.freeze({
+        // https://www.metaplex.com/docs/smart-contracts/token-auth-rules/mplx-rule-sets
+        ruleSet: address('eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9'),
         collection: address('CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf'),
       }),
       nft: Object.freeze({

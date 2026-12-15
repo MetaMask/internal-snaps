@@ -12,13 +12,11 @@ import {
   CREATE_ASSOCIATED_TOKEN_IDEMPOTENT_DISCRIMINATOR,
   TOKEN_PROGRAM_ADDRESS,
   TRANSFER_CHECKED_DISCRIMINATOR,
-  TRANSFER_DISCRIMINATOR,
   CLOSE_ACCOUNT_DISCRIMINATOR,
   findAssociatedTokenPda,
   getMintDecoder,
   getTokenDecoder,
   getTokenEncoder,
-  parseTransferInstruction,
   parseTransferCheckedInstruction,
 } from '@solana-program/token';
 import {
@@ -70,6 +68,7 @@ import {
 } from './nft-standards/pnft';
 import type { PnftTransferAccounts } from './nft-standards/pnft';
 import {
+  AUTHORIZATION_RULES_PROGRAM_ADDRESS,
   CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
   BUBBLEGUM_PROGRAM_ADDRESS,
@@ -259,26 +258,6 @@ function validatePaymentInstruction(
     amount,
   }: PreparedTransaction,
 ): void {
-  // The reviewed pNFT refund uses SPL Transfer. Both canonical USDC accounts
-  // are derived from the configured mint and checked again during simulation.
-  if (intent.kind === 'buyback' && intent.expectedStandard === 'pnft') {
-    requireValid(
-      instruction.data.length === 9 &&
-        instruction.data[0] === TRANSFER_DISCRIMINATOR &&
-        instruction.accounts.length === 3,
-      'only the reviewed pNFT USDC transfer is allowed',
-    );
-    const transfer = parseTransferInstruction(instruction);
-    requireValid(
-      transfer.accounts.source?.address === providerUsdc &&
-        transfer.accounts.destination?.address === userUsdc &&
-        transfer.accounts.authority?.address === provider &&
-        isSignerRole(transfer.accounts.authority.role) &&
-        transfer.data.amount === amount,
-      'USDC transfer does not match confirmed buyback',
-    );
-    return;
-  }
   requireValid(
     instruction.data.length === 10 &&
       instruction.data[0] === TRANSFER_CHECKED_DISCRIMINATOR,
@@ -495,6 +474,13 @@ function validateTokenMetadataEffects(
     } else {
       validateNftMetadata(metadataBytes, nft, expectedCollection);
     }
+  } else if (accountAddress === pnftAccounts?.ruleSet) {
+    requireValid(
+      pre?.owner === AUTHORIZATION_RULES_PROGRAM_ADDRESS &&
+        !pre.executable &&
+        sameAccount(pre, post),
+      'unexpected pNFT rule set',
+    );
   } else if (accountAddress === pnftAccounts?.edition) {
     requireValid(
       pre?.owner === TOKEN_METADATA_PROGRAM_ADDRESS &&
@@ -836,6 +822,7 @@ export class PackPartnerSigner {
             nft,
             provider,
             payer,
+            buyback.pnft.ruleSet,
           );
         } else if (intent.expectedStandard === 'nft') {
           requireValid(!nftAccounts, 'duplicate NFT transfer');
@@ -857,8 +844,7 @@ export class PackPartnerSigner {
       transferCount === 1 &&
         memoCount === 1 &&
         ataCount <= 1 &&
-        closeCount === (pnftAccounts || nftAccounts ? 1 : 0) &&
-        (!pnftAccounts || ataCount === 0),
+        closeCount === (pnftAccounts || nftAccounts ? 1 : 0),
       'invalid transaction shape',
     );
     requireValid(

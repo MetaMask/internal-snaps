@@ -47,14 +47,14 @@ const examples = [
     nft: '2epARjc84XVnkTcWgaXSxF4w6ZDT7Usj5aRnsmaQmRG1',
   },
   {
-    // https://explorer.solana.com/tx/2UgRzKR9ixnc9tPNpVQvArKZxqj7w7wCxbnv4Q5j7bX53fspySiuWwgZdgcNugK6LRZLZWdzT5uwMD6SeeNgcELe
-    name: 'buyback pnft — mainnet',
+    // https://explorer.solana.com/tx/pcKyo8NAF2pdAGzSr86f3GaGmzwRSyTJ9S2vNUSBt88Zb3aqkbRS8FTL7T6YxJbSF7Bp68YhTtpEBDfHx9W7HKx
+    name: 'buyback pnft — mainnet with the Metaplex Foundation Rule Set',
     expectedStandard: 'pnft',
     scope: Network.Mainnet,
-    wire: 'AknjFUYZLqNPYEE1EoCYXqQf0b2Wr5+VQu9XLVyxtOoliYnOo2giLfMeqA14tVfHNX8YhdJ6Bp4m6pleWZLGnQ/dK+RqJxYR++wFg/eT4+8YdiohHgxoXSMyUPXBGDkW4eNp4UNKM2KtqxMaaRLk2umD9vNegTtwmxYqiHLfLkECAgELFOd71hNwnx/P2MtkMWPpufVol1UMbaqjUg49GQh2vvz+6jelpP6ngIUGEkZ26rMCJDVTRukoOr7HBlMSKsXTkYICAqpf+vfayaaklrdnjFsiAgzN5PPUOppdH/k6Nub773ABzc4cxQPjv6YySfiM5IMM33nAAKkkpIRiOm0OhopXggOMvxyIyUm6w8597rjHpBrKimuYD+fBB9T5wkNjsmSGL6qu4tBNUcd0AtHsyjjzrFdY9hZ94IH1//TM7syhjbRlmLExWVGoedg0hIcp1OXnzRLoyQAas9eXDuhNa6QPxjv5oKTlIdks2S+Dsp7IRDKPwoXLw+cqVAnl0xTF+o3tMpIdJriQEn2QEHbF4fJsFhpY+xYtkZej/qHX0QxZRwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASdCg0GaJEYgexy1fZPHRAk4bNxy+HSdW3Qs9cACblkWMlyWPTiSJ8bs9ECkUjg2DC1oTmdr/EIQEjnvY2+n4WQiv+JTD+mfAFjow8jSjPTRn8DqhZBcxXrS4FCe9m6btAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAADafU3RkTY78kmJlB2plv828QvZ9bqLIL2kz7T6nOtrcAVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNC3BlsePRfEU4nVJ/awTDzVi4bHMaoP21SbbRvAP4KUYL/FPkeRSBDjVomNyYu0rNgWIn3abKkDadYwHYpv203Aan1RcYe9FmNdrUBFX9wsDBJMaPIVZ1pdu6y18IAAAABt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKmxRaUI4XYNSMpP5dyIl1cTUnEJgOLbyDAtF+U4s0mU+QYQEQQBBREKAg4IBwEACRITCwwQCzEAAQAAAAAAAAAADQAFAiC/AgANAAkDECcAAAAAAAATAwYDAAkDADcFDwAAAAATAwQAAQEJDwAnY2MtMDJhZjEyYmEtNzgzMS00YWZlLWFjMGQtNGVmOTgyMjZmYjQx',
-    user: 'GmHciaaar2PjaeFBAYVEzyeQKkhgjD4uZbwACvesWiYq',
-    amount: '252000000',
-    nft: '5y9GsvBdAYrTHBwybZRJQVEkEVfcyr3v9WqzRktJxdue',
+    wire: 'AikOZ9n5L9q34PCSqpFedtbRfnFpFQ45y8i8yyeQ1BrycNuUG2SINkpa57W0rT4noYjS+ZHpUh8NI2GoclAqOQv0mY80jx+N2xHg/P5mxQVkqqHEzoqQKzzSfGjj/RlW0H85IDEYFHq92mcj7tyTqlRzl2IhDacPcMf+eGFG9u0BAgENFud71hNwnx/P2MtkMWPpufVol1UMbaqjUg49GQh2vvz+1fnW26iyX2jSCUGN/7CljdO8yQAAxHKVXK59H0h3uT44QI19LrAlhJ8b9QdlximHyjN3PdxGWsaBDpJxAu377Dl7ez0tGS8cxANS3BxiCNnAO0U0bmzExQAJJ3FUvWBSTZAaCm6ousH4sp3WJi6zdPjWn5/gctlVk27CR3gFIT9PsDOOC/gxZI7ckbUyq6ItoV5LepqumSAcTta857kzn7RlmLExWVGoedg0hIcp1OXnzRLoyQAas9eXDuhNa6QPt25TTa5no4rsxHGDtmE8QEZLW4Du3xL2gGW926Bszezun1HFTdb1skzLhF9XxeyFawttNE5GGxYzrHJ9T4Q1WwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASEFgnyFbcky4MLkbujUxPaAAFn5/Sx8a3I9YFEGDgMyMlyWPTiSJ8bs9ECkUjg2DC1oTmdr/EIQEjnvY2+n4WQiv+JTD+mfAFjow8jSjPTRn8DqhZBcxXrS4FCe9m6btAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAAAJhiKF43EKkNUdnkcC3pqd1en9yKyB0tKs0eHdyCT+xMb6evO+2606PWXzaqvJdDGxu+TC0vbg5HymAgNFL11h9gj6vS8YPL03ZEFlYRCfoQyO/NcqzP9S92ym01Nm4P8FSlNamSkhBk0k6HFg2jh8fDW13bySu4HkH6hAQQVEjQtwZbHj0XxFOJ1Sf2sEw81YuGxzGqD9tUm20bwD+ClGC/xT5HkUgQ41aJjcmLtKzYFiJ92mypA2nWMB2Kb9tNwGp9UXGHvRZjXa1ARV/cLAwSTGjyFWdaXbustfCAAAAAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpHfrsqOd7yZkkT0Jgq7QAULI0qZioa4R2heuqTTrw8ssHDQAFApDQAwASEQgBBRMKAxAEBwEACRQVCwwOCzEAAQAAAAAAAAAADQAJAxAnAAAAAAAACwYAAgEPCRUBARUEBg8CAAoMAIgqEQAAAAAGFQMIAAEBCREAL2NjLTRkZjMyYmJjLWE0YWMtNDcyMy1hZWFmLWVjYjBjMjVlMzMzMDpidXliYWNr',
+    user: 'FQGoL26Cb9QhtSiEbQQ1CXED8dFM7pPwEtn6D2QApsMf',
+    amount: '288000000',
+    nft: '5s4B7aE7LRf7Quyha3qYmcJN5yNokEFxnvbXE9fqb1UX',
   },
   {
     // https://solscan.io/tx/3fhT71ykVsxVALjpmriH5gBXM1M34hYNXx9Cy6Tcev2HQwfRcrNRN69rfsWsP5u29MraiC75VtmCbAVwCuqZEfEs
@@ -90,11 +90,23 @@ const examples = [
   },
 ] as const;
 
+const legacyPnft = {
+  // https://explorer.solana.com/tx/2UgRzKR9ixnc9tPNpVQvArKZxqj7w7wCxbnv4Q5j7bX53fspySiuWwgZdgcNugK6LRZLZWdzT5uwMD6SeeNgcELe
+  expectedStandard: 'pnft',
+  scope: Network.Mainnet,
+  wire: 'AknjFUYZLqNPYEE1EoCYXqQf0b2Wr5+VQu9XLVyxtOoliYnOo2giLfMeqA14tVfHNX8YhdJ6Bp4m6pleWZLGnQ/dK+RqJxYR++wFg/eT4+8YdiohHgxoXSMyUPXBGDkW4eNp4UNKM2KtqxMaaRLk2umD9vNegTtwmxYqiHLfLkECAgELFOd71hNwnx/P2MtkMWPpufVol1UMbaqjUg49GQh2vvz+6jelpP6ngIUGEkZ26rMCJDVTRukoOr7HBlMSKsXTkYICAqpf+vfayaaklrdnjFsiAgzN5PPUOppdH/k6Nub773ABzc4cxQPjv6YySfiM5IMM33nAAKkkpIRiOm0OhopXggOMvxyIyUm6w8597rjHpBrKimuYD+fBB9T5wkNjsmSGL6qu4tBNUcd0AtHsyjjzrFdY9hZ94IH1//TM7syhjbRlmLExWVGoedg0hIcp1OXnzRLoyQAas9eXDuhNa6QPxjv5oKTlIdks2S+Dsp7IRDKPwoXLw+cqVAnl0xTF+o3tMpIdJriQEn2QEHbF4fJsFhpY+xYtkZej/qHX0QxZRwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASdCg0GaJEYgexy1fZPHRAk4bNxy+HSdW3Qs9cACblkWMlyWPTiSJ8bs9ECkUjg2DC1oTmdr/EIQEjnvY2+n4WQiv+JTD+mfAFjow8jSjPTRn8DqhZBcxXrS4FCe9m6btAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAADafU3RkTY78kmJlB2plv828QvZ9bqLIL2kz7T6nOtrcAVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNC3BlsePRfEU4nVJ/awTDzVi4bHMaoP21SbbRvAP4KUYL/FPkeRSBDjVomNyYu0rNgWIn3abKkDadYwHYpv203Aan1RcYe9FmNdrUBFX9wsDBJMaPIVZ1pdu6y18IAAAABt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKmxRaUI4XYNSMpP5dyIl1cTUnEJgOLbyDAtF+U4s0mU+QYQEQQBBREKAg4IBwEACRITCwwQCzEAAQAAAAAAAAAADQAFAiC/AgANAAkDECcAAAAAAAATAwYDAAkDADcFDwAAAAATAwQAAQEJDwAnY2MtMDJhZjEyYmEtNzgzMS00YWZlLWFjMGQtNGVmOTgyMjZmYjQx',
+  user: 'GmHciaaar2PjaeFBAYVEzyeQKkhgjD4uZbwACvesWiYq',
+  amount: '252000000',
+  nft: '5y9GsvBdAYrTHBwybZRJQVEkEVfcyr3v9WqzRktJxdue',
+} as const;
+
+type HistoricalTransaction = (typeof examples)[number] | typeof legacyPnft;
+
 function signHistoricalTransaction(
   signer: PackPartnerSigner,
   account: ExtendedKeyringAccount,
   unsignedUserWire: string,
-  example: (typeof examples)[number],
+  example: HistoricalTransaction,
 ): ReturnType<PackPartnerSigner['signBuy']> {
   return example.nft
     ? signer.signBuyback(
@@ -115,37 +127,55 @@ function signHistoricalTransaction(
       );
 }
 
+function prepareHistoricalTransaction(example: HistoricalTransaction): {
+  signing: ReturnType<PackPartnerSigner['signBuy']>;
+  getMultipleAccounts: ReturnType<typeof vi.fn>;
+} {
+  const { wire, user, scope } = example;
+  const getMultipleAccounts = vi.fn(() => {
+    throw new Error('REACHED_SNAPSHOT');
+  });
+  const connection = {
+    getRpc: () => ({ getMultipleAccounts }),
+  } as unknown as SolanaConnection;
+  const account = {
+    address: user,
+    scopes: [scope],
+  } as unknown as ExtendedKeyringAccount;
+  const signer = new PackPartnerSigner(connection);
+  const historical = getTransactionDecoder().decode(
+    getBase64Encoder().encode(wire),
+  );
+  const unsignedUserWire = fromTransactionToBase64String({
+    ...historical,
+    signatures: { ...historical.signatures, [user]: undefined },
+  });
+  const signing = signHistoricalTransaction(
+    signer,
+    account,
+    unsignedUserWire,
+    example,
+  );
+  return { signing, getMultipleAccounts };
+}
+
 describe('Pack Partner historical transactions', () => {
   it.each(examples)(
     'accepts the authentic presignature and instruction schema for $name',
     async (example) => {
-      const { wire, user, scope } = example;
-      const getMultipleAccounts = vi.fn(() => {
-        throw new Error('REACHED_SNAPSHOT');
-      });
-      const connection = {
-        getRpc: () => ({ getMultipleAccounts }),
-      } as unknown as SolanaConnection;
-      const account = {
-        address: user,
-        scopes: [scope],
-      } as unknown as ExtendedKeyringAccount;
-      const signer = new PackPartnerSigner(connection);
-      const historical = getTransactionDecoder().decode(
-        getBase64Encoder().encode(wire),
-      );
-      const unsignedUserWire = fromTransactionToBase64String({
-        ...historical,
-        signatures: { ...historical.signatures, [user]: undefined },
-      });
-      const signing = signHistoricalTransaction(
-        signer,
-        account,
-        unsignedUserWire,
-        example,
-      );
+      const { signing, getMultipleAccounts } =
+        prepareHistoricalTransaction(example);
+
       await expect(signing).rejects.toThrow('REACHED_SNAPSHOT');
       expect(getMultipleAccounts).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('rejects the February 2026 pNFT buyback without a rule set before RPC', async () => {
+    const { signing, getMultipleAccounts } =
+      prepareHistoricalTransaction(legacyPnft);
+
+    await expect(signing).rejects.toThrow('unexpected pNFT transfer accounts');
+    expect(getMultipleAccounts).not.toHaveBeenCalled();
+  });
 });
