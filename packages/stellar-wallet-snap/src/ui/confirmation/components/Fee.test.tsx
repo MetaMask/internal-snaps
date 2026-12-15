@@ -78,7 +78,9 @@ describe('FeeRow', () => {
       expect(serialized).not.toContain('"name":"arrow-right"');
       expect(serialized).not.toContain('0.00001 XLM');
       expect(serialized).not.toContain('Sponsored by MetaMask');
-      expect(serialized).not.toContain('"children":"confirmation.paidByMetaMask"');
+      expect(serialized).not.toContain(
+        '"children":"confirmation.paidByMetaMask"',
+      );
     });
   });
 });

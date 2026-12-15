@@ -9,6 +9,7 @@ import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { hexToBytes } from '@metamask/utils';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { BigNumber } from 'bignumber.js';
+import type { MockInstance } from 'vitest';
 
 import type { KnownCaip19ClassicAssetId } from '../../api';
 import { KnownCaip2ChainId } from '../../api';
@@ -163,7 +164,7 @@ describe('TransactionService', () => {
     const buildFundedOnChainAccount = (
       accountId: string,
       sequenceNumber: string,
-    ) => {
+    ): OnChainAccount => {
       const account = createMockAccountWithBalances(accountId, sequenceNumber, {
         ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
         nativeBalance: 500,
@@ -357,11 +358,17 @@ describe('TransactionService', () => {
     let testAsset: KnownCaip19ClassicAssetId;
     let scope: KnownCaip2ChainId;
 
-    const getNetworkServiceSpies = () => ({
+    const getNetworkServiceSpies = (): {
+      getAccountSpy: MockInstance<NetworkService['getAccount']>;
+    } => ({
       getAccountSpy: vi.spyOn(NetworkService.prototype, 'getAccount'),
     });
 
-    const getTransactionBuilderSpies = () => ({
+    const getTransactionBuilderSpies = (): {
+      rebuildTxnWithNewSeqSpy: MockInstance<
+        TransactionBuilder['rebuildTxnWithNewSeq']
+      >;
+    } => ({
       rebuildTxnWithNewSeqSpy: vi.spyOn(
         TransactionBuilder.prototype,
         'rebuildTxnWithNewSeq',
@@ -429,7 +436,9 @@ describe('TransactionService', () => {
         Object.assign(sponsorship, originalSponsorship);
       });
 
-      const buildRelayMock = () => ({
+      const buildRelayMock = (): {
+        submitTransaction: ReturnType<typeof vi.fn>;
+      } => ({
         submitTransaction: vi.fn().mockResolvedValue('relayHash'),
       });
 
