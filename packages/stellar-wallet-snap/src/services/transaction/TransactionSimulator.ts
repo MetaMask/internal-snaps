@@ -504,7 +504,7 @@ export class TransactionSimulator {
       }
 
       if (operationType === SupportedOperations.EndSponsoringFutureReserves) {
-        if (open === undefined || open.sponsoredId !== source) {
+        if (open?.sponsoredId !== source) {
           throw new TransactionValidationException(
             'EndSponsoringFutureReserves does not match an open BeginSponsoringFutureReserves',
           );
