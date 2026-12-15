@@ -11,18 +11,18 @@ import {
 import { bytesToHex, hexToBytes } from '@metamask/utils';
 import { TronWeb, Trx, utils } from 'tronweb';
 
+import { KnownCaip19Id, Network } from '../../constants';
+import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
+import nativeTransferMock from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
+import { TransactionMapper } from '../../services/transactions/TransactionsMapper';
 import {
   createIntegrationHarness,
   deriveEntropyNode,
   getTestAddress,
   keyringRequest,
   TEST_ORIGIN,
-} from '../../../tests/integration/harness';
-import type { IntegrationHarness } from '../../../tests/integration/harness';
-import { KnownCaip19Id, Network } from '../../constants';
-import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
-import nativeTransferMock from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
-import { TransactionMapper } from '../../services/transactions/TransactionsMapper';
+} from '../../test/integrationHarness';
+import type { IntegrationHarness } from '../../test/integrationHarness';
 import { TronMultichainMethod } from './keyring-types';
 
 const ACCOUNT_ID = '123e4567-e89b-42d3-a456-426614174000';

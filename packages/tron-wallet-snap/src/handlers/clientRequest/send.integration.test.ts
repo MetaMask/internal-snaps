@@ -9,15 +9,15 @@ import { BigNumber } from 'bignumber.js';
 import nock from 'nock';
 import { TronWeb } from 'tronweb';
 
+import { FEE_LIMIT, KnownCaip19Id, Network } from '../../constants';
+import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
+import nativeTransferFixture from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
 import {
   createIntegrationHarness,
   getTestAddress,
   keyringRequest,
-} from '../../../tests/integration/harness';
-import type { IntegrationHarness } from '../../../tests/integration/harness';
-import { FEE_LIMIT, KnownCaip19Id, Network } from '../../constants';
-import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
-import nativeTransferFixture from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
+} from '../../test/integrationHarness';
+import type { IntegrationHarness } from '../../test/integrationHarness';
 import { TronMultichainMethod } from '../keyring/keyring-types';
 import { ClientRequestMethod, SendErrorCodes } from './types';
 

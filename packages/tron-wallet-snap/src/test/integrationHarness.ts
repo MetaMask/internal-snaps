@@ -22,34 +22,34 @@ import type { Mock } from 'vitest';
 import { vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 
-import { PriceApiClient } from '../../src/clients/price-api/PriceApiClient';
-import { SnapClient } from '../../src/clients/snap/SnapClient';
-import { TokenApiClient } from '../../src/clients/token-api/TokenApiClient';
-import { TronHttpClient } from '../../src/clients/tron-http/TronHttpClient';
-import { TrongridApiClient } from '../../src/clients/trongrid/TrongridApiClient';
-import { TronWebFactory } from '../../src/clients/tronweb/TronWebFactory';
-import { Network } from '../../src/constants';
-import snapContext from '../../src/context';
-import type { TronKeyringAccount } from '../../src/entities/tronKeyringAccount';
-import { ClientRequestHandler } from '../../src/handlers/clientRequest/clientRequest';
-import { KeyringHandler } from '../../src/handlers/keyring/keyring';
-import { AccountsRepository } from '../../src/services/accounts/AccountsRepository';
-import { AccountsService } from '../../src/services/accounts/AccountsService';
-import { AssetsService } from '../../src/services/assets/AssetsService';
-import { configProvider } from '../../src/services/config';
-import { ConfirmationHandler } from '../../src/services/confirmation/ConfirmationHandler';
-import { FeeCalculatorService } from '../../src/services/send/FeeCalculatorService';
-import { SendService } from '../../src/services/send/SendService';
-import { StakingService } from '../../src/services/staking/StakingService';
-import { DEFAULT_UNENCRYPTED_STATE } from '../../src/services/state/stateTypes';
-import type { UnencryptedStateValue } from '../../src/services/state/stateTypes';
-import { TransactionExpirationRefresherService } from '../../src/services/transaction-expiration-refresher/TransactionExpirationRefresherService';
-import { TransactionsRepository } from '../../src/services/transactions/TransactionsRepository';
-import { TransactionsService } from '../../src/services/transactions/TransactionsService';
-import { WalletService } from '../../src/services/wallet/WalletService';
-import { analyticsService } from '../../src/utils/analytics';
-import { noOpLogger } from '../../src/utils/logger';
-import { mockLogger } from '../../src/utils/mockLogger';
+import { PriceApiClient } from '../clients/price-api/PriceApiClient';
+import { SnapClient } from '../clients/snap/SnapClient';
+import { TokenApiClient } from '../clients/token-api/TokenApiClient';
+import { TronHttpClient } from '../clients/tron-http/TronHttpClient';
+import { TrongridApiClient } from '../clients/trongrid/TrongridApiClient';
+import { TronWebFactory } from '../clients/tronweb/TronWebFactory';
+import { Network } from '../constants';
+import snapContext from '../context';
+import type { TronKeyringAccount } from '../entities/tronKeyringAccount';
+import { ClientRequestHandler } from '../handlers/clientRequest/clientRequest';
+import { KeyringHandler } from '../handlers/keyring/keyring';
+import { AccountsRepository } from '../services/accounts/AccountsRepository';
+import { AccountsService } from '../services/accounts/AccountsService';
+import { AssetsService } from '../services/assets/AssetsService';
+import { configProvider } from '../services/config';
+import { ConfirmationHandler } from '../services/confirmation/ConfirmationHandler';
+import { FeeCalculatorService } from '../services/send/FeeCalculatorService';
+import { SendService } from '../services/send/SendService';
+import { StakingService } from '../services/staking/StakingService';
+import { DEFAULT_UNENCRYPTED_STATE } from '../services/state/stateTypes';
+import type { UnencryptedStateValue } from '../services/state/stateTypes';
+import { TransactionExpirationRefresherService } from '../services/transaction-expiration-refresher/TransactionExpirationRefresherService';
+import { TransactionsRepository } from '../services/transactions/TransactionsRepository';
+import { TransactionsService } from '../services/transactions/TransactionsService';
+import { WalletService } from '../services/wallet/WalletService';
+import { analyticsService } from '../utils/analytics';
+import { noOpLogger } from '../utils/logger';
+import { mockLogger } from '../utils/mockLogger';
 
 /**
  * Mnemonic the integration suites derive real key material from.
@@ -143,8 +143,6 @@ export async function getTestAddress(): Promise<string> {
 type HarnessControls = {
   /** Result `snap_dialog` resolves with. */
   dialogResult: Json;
-  /** Whether `snap_getClientStatus` reports a locked client. */
-  locked: boolean;
 };
 
 /**
@@ -172,20 +170,14 @@ function createSnapDispatcher(
         const { path } = params as unknown as { path: string[] };
         return deriveEntropyNode(path);
       }
-      case 'snap_listEntropySources':
-        return [{ id: 'primary', type: 'mnemonic', name: 'Primary' }];
       case 'snap_getClientStatus':
-        return { locked: controls.locked };
+        return { locked: false };
       case 'snap_getPreferences':
         return TEST_PREFERENCES;
       case 'snap_createInterface':
         return 'test-interface-id';
       case 'snap_updateInterface':
         return 'test-interface-id';
-      case 'snap_getInterfaceContext':
-        return null;
-      case 'snap_resolveInterface':
-        return { id: 'test-interface-id' };
       case 'snap_dialog':
         return controls.dialogResult;
       case 'snap_scheduleBackgroundEvent':
@@ -289,8 +281,6 @@ export type IntegrationHarness = {
   controller: ControllerAssetsStub;
   /** Sets the result `snap_dialog` resolves with (confirmation outcome). */
   setDialogResult: (result: Json) => void;
-  /** Makes `snap_getClientStatus` report a locked MetaMask. */
-  setClientLocked: (locked: boolean) => void;
   /** Writes accounts into the keyring state, as the AccountsController would. */
   seedAccounts: (...accounts: TronKeyringAccount[]) => Promise<void>;
   /** Nock scope for the Tron HTTP (JSON) API of a network. */
@@ -314,7 +304,7 @@ export type IntegrationHarness = {
  * @returns The harness.
  */
 export function createIntegrationHarness(): IntegrationHarness {
-  const controls: HarnessControls = { dialogResult: true, locked: false };
+  const controls: HarnessControls = { dialogResult: true };
   const dispatcher = createSnapDispatcher(controls);
   const snapRequest = vi.fn(
     async (request: { method: string; params?: Json }) => dispatcher(request),
@@ -492,9 +482,6 @@ export function createIntegrationHarness(): IntegrationHarness {
     controller,
     setDialogResult: (result) => {
       controls.dialogResult = result;
-    },
-    setClientLocked: (locked) => {
-      controls.locked = locked;
     },
     seedAccounts: async (...accounts) => {
       await state.update((currentState) => ({

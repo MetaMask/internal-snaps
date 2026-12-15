@@ -9,14 +9,14 @@ import { computeAddress } from 'ethers';
 import nock from 'nock';
 import { TronWeb } from 'tronweb';
 
+import { KnownCaip19Id, Network } from '../../constants';
+import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
 import {
   createIntegrationHarness,
   deriveEntropyNode,
   keyringRequest,
-} from '../../../tests/integration/harness';
-import type { IntegrationHarness } from '../../../tests/integration/harness';
-import { KnownCaip19Id, Network } from '../../constants';
-import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
+} from '../../test/integrationHarness';
+import type { IntegrationHarness } from '../../test/integrationHarness';
 import { TronMultichainMethod } from '../keyring/keyring-types';
 import { ClientRequestMethod, SendErrorCodes } from './types';
 

@@ -6,15 +6,15 @@ import nock from 'nock';
 import { TronWeb, utils as tronWebUtils } from 'tronweb';
 import { assert } from 'vitest';
 
+import { FEE_LIMIT, Network, TRACK_TX_INTERVAL } from '../../constants';
+import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
+import nativeTransferFixture from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
 import {
   createIntegrationHarness,
   getTestAddress,
   keyringRequest,
-} from '../../../tests/integration/harness';
-import type { IntegrationHarness } from '../../../tests/integration/harness';
-import { FEE_LIMIT, Network, TRACK_TX_INTERVAL } from '../../constants';
-import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
-import nativeTransferFixture from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
+} from '../../test/integrationHarness';
+import type { IntegrationHarness } from '../../test/integrationHarness';
 import { BackgroundEventMethod } from '../cronjob/cronjob';
 import { TronMultichainMethod } from '../keyring/keyring-types';
 import { ClientRequestMethod } from './types';
