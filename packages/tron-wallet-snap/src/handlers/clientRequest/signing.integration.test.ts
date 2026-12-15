@@ -8,6 +8,7 @@ import { assert } from 'vitest';
 
 import {
   createIntegrationHarness,
+  getTestAddress,
   keyringRequest,
 } from '../../../tests/integration/harness';
 import type { IntegrationHarness } from '../../../tests/integration/harness';
@@ -103,29 +104,6 @@ function createAccount(address: string): TronKeyringAccount {
     derivationPath: DERIVATION_PATH,
     index: 0,
   };
-}
-
-/**
- * Derives the test account through the Snap's own key derivation.
- *
- * The harness `getTestAddress()` helper derives `m/44/195'/0'/0/0` (unhardened
- * `44`), which is not the hardened `m/44'/195'/0'/0/0` path the production
- * `AccountsService` derives for this account. Signing flows compare the
- * transaction owner and the proof message against the derived key pair, so the
- * account is derived through the service to seed the real address.
- *
- * @param harness - The integration harness to derive through.
- * @returns The account to seed.
- */
-async function deriveAccount(
-  harness: IntegrationHarness,
-): Promise<TronKeyringAccount> {
-  const { address } = await harness.accountsService.deriveTronKeypair({
-    entropySource: ENTROPY_SOURCE,
-    derivationPath: DERIVATION_PATH,
-  });
-
-  return createAccount(address);
 }
 
 /**
@@ -243,7 +221,7 @@ describe('ClientRequestHandler - signAndSendTransaction', () => {
 
   beforeEach(async () => {
     harness = createIntegrationHarness();
-    const account = await deriveAccount(harness);
+    const account = createAccount(await getTestAddress());
     address = account.address;
     serializedTransaction = serializeRawData(buildTransferRawData(address));
     await harness.seedAccounts(account);
@@ -464,7 +442,7 @@ describe('ClientRequestHandler - signProofOfOwnership', () => {
 
   beforeEach(async () => {
     harness = createIntegrationHarness();
-    const account = await deriveAccount(harness);
+    const account = createAccount(await getTestAddress());
     address = account.address;
     await harness.seedAccounts(account);
     harness.snapRequest.mockClear();
@@ -520,7 +498,7 @@ describe('ClientRequestHandler - signProofOfOwnershipBatch', () => {
 
   beforeEach(async () => {
     harness = createIntegrationHarness();
-    const account = await deriveAccount(harness);
+    const account = createAccount(await getTestAddress());
     address = account.address;
     await harness.seedAccounts(account);
     harness.snapRequest.mockClear();
@@ -598,7 +576,7 @@ describe('ClientRequestHandler - signRewardsMessage', () => {
 
   beforeEach(async () => {
     harness = createIntegrationHarness();
-    const account = await deriveAccount(harness);
+    const account = createAccount(await getTestAddress());
     address = account.address;
     await harness.seedAccounts(account);
     harness.snapRequest.mockClear();
