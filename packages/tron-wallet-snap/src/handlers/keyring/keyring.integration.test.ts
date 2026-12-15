@@ -1,3 +1,4 @@
+import { sha256 } from '@metamask/cryptography/sha';
 import type { Transaction } from '@metamask/keyring-api';
 import {
   KeyringRpcMethod,
@@ -7,7 +8,8 @@ import {
   UnauthorizedError,
   UserRejectedRequestError,
 } from '@metamask/snaps-sdk';
-import { Trx } from 'tronweb';
+import { bytesToHex, hexToBytes } from '@metamask/utils';
+import { TronWeb, Trx, utils } from 'tronweb';
 
 import {
   createIntegrationHarness,
@@ -19,6 +21,7 @@ import {
 import type { IntegrationHarness } from '../../../tests/integration/harness';
 import { KnownCaip19Id, Network } from '../../constants';
 import type { TronKeyringAccount } from '../../entities/tronKeyringAccount';
+import nativeTransferMock from '../../services/transactions/mocks/trongrid/account-transactions/native-transfer.json';
 import { TransactionMapper } from '../../services/transactions/TransactionsMapper';
 import { TronMultichainMethod } from './keyring-types';
 
@@ -137,6 +140,58 @@ function mockTokenMetadata(
         decimals: asset.decimals,
       })),
     );
+}
+
+/**
+ * Shape of the TronGrid transfer fixture the signing tests build on.
+ */
+const transferFixture = nativeTransferMock as unknown as {
+  raw_data_hex: string;
+  raw_data: {
+    contract: {
+      type: string;
+      parameter: { value: { owner_address: string } };
+    }[];
+  };
+};
+
+/**
+ * Reads the transfer contract out of the fixture transaction.
+ *
+ * @returns The contract of the fixture transaction.
+ */
+function getFixtureTransfer(): {
+  type: string;
+  parameter: { value: { owner_address: string } };
+} {
+  const contract = transferFixture.raw_data.contract[0];
+
+  if (!contract) {
+    throw new Error('Fixture transaction has no contract');
+  }
+
+  return contract;
+}
+
+/**
+ * Rewrites the fixture transaction so the given account owns (and signs) it.
+ *
+ * @param accountAddress - Base58 address that must own the transaction.
+ * @returns The serialised transaction a dApp would submit, plus its type.
+ */
+function buildTransferFor(accountAddress: string): {
+  rawDataHex: string;
+  type: string;
+} {
+  const contract = getFixtureTransfer();
+
+  return {
+    rawDataHex: transferFixture.raw_data_hex.replace(
+      contract.parameter.value.owner_address.slice(2),
+      TronWeb.address.toHex(accountAddress).slice(2),
+    ),
+    type: contract.type,
+  };
 }
 
 describe('KeyringHandler integration', () => {
@@ -489,6 +544,63 @@ describe('KeyringHandler integration', () => {
           }),
         ),
       ).rejects.toThrow(UserRejectedRequestError);
+    });
+
+    it('signs a submitted transaction without broadcasting it', async () => {
+      const { rawDataHex, type } = buildTransferFor(address);
+
+      const result = (await harness.keyringHandler.handle(
+        TEST_ORIGIN,
+        keyringRequest(KeyringSnapRpcMethod.SubmitRequest, {
+          id: '423e4567-e89b-42d3-a456-426614174006',
+          origin: TEST_ORIGIN,
+          account: ACCOUNT_ID,
+          scope: Network.Mainnet,
+          request: {
+            method: TronMultichainMethod.SignTransaction,
+            params: {
+              address,
+              transaction: { rawDataHex, type },
+            },
+          },
+        }),
+      )) as { signature: string };
+
+      // Signing must not broadcast: the dApp broadcasts with its own TxID.
+      expect(
+        harness.snapRequest.mock.calls.filter(([request]) =>
+          JSON.stringify(request).includes('broadcast'),
+        ),
+      ).toStrictEqual([]);
+
+      // The signature must recover to the account that signed it.
+      const txId = bytesToHex(await sha256(hexToBytes(rawDataHex))).slice(2);
+      const recovered = utils.crypto.ecRecover(txId, result.signature);
+      expect(TronWeb.address.fromHex(recovered)).toBe(address);
+    });
+
+    it('rejects a transaction signed by somebody else', async () => {
+      await expect(
+        harness.keyringHandler.handle(
+          TEST_ORIGIN,
+          keyringRequest(KeyringSnapRpcMethod.SubmitRequest, {
+            id: '423e4567-e89b-42d3-a456-426614174007',
+            origin: TEST_ORIGIN,
+            account: ACCOUNT_ID,
+            scope: Network.Mainnet,
+            request: {
+              method: TronMultichainMethod.SignTransaction,
+              params: {
+                address,
+                transaction: {
+                  rawDataHex: transferFixture.raw_data_hex,
+                  type: getFixtureTransfer().type,
+                },
+              },
+            },
+          }),
+        ),
+      ).rejects.toThrow(/does not match derived signer address/iu);
     });
 
     it('rejects a method the account does not allow', async () => {
