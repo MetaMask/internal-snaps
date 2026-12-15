@@ -7,11 +7,14 @@ import type { Transaction as KeyringTransaction } from '@metamask/keyring-api';
 import { emitSnapKeyringEvent } from '@metamask/keyring-snap-sdk';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { hexToBytes } from '@metamask/utils';
-import { Networks } from '@stellar/stellar-sdk';
+import type { Transaction as StellarTransaction } from '@stellar/stellar-sdk';
+import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { BigNumber } from 'bignumber.js';
+import type { MockInstance } from 'vitest';
 
 import type { KnownCaip19ClassicAssetId } from '../../api';
 import { KnownCaip2ChainId } from '../../api';
+import { AppConfig } from '../../config';
 import { ACCOUNT_REQUIRES_MEMO, MEMO_REQUIRED_KEY } from '../../constants';
 import { getSlip44AssetId, getSnapProvider } from '../../utils';
 import { generateMockStellarKeyringAccounts } from '../account/__mocks__/account.fixtures';
@@ -31,6 +34,7 @@ import {
   DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
   horizonSource,
 } from '../on-chain-account/__mocks__/onChainAccount.fixtures';
+import type { RelayClient } from '../relay';
 import { getTestWallet } from '../wallet/__mocks__/wallet.fixtures';
 import type { Wallet } from '../wallet/Wallet';
 import {
@@ -161,7 +165,7 @@ describe('TransactionService', () => {
     const buildFundedOnChainAccount = (
       accountId: string,
       sequenceNumber: string,
-    ) => {
+    ): OnChainAccount => {
       const account = createMockAccountWithBalances(accountId, sequenceNumber, {
         ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
         nativeBalance: 500,
@@ -355,11 +359,17 @@ describe('TransactionService', () => {
     let testAsset: KnownCaip19ClassicAssetId;
     let scope: KnownCaip2ChainId;
 
-    const getNetworkServiceSpies = () => ({
+    const getNetworkServiceSpies = (): {
+      getAccountSpy: MockInstance<NetworkService['getAccount']>;
+    } => ({
       getAccountSpy: vi.spyOn(NetworkService.prototype, 'getAccount'),
     });
 
-    const getTransactionBuilderSpies = () => ({
+    const getTransactionBuilderSpies = (): {
+      rebuildTxnWithNewSeqSpy: MockInstance<
+        TransactionBuilder['rebuildTxnWithNewSeq']
+      >;
+    } => ({
       rebuildTxnWithNewSeqSpy: vi.spyOn(
         TransactionBuilder.prototype,
         'rebuildTxnWithNewSeq',
@@ -410,6 +420,119 @@ describe('TransactionService', () => {
         transaction: testTransaction,
         scope,
         pollTransaction: false,
+      });
+    });
+
+    describe('relay routing', () => {
+      type MutableSponsorship = {
+        gasEnabled: boolean;
+        trustlinesEnabled: boolean;
+        sponsorAccountId: string;
+      };
+      const sponsorship = AppConfig.sponsorship as MutableSponsorship;
+      const originalSponsorship = { ...sponsorship };
+      const sponsorId = Keypair.random().publicKey();
+
+      afterEach(() => {
+        Object.assign(sponsorship, originalSponsorship);
+      });
+
+      const buildRelayMock = (): {
+        submitTransaction: ReturnType<typeof vi.fn>;
+      } => ({
+        submitTransaction: vi.fn().mockResolvedValue('relayHash'),
+      });
+
+      it('sends a plain transaction directly to the network when gas sponsorship is off', async () => {
+        sponsorship.gasEnabled = false;
+        const relayClient = buildRelayMock();
+        const { transactionService, transactionBuilder } =
+          createMockTransactionService({
+            relayClient: relayClient as unknown as RelayClient,
+          });
+        const sendSpy = vi
+          .spyOn(NetworkService.prototype, 'send')
+          .mockResolvedValue('directHash');
+        const tx = transactionBuilder.changeTrust({
+          baseFee: '100',
+          scope,
+          assetId: testAsset,
+          onChainAccount: testOnChainAccount,
+        });
+        testWalletWithSigner.signTransaction(tx);
+
+        const result = await transactionService.sendTransaction({
+          wallet: testWalletWithSigner,
+          onChainAccount: testOnChainAccount,
+          scope,
+          transaction: tx,
+        });
+
+        expect(result).toBe('directHash');
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+        expect(relayClient.submitTransaction).not.toHaveBeenCalled();
+      });
+
+      it('routes a sponsored trustline through the relay even when gas sponsorship is off', async () => {
+        sponsorship.gasEnabled = false;
+        sponsorship.trustlinesEnabled = true;
+        sponsorship.sponsorAccountId = sponsorId;
+        const relayClient = buildRelayMock();
+        const { transactionService, transactionBuilder } =
+          createMockTransactionService({
+            relayClient: relayClient as unknown as RelayClient,
+          });
+        const sendSpy = vi.spyOn(NetworkService.prototype, 'send');
+        const tx = transactionBuilder.changeTrust({
+          baseFee: '100',
+          scope,
+          assetId: testAsset,
+          onChainAccount: testOnChainAccount,
+        });
+        testWalletWithSigner.signTransaction(tx);
+
+        const result = await transactionService.sendTransaction({
+          wallet: testWalletWithSigner,
+          onChainAccount: testOnChainAccount,
+          scope,
+          transaction: tx,
+        });
+
+        expect(result).toBe('relayHash');
+        expect(relayClient.submitTransaction).toHaveBeenCalledWith({
+          transactionXdr: tx.getRaw().toXDR(),
+          scope,
+          payFee: 'user',
+        });
+        expect(sendSpy).not.toHaveBeenCalled();
+      });
+
+      it('routes every transaction through the relay when gas sponsorship is on', async () => {
+        sponsorship.gasEnabled = true;
+        const relayClient = buildRelayMock();
+        const { transactionService, transactionBuilder } =
+          createMockTransactionService({
+            relayClient: relayClient as unknown as RelayClient,
+          });
+        const tx = transactionBuilder.changeTrust({
+          baseFee: '100',
+          scope,
+          assetId: testAsset,
+          onChainAccount: testOnChainAccount,
+        });
+        testWalletWithSigner.signTransaction(tx);
+
+        const result = await transactionService.sendTransaction({
+          wallet: testWalletWithSigner,
+          onChainAccount: testOnChainAccount,
+          scope,
+          transaction: tx,
+        });
+
+        expect(result).toBe('relayHash');
+        expect(relayClient.submitTransaction).toHaveBeenCalledWith(
+          expect.objectContaining({ payFee: 'sponsor' }),
+        );
       });
     });
 
@@ -534,6 +657,107 @@ describe('TransactionService', () => {
       expect(sendSpy).toHaveBeenCalledTimes(1);
       expect(getAccountSpy).not.toHaveBeenCalled();
       expect(rebuildTxnWithNewSeqSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createValidatedSponsoredAccountTransaction', () => {
+    type MutableSponsorship = { sponsorAccountId: string };
+    const sponsorship = AppConfig.sponsorship as MutableSponsorship;
+    const originalSponsorAccountId = sponsorship.sponsorAccountId;
+
+    afterEach(() => {
+      sponsorship.sponsorAccountId = originalSponsorAccountId;
+    });
+
+    it('builds an unsigned sponsored account creation with the sponsor as source', async () => {
+      const sponsorId = Keypair.random().publicKey();
+      sponsorship.sponsorAccountId = sponsorId;
+      const newAccountId = getTestWallet().address;
+      const sponsorRaw = createMockAccountWithBalances(sponsorId, '1', {
+        ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        nativeBalance: 100,
+      });
+      const sponsorOnChain = new OnChainAccount(
+        sponsorRaw,
+        KnownCaip2ChainId.Mainnet,
+        horizonSource(sponsorRaw, KnownCaip2ChainId.Mainnet),
+      );
+      vi.spyOn(NetworkService.prototype, 'getAccount').mockResolvedValue(
+        sponsorOnChain,
+      );
+      vi.spyOn(NetworkService.prototype, 'getBaseFee').mockResolvedValue(
+        new BigNumber('100'),
+      );
+      const { transactionService } = createMockTransactionService();
+
+      const tx =
+        await transactionService.createValidatedSponsoredAccountTransaction({
+          scope: KnownCaip2ChainId.Mainnet,
+          newAccountId,
+        });
+      const raw = tx.getRaw() as StellarTransaction;
+
+      expect(tx.sourceAccount).toBe(sponsorId);
+      expect(raw.operations.map((op) => op.type)).toStrictEqual([
+        'beginSponsoringFutureReserves',
+        'createAccount',
+        'endSponsoringFutureReserves',
+      ]);
+      // Only the new account has signed so far; the relay adds the sponsor signature.
+      expect(raw.signatures).toHaveLength(0);
+    });
+  });
+
+  describe('createValidatedActivatingChangeTrustTransaction', () => {
+    type MutableSponsorship = { sponsorAccountId: string };
+    const sponsorship = AppConfig.sponsorship as MutableSponsorship;
+    const originalSponsorAccountId = sponsorship.sponsorAccountId;
+
+    afterEach(() => {
+      sponsorship.sponsorAccountId = originalSponsorAccountId;
+    });
+
+    it('builds an unsigned activating trustline with the sponsor as source', async () => {
+      const sponsorId = Keypair.random().publicKey();
+      sponsorship.sponsorAccountId = sponsorId;
+      const newAccountId = getTestWallet().address;
+      const sponsorRaw = createMockAccountWithBalances(sponsorId, '1', {
+        ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        nativeBalance: 100,
+      });
+      const sponsorOnChain = new OnChainAccount(
+        sponsorRaw,
+        KnownCaip2ChainId.Mainnet,
+        horizonSource(sponsorRaw, KnownCaip2ChainId.Mainnet),
+      );
+      vi.spyOn(NetworkService.prototype, 'getAccount').mockResolvedValue(
+        sponsorOnChain,
+      );
+      vi.spyOn(NetworkService.prototype, 'getBaseFee').mockResolvedValue(
+        new BigNumber('100'),
+      );
+      const { transactionService } = createMockTransactionService();
+      const usdc =
+        'stellar:pubnet/asset:USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+
+      const tx =
+        await transactionService.createValidatedActivatingChangeTrustTransaction(
+          {
+            scope: KnownCaip2ChainId.Mainnet,
+            newAccountId,
+            assetId: usdc,
+          },
+        );
+      const raw = tx.getRaw() as StellarTransaction;
+
+      expect(tx.sourceAccount).toBe(sponsorId);
+      expect(raw.operations.map((op) => op.type)).toStrictEqual([
+        'beginSponsoringFutureReserves',
+        'createAccount',
+        'changeTrust',
+        'endSponsoringFutureReserves',
+      ]);
+      expect(raw.signatures).toHaveLength(0);
     });
   });
 

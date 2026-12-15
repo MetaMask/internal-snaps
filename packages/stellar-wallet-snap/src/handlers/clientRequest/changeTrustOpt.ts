@@ -8,12 +8,13 @@ import type {
 import { UserRejectedRequestError } from '@metamask/snaps-sdk';
 import { ensureError } from '@metamask/utils';
 
+import { AppConfig } from '../../config';
 import type { StellarKeyringAccount } from '../../services/account';
 import type {
   AssetMetadataService,
   StellarAssetMetadata,
 } from '../../services/asset-metadata';
-import type { AccountNotActivatedException } from '../../services/network';
+import { AccountNotActivatedException } from '../../services/network';
 import type { OnChainAccount } from '../../services/on-chain-account';
 import {
   KeyringTransactionType,
@@ -23,6 +24,7 @@ import type {
   Transaction,
   TransactionService,
 } from '../../services/transaction';
+import type { Wallet } from '../../services/wallet';
 import {
   ConfirmationInterfaceKey,
   FetchStatus,
@@ -31,10 +33,8 @@ import type { TransactionConfirmationResult } from '../../ui/confirmation/api';
 import type { ConfirmationUXController } from '../../ui/confirmation/controller';
 import { parseTransactionConfirmationResult } from '../../ui/confirmation/utils';
 import { render as renderAccountActivationPrompt } from '../../ui/confirmation/views/AccountActivationPrompt/render';
-import type {
-  AccountResolver,
-  ResolvedActivatedAccount,
-} from '../accountResolver';
+import type { AccountResolver } from '../accountResolver';
+import { RESOLVE_ACCOUNT_KEYRING_AND_WALLET } from '../accountResolver';
 import { TrackTransactionHandler } from '../cronjob/trackTransaction';
 import type {
   ChangeTrustOptJsonRpcRequest,
@@ -51,6 +51,16 @@ import {
   getTxnErrorMessageKey,
 } from './utils';
 
+/**
+ * Account context for a change-trust request. `onChainAccount` is `undefined` when the account
+ * is not activated yet and the trustline activates it.
+ */
+type ChangeTrustAccount = {
+  account: StellarKeyringAccount;
+  wallet: Wallet;
+  onChainAccount: OnChainAccount | undefined;
+};
+
 export class ChangeTrustOptHandler extends BaseClientRequestHandler<
   ChangeTrustOptJsonRpcRequest,
   ChangeTrustOptJsonRpcResponse
@@ -62,6 +72,8 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
   readonly #confirmationUIController: ConfirmationUXController;
 
   readonly #analyticsService: AnalyticsService;
+
+  readonly #accountResolver: AccountResolver;
 
   constructor({
     logger,
@@ -89,20 +101,25 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
     this.#assetMetadataService = assetMetadataService;
     this.#confirmationUIController = confirmationUIController;
     this.#analyticsService = analyticsService;
+    this.#accountResolver = accountResolver;
   }
 
   /**
-   * Shows the account activation prompt when the account is unfunded, then returns
-   * `{ status: false }` so the client can treat it as an expected outcome (not an RPC error).
+   * Activates the account through its first trustline when sponsored trustlines are on, otherwise shows
+   * the account activation prompt and returns `{ status: false }` so the client can treat it as an expected outcome.
    *
    * @param error - The account not activated error.
-   * @param _request - The JSON-RPC request that triggered resolution.
-   * @returns `{ status: false }` after the user dismisses the funding prompt.
+   * @param request - The JSON-RPC request that triggered resolution.
+   * @returns The activation result when the trustline activates the account, otherwise `{ status: false }` after the user dismisses the funding prompt.
    */
   protected override async handleAccountNotActivatedError(
     error: AccountNotActivatedException,
-    _request: ChangeTrustOptJsonRpcRequest,
+    request: ChangeTrustOptJsonRpcRequest,
   ): Promise<ChangeTrustOptJsonRpcResponse> {
+    if (this.#canActivateWithTrustline(request)) {
+      // The sponsored activation opens the trustline in the same transaction that creates the account.
+      return this.execute(await this.#resolveKeyringAccount(request), request);
+    }
     await renderAccountActivationPrompt(error.address);
     return { status: false };
   }
@@ -120,11 +137,11 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
    * @throws {UserRejectedRequestError} If the user rejects a valid confirmation, or after the pre-submit error confirmation is dismissed (that dialog only supports reject).
    */
   protected async execute(
-    resolvedAccount: ResolvedActivatedAccount,
+    resolvedAccount: ChangeTrustAccount,
     request: ChangeTrustOptJsonRpcRequest,
   ): Promise<ChangeTrustOptJsonRpcResponse> {
     const { scope, assetId, action } = request.params;
-    const { account, onChainAccount } = resolvedAccount;
+    const { account, wallet, onChainAccount } = resolvedAccount;
 
     // Safeguard to ensure we use the correct limit for delete
     const limitForTx =
@@ -143,6 +160,7 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
 
       transaction = await this.#createTransaction({
         request,
+        wallet,
         onChainAccount,
         limit: limitForTx,
       });
@@ -271,10 +289,15 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
    * @throws {TrustlineNotFoundException} If an opt-out targets a trustline that does not exist.
    */
   #isChangeTrustOpNeeded(
-    onChainAccount: OnChainAccount,
+    onChainAccount: OnChainAccount | undefined,
     request: ChangeTrustOptJsonRpcRequest,
   ): boolean {
     const { assetId, action } = request.params;
+
+    // An unactivated account has no trustlines yet, so an opt-in is always needed.
+    if (onChainAccount === undefined) {
+      return true;
+    }
 
     if (action === ChangeTrustOptAction.Add) {
       const asset = onChainAccount.getAsset(assetId);
@@ -298,14 +321,15 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
     confirmedTransaction: Transaction;
     limit?: string;
   }): Promise<{
-    wallet: ResolvedActivatedAccount['wallet'];
-    onChainAccount: ResolvedActivatedAccount['onChainAccount'];
+    wallet: Wallet;
+    onChainAccount: OnChainAccount | undefined;
     transaction: Transaction;
   } | null> {
     const { request, confirmedTransaction, limit } = params;
     // Resolve again after the user confirms so sequence, balances, and fees are fresh before signing.
     // sendTransaction still handles txBadSeq races that happen after this refresh.
-    const { wallet, onChainAccount } = await this.resolveAccount(request);
+    const { wallet, onChainAccount } =
+      await this.#resolveForChangeTrust(request);
 
     // The opt-in may have become redundant while the dialog was open (throws for a missing opt-out trustline).
     if (!this.#isChangeTrustOpNeeded(onChainAccount, request)) {
@@ -314,6 +338,7 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
 
     const refreshedTransaction = await this.#createTransaction({
       request,
+      wallet,
       onChainAccount,
       limit,
     });
@@ -398,6 +423,10 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
         renderContext: {
           account,
           assetMetadata,
+          // An activation is sourced by the sponsor, so the sponsor pays the fee.
+          paidBySponsor:
+            transaction.sourceAccount ===
+            AppConfig.sponsorship.sponsorAccountId,
         },
         fee,
         interfaceKey: confirmationInterfaceKey,
@@ -442,6 +471,8 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
     const { request, account, assetMetadata, error } = params;
     const { scope, action } = request.params;
 
+    this.logger.error('Error validating change trustline transaction:', error);
+
     await this.#confirmationUIController.renderConfirmationDialog({
       origin: DEFAULT_METAMASK_ORIGIN,
       scope,
@@ -466,16 +497,24 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
 
   async #createTransaction(params: {
     request: ChangeTrustOptJsonRpcRequest;
-    onChainAccount: OnChainAccount;
+    wallet: Wallet;
+    onChainAccount: OnChainAccount | undefined;
     limit?: string;
   }): Promise<Transaction> {
     const {
       request: {
         params: { scope, assetId },
       },
+      wallet,
       onChainAccount,
       limit,
     } = params;
+
+    if (onChainAccount === undefined) {
+      return this.#transactionService.createValidatedActivatingChangeTrustTransaction(
+        { scope, newAccountId: wallet.address, assetId, limit },
+      );
+    }
 
     return this.#transactionService.createValidatedChangeTrustTransaction({
       onChainAccount,
@@ -483,5 +522,58 @@ export class ChangeTrustOptHandler extends BaseClientRequestHandler<
       scope,
       limit,
     });
+  }
+  /**
+   * Whether an opt-in on an unactivated account can activate it: adding a trustline on a snap-held
+   * account, with sponsored trustlines enabled.
+   *
+   * @param request - The change-trust request.
+   * @returns `true` when the sponsored activation applies.
+   */
+  #canActivateWithTrustline(request: ChangeTrustOptJsonRpcRequest): boolean {
+    return (
+      request.params.action === ChangeTrustOptAction.Add &&
+      AppConfig.sponsorship.trustlinesEnabled
+    );
+  }
+
+  /**
+   * Resolves the keyring account and its wallet without loading its on-chain state.
+   *
+   * @param request - The change-trust request.
+   * @returns The keyring account and wallet; `onChainAccount` is `undefined`.
+   */
+  async #resolveKeyringAccount(
+    request: ChangeTrustOptJsonRpcRequest,
+  ): Promise<ChangeTrustAccount> {
+    const { account, wallet } = await this.#accountResolver.resolveAccount({
+      accountId: this.getAccountId(request),
+      scope: this.getScope(request),
+      options: RESOLVE_ACCOUNT_KEYRING_AND_WALLET,
+    });
+    return { account, wallet, onChainAccount: undefined };
+  }
+
+  /**
+   * Resolves the account for a change-trust request. An unactivated account resolves without its
+   * on-chain state when it can be activated by the trustline, so the request can still proceed.
+   *
+   * @param request - The change-trust request.
+   * @returns The account, wallet and, when activated, its on-chain state.
+   */
+  async #resolveForChangeTrust(
+    request: ChangeTrustOptJsonRpcRequest,
+  ): Promise<ChangeTrustAccount> {
+    try {
+      return await this.resolveAccount(request);
+    } catch (error: unknown) {
+      if (
+        error instanceof AccountNotActivatedException &&
+        this.#canActivateWithTrustline(request)
+      ) {
+        return this.#resolveKeyringAccount(request);
+      }
+      throw error;
+    }
   }
 }

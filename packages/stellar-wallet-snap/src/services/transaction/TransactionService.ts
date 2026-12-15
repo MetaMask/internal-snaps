@@ -8,6 +8,7 @@ import type {
   KnownCaip19Slip44Id,
   KnownCaip2ChainId,
 } from '../../api';
+import { AppConfig } from '../../config';
 import { isSep41Id, isSlip44Id, trackError } from '../../utils';
 import type { AnyErrorConstructor } from '../../utils';
 import type { AccountService } from '../account';
@@ -18,6 +19,7 @@ import {
   TransactionRetryableException,
 } from '../network/exceptions';
 import type { OnChainAccount } from '../on-chain-account/OnChainAccount';
+import { RelayClient } from '../relay';
 import type { ActivatedAccountPair } from '../sync/api';
 import type { Wallet } from '../wallet';
 import {
@@ -41,6 +43,7 @@ import {
   assertMemoWhenDestinationRequires,
   assertTransactionScope,
   emitAccountTransactionsUpdated,
+  isSponsoredTransaction,
 } from './utils';
 
 export class TransactionService {
@@ -56,24 +59,30 @@ export class TransactionService {
 
   readonly #transactionSynchronizeService: TransactionSynchronizeService;
 
+  readonly #relayClient: RelayClient;
+
   constructor({
     logger,
     transactionRepository,
     networkService,
     transactionBuilder,
     accountService,
+    relayClient,
   }: {
     logger: Logger;
     transactionRepository: TransactionRepository;
     networkService: NetworkService;
     transactionBuilder: TransactionBuilder;
     accountService: AccountService;
+    relayClient?: RelayClient;
   }) {
     this.#logger = logger.withPrefix('[🧾 TransactionService]');
     this.#transactionRepository = transactionRepository;
     this.#networkService = networkService;
     this.#transactionBuilder = transactionBuilder;
     this.#keyringTransactionBuilder = new KeyringTransactionBuilder();
+    this.#relayClient =
+      relayClient ?? new RelayClient({ url: AppConfig.sponsorship.relayUrl });
     const transactionMapper = new TransactionMapper({
       keyringTransactionBuilder: this.#keyringTransactionBuilder,
       logger,
@@ -137,6 +146,95 @@ export class TransactionService {
 
     this.validateTransaction(transaction, onChainAccount, {
       expectedOPTypes: [SupportedOperations.ChangeTrust],
+    });
+
+    return transaction;
+  }
+
+  /**
+   * Creates a validated, sponsored account creation for a snap-held account (0 XLM starting balance).
+   *
+   * The sponsor is the transaction source. The transaction is returned unsigned: the caller signs it
+   * with the new account's key (`EndSponsoringFutureReserves`), and the relay adds the sponsor signature.
+   *
+   * @param params - The parameters for the transaction.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.newAccountId - Address of the snap-held account to create and sponsor.
+   * @returns The validated, unsigned transaction.
+   */
+  async createValidatedSponsoredAccountTransaction(params: {
+    scope: KnownCaip2ChainId;
+    newAccountId: string;
+  }): Promise<Transaction> {
+    const { scope, newAccountId } = params;
+
+    const [baseFee, sponsorAccount] = await Promise.all([
+      this.getBaseFee(scope),
+      this.#networkService.getAccount(
+        AppConfig.sponsorship.sponsorAccountId,
+        scope,
+      ),
+    ]);
+
+    const transaction = this.#transactionBuilder.createSponsoredAccount({
+      baseFee: baseFee.toString(),
+      scope,
+      sponsorAccount,
+      newAccountId,
+    });
+
+    this.validateTransaction(transaction, sponsorAccount, {
+      expectedOPTypes: [SupportedOperations.CreateAccount],
+      sponsorFunded: true,
+    });
+
+    return transaction;
+  }
+
+  /**
+   * Creates a validated activation of a snap-held account that opens its first classic trustline in
+   * the same sponsored transaction. The sponsor pays the account's base reserves and the trustline reserve.
+   *
+   * The transaction is returned unsigned: the caller signs it with the new account's key.
+   *
+   * @param params - The parameters for the transaction.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.newAccountId - Address of the snap-held account to activate.
+   * @param params.assetId - The classic asset to open a trustline for.
+   * @param params.limit - [optional] limit of the trustline.
+   * @returns The validated, unsigned transaction.
+   */
+  async createValidatedActivatingChangeTrustTransaction(params: {
+    scope: KnownCaip2ChainId;
+    newAccountId: string;
+    assetId: KnownCaip19ClassicAssetId;
+    limit?: string;
+  }): Promise<Transaction> {
+    const { scope, newAccountId, assetId, limit } = params;
+
+    const [baseFee, sponsorAccount] = await Promise.all([
+      this.getBaseFee(scope),
+      this.#networkService.getAccount(
+        AppConfig.sponsorship.sponsorAccountId,
+        scope,
+      ),
+    ]);
+
+    const transaction = this.#transactionBuilder.createActivatingChangeTrust({
+      baseFee: baseFee.toString(),
+      scope,
+      sponsorAccount,
+      newAccountId,
+      assetId,
+      limit,
+    });
+
+    this.validateTransaction(transaction, sponsorAccount, {
+      expectedOPTypes: [
+        SupportedOperations.CreateAccount,
+        SupportedOperations.ChangeTrust,
+      ],
+      sponsorFunded: true,
     });
 
     return transaction;
@@ -654,7 +752,7 @@ export class TransactionService {
    */
   async sendTransaction(params: {
     wallet: Wallet;
-    onChainAccount: OnChainAccount;
+    onChainAccount?: OnChainAccount;
     scope: KnownCaip2ChainId;
     transaction: Transaction;
     pollTransaction?: boolean;
@@ -670,6 +768,22 @@ export class TransactionService {
 
     const pollTransaction = params.pollTransaction ?? false;
 
+    // DEV-ONLY sponsored mode: the user-signed envelope is handed to the relay, which co-signs
+    // sponsorship sandwiches as the sponsor, fee-bumps the envelope and submits it. The relay does not rebuild the envelope, so no txBadSeq retry happens here.
+    if (
+      AppConfig.sponsorship.gasEnabled ||
+      isSponsoredTransaction(templateTransaction)
+    ) {
+      const hash = await this.#relayClient.submitTransaction({
+        transactionXdr: templateTransaction.getRaw().toXDR(),
+        scope,
+        payFee: AppConfig.sponsorship.gasEnabled ? 'sponsor' : 'user',
+      });
+      return pollTransaction
+        ? this.#networkService.pollTransaction(hash, scope)
+        : hash;
+    }
+
     const sendOnce = async (transaction: Transaction): Promise<string> =>
       this.#networkService.send({
         transaction,
@@ -682,7 +796,10 @@ export class TransactionService {
     } catch (error: unknown) {
       if (error instanceof TransactionRetryableException) {
         const txSource = templateTransaction.sourceAccount;
-        if (txSource !== onChainAccount.accountId) {
+        if (
+          onChainAccount === undefined ||
+          txSource !== onChainAccount.accountId
+        ) {
           this.#logger.warn(
             'transaction failed with txBadSeq but transaction source does not match wallet; cannot bump sequence.',
           );

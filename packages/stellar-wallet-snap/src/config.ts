@@ -6,7 +6,7 @@ import {
   UrlStruct,
 } from '@metamask/snap-networks-utils';
 import type { Infer } from '@metamask/superstruct';
-import { enums, object } from '@metamask/superstruct';
+import { boolean, enums, object, string } from '@metamask/superstruct';
 
 /* eslint-disable no-restricted-globals */
 /* eslint-disable @typescript-eslint/prefer-nullish-coalescing */
@@ -21,6 +21,9 @@ const DEFAULT_PRICE_API_BASE_URL = 'https://price.api.cx.metamask.io';
 
 const DEFAULT_SECURITY_ALERTS_API_BASE_URL =
   'https://security-alerts.api.cx.metamask.io';
+
+// BLANK: fictional placeholder until the backend relay exists.
+const DEFAULT_RELAY_URL = 'https://relay.placeholder.invalid/api/relay';
 
 const DEFAULT_EXPLORER_MAINNET_BASE_URL =
   'https://stellar.expert/explorer/public';
@@ -87,6 +90,18 @@ export const ConfigStruct = object({
      */
     maxPendingTransactionAge: parseIntegerStruct(15000, 30000),
   }),
+  /**
+   * DEV-ONLY sponsorship. Two independent switches:
+   * - `gasEnabled`: signed envelopes are submitted to the relay (fee-bumped there) instead of RPC.
+   * - `trustlinesEnabled`: trustline additions are wrapped in a sponsorship sandwich paid by `sponsorAccountId`.
+   * DRAFT: the relay URL and sponsor account are placeholders (see `snap.config.ts`).
+   */
+  sponsorship: object({
+    gasEnabled: boolean(),
+    trustlinesEnabled: boolean(),
+    relayUrl: UrlStruct,
+    sponsorAccountId: string(),
+  }),
   api: object({
     tokenApi: object({
       baseUrl: UrlStruct,
@@ -150,6 +165,16 @@ const ENVIRONMENT = {
     },
   },
   selectedNetwork: KnownCaip2ChainId.Mainnet,
+  sponsorship: {
+    // Dev-only toggles, set at build time.
+    gasEnabled: process.env.STELLAR_ENABLE_GAS_SPONSORSHIP === 'true',
+    trustlinesEnabled:
+      process.env.STELLAR_ENABLE_TRUSTLINES_SPONSORSHIP === 'true',
+    // BLANK: real relay host. Placeholder path per the spec.
+    relayUrl: process.env.STELLAR_RELAY_URL || DEFAULT_RELAY_URL,
+    // BLANK: public key of the relay's sponsor account (funds reserves).
+    sponsorAccountId: process.env.STELLAR_SPONSOR_ACCOUNT_ID ?? '',
+  },
   transaction: {
     timeout: process.env.STELLAR_TRANSACTION_TIMEOUT,
     pollingAttempts: process.env.STELLAR_TRANSACTION_POLLING_ATTEMPTS,

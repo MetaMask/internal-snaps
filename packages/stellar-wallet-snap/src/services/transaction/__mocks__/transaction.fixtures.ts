@@ -19,13 +19,16 @@ import { getSlip44AssetId, logger } from '../../../utils';
 import { createMemoryCache } from '../../../utils/__mocks__/cache.fixtures';
 import { mockAccountService } from '../../account/__mocks__/account.fixtures';
 import { NetworkService } from '../../network';
+import type { RelayClient } from '../../relay';
 import { generateStellarAddress } from '../../wallet/__mocks__/wallet.fixtures';
 import { Transaction } from '../Transaction';
 import { TransactionBuilder } from '../TransactionBuilder';
 import { TransactionRepository } from '../TransactionRepository';
 import { TransactionService } from '../TransactionService';
 
-export const createMockTransactionService = () => {
+export const createMockTransactionService = (
+  options: { relayClient?: RelayClient } = {},
+) => {
   const { cache } = createMemoryCache();
   const networkService = new NetworkService({ logger, cache });
   const transactionBuilder = new TransactionBuilder();
@@ -41,6 +44,7 @@ export const createMockTransactionService = () => {
     networkService,
     transactionBuilder,
     accountService,
+    relayClient: options.relayClient,
   });
 
   const transactionRepositorySaveSpy = vi.spyOn(

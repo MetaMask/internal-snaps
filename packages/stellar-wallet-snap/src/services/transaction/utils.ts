@@ -390,6 +390,37 @@ export function isBridgeSendTransaction(
 }
 
 /**
+ * Detects whether the transaction contains a sponsorship sandwich (BeginSponsoringFutureReserves).
+ * Such envelopes need the sponsor's signature, so they must be submitted through the relay.
+ *
+ * @param transaction - The transaction to check.
+ * @returns Whether the transaction sponsors reserves for an account.
+ */
+export function isSponsoredTransaction(transaction: Transaction): boolean {
+  return transaction.transactionOperations.some(
+    (operation) =>
+      operation.type === StellarOperationType.BeginSponsoringFutureReserves,
+  );
+}
+
+/**
+ * Drops the sponsorship sandwich markers (BeginSponsoringFutureReserves / EndSponsoringFutureReserves)
+ * so that classification looks at the business operations only.
+ *
+ * @param operations - The transaction operations.
+ * @returns The operations without sponsorship markers.
+ */
+function withoutSponsorshipMarkers(
+  operations: OperationRecord[],
+): OperationRecord[] {
+  return operations.filter(
+    (operation) =>
+      operation.type !== StellarOperationType.BeginSponsoringFutureReserves &&
+      operation.type !== StellarOperationType.EndSponsoringFutureReserves,
+  );
+}
+
+/**
  * Detects if the transaction is a change-trust opt-in (limit > 0).
  *
  * @param transaction - The transaction to check.
@@ -400,10 +431,13 @@ export function isAddChangeTrustTransaction(
   transaction: Transaction,
   accountAddress: string,
 ): boolean {
-  const operationTypes = transaction.transactionOperations;
+  const operationTypes = withoutSponsorshipMarkers(
+    transaction.transactionOperations,
+  );
   const isSourceAccount = transaction.sourceAccount === accountAddress;
   if (
     isSourceAccount &&
+    operationTypes.length > 0 &&
     operationTypes.every(
       (operation) =>
         operation.type === StellarOperationType.ChangeTrust &&
@@ -429,9 +463,12 @@ export function isRemoveChangeTrustTransaction(
   accountAddress: string,
 ): boolean {
   const isSourceAccount = transaction.sourceAccount === accountAddress;
-  const operationTypes = transaction.transactionOperations;
+  const operationTypes = withoutSponsorshipMarkers(
+    transaction.transactionOperations,
+  );
   if (
     isSourceAccount &&
+    operationTypes.length > 0 &&
     operationTypes.every(
       (operation) =>
         operation.type === StellarOperationType.ChangeTrust &&
@@ -454,10 +491,13 @@ export function isSendTransaction(
   transaction: Transaction,
   accountAddress: string,
 ): boolean {
-  const operationTypes = transaction.transactionOperations;
+  const operationTypes = withoutSponsorshipMarkers(
+    transaction.transactionOperations,
+  );
   const isSourceAccount = transaction.sourceAccount === accountAddress;
   if (
     isSourceAccount &&
+    operationTypes.length > 0 &&
     operationTypes.every(
       (operation) =>
         operation.type === StellarOperationType.Payment ||

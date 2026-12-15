@@ -26,6 +26,12 @@ const FULL_ENVIRONMENT = {
     },
   },
   selectedNetwork: KnownCaip2ChainId.Mainnet,
+  sponsorship: {
+    gasEnabled: false,
+    trustlinesEnabled: false,
+    relayUrl: 'https://relay.example.com/api/relay',
+    sponsorAccountId: '',
+  },
   transaction: {
     timeout: '120',
     pollingAttempts: '5',
@@ -130,6 +136,28 @@ describe('ConfigProvider', () => {
         },
       });
       expect(config.selectedNetwork).toBe(KnownCaip2ChainId.Mainnet);
+    });
+
+    it('builds the dev-only sponsorship settings', () => {
+      const { config } = new BaseConfigProvider(
+        {
+          ...FULL_ENVIRONMENT,
+          sponsorship: {
+            gasEnabled: true,
+            trustlinesEnabled: true,
+            relayUrl: 'https://relay.example.com/api/relay',
+            sponsorAccountId: '',
+          },
+        },
+        ConfigStruct,
+      );
+
+      expect(config.sponsorship).toStrictEqual({
+        gasEnabled: true,
+        trustlinesEnabled: true,
+        relayUrl: 'https://relay.example.com/api/relay',
+        sponsorAccountId: '',
+      });
     });
 
     it('defaults an empty network timeout', () => {

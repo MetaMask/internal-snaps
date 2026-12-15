@@ -57,6 +57,12 @@ const config: SnapConfig = {
       process.env.STELLAR_MAX_RECONCILE_ATTEMPTS ?? '',
     STELLAR_MAX_PENDING_TRANSACTION_AGE:
       process.env.STELLAR_MAX_PENDING_TRANSACTION_AGE ?? '',
+    STELLAR_ENABLE_GAS_SPONSORSHIP:
+      process.env.STELLAR_ENABLE_GAS_SPONSORSHIP ?? '',
+    STELLAR_ENABLE_TRUSTLINES_SPONSORSHIP:
+      process.env.STELLAR_ENABLE_TRUSTLINES_SPONSORSHIP ?? '',
+    STELLAR_RELAY_URL: process.env.STELLAR_RELAY_URL ?? '',
+    STELLAR_SPONSOR_ACCOUNT_ID: process.env.STELLAR_SPONSOR_ACCOUNT_ID ?? '',
   },
   polyfills: true,
   preinstalled: {
