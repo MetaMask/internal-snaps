@@ -264,9 +264,9 @@ function createAssetsControllerMessenger(
         const byAsset = Object.fromEntries(
           Object.values(assets).map((asset) => [asset.id, asset]),
         );
-        return accounts.map((account) => ({
-          [account.id]: byAsset,
-        }));
+        return Object.fromEntries(
+          accounts.map((account) => [account.id, byAsset]),
+        );
       }
       default:
         return null;
