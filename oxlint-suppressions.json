@@ -1556,11 +1556,6 @@
       "count": 3
     }
   },
-  "packages/stellar-wallet-snap/src/services/transaction/TransactionService.test.ts": {
-    "typescript/explicit-function-return-type": {
-      "count": 3
-    }
-  },
   "packages/stellar-wallet-snap/src/services/transaction/TransactionSynchronizeService.test.ts": {
     "typescript/explicit-function-return-type": {
       "count": 2
