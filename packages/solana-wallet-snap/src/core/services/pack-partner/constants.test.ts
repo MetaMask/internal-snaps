@@ -10,17 +10,13 @@ describe('Pack Partner network configuration', () => {
       Network.Mainnet,
       Network.Devnet,
     ]);
-    expect(getPackPartnerNetworkConfig(Network.Mainnet)).toMatchObject({
+    expect(getPackPartnerNetworkConfig(Network.Mainnet)).toStrictEqual({
       signers: ['GachaNgyXTU3zFogQ8Z5jR2BLXs8215X2AtEH18VxJq3'],
       memoPrograms: ['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'],
       usdcMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
       buyback: {
         core: {
           collection: 'CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac',
-          recipients: [
-            'Low6UekJP3QrFVMfNRTL8CPK2SiGFhvp57sgF2pkmVu',
-            'onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs',
-          ],
         },
         'cnft-core': {
           collection: 'CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac',

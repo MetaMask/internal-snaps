@@ -7,17 +7,12 @@ import { Network } from '../../constants/solana';
 /** Maximum user-paid network fee, including priority fees: 0.0001 SOL. */
 export const PACK_PARTNER_MAX_FEE = 100_000n;
 
-export type PackPartnerCorePolicy = Readonly<{
-  collection: Address;
-  recipients: readonly Address[];
-}>;
-
 type PackPartnerNetworkConfig = Readonly<{
   signers: readonly Address[];
   memoPrograms: readonly Address[];
   usdcMint: Address;
   buyback: Readonly<{
-    core?: PackPartnerCorePolicy;
+    core?: Readonly<{ collection: Address }>;
     'cnft-core'?: Readonly<{ collection: Address }>;
   }>;
 }>;
@@ -27,7 +22,7 @@ type PackPartnerNetworkConfig = Readonly<{
  * Signers and memo programs rotate independently: retain both reviewed addresses
  * during a migration. Each transaction must use exactly one trusted signer.
  * Pack Partner's standard names are used unchanged in config, request types
- * and nft-standards/ filenames. Each profile supplies its collection/inventory.
+ * and nft-standards/ filenames. Each profile pins its collection.
  * An absent profile is disabled; validators never inherit another network's policy.
  */
 export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
@@ -44,10 +39,6 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
     buyback: Object.freeze({
       core: Object.freeze({
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
-        recipients: Object.freeze([
-          address('Low6UekJP3QrFVMfNRTL8CPK2SiGFhvp57sgF2pkmVu'),
-          address('onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs'),
-        ]),
       }),
       'cnft-core': Object.freeze({
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),

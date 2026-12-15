@@ -11,7 +11,6 @@ import type {
   ReadonlyUint8Array,
 } from '@solana/kit';
 
-import type { PackPartnerCorePolicy } from '../constants';
 import { requireValid } from '../requireValid';
 import { CORE_PROGRAM_ADDRESS } from './programs';
 
@@ -38,8 +37,8 @@ const assetOwnershipDecoder = getStructDecoder([
  * @param assetAddress - Expected Core asset address from the confirmed buyback.
  * @param provider - Authenticated Pack Partner signer for the selected network.
  * @param feePayer - Transaction fee payer already checked against the user and provider.
- * @param policy - Required collection and inventory from the selected network config.
- * @returns The verified inventory recipient, for checking simulated ownership.
+ * @param collection - Required collection from the selected network config.
+ * @returns The presigned recipient, for checking simulated ownership.
  */
 export function validateCoreTransfer(
   instruction: Instruction,
@@ -47,7 +46,7 @@ export function validateCoreTransfer(
   assetAddress: Address,
   provider: Address,
   feePayer: Address,
-  policy: PackPartnerCorePolicy,
+  collection: Address,
 ): Address {
   const { accounts, data, programAddress } = instruction;
   if (
@@ -60,8 +59,15 @@ export function validateCoreTransfer(
     requireValid(false, 'Unsupported Pack Partner Core transfer.');
   }
 
+  // The trusted presigner chooses the inventory wallet. Keep it distinct
+  // from every other account in the transfer, including the user.
   const recipient = accounts[4]?.address;
-  if (!recipient || !policy.recipients.includes(recipient)) {
+  if (
+    !recipient ||
+    accounts.some(
+      (account, index) => index !== 4 && account.address === recipient,
+    )
+  ) {
     requireValid(false, 'Unexpected Pack Partner NFT recipient.');
   }
 
@@ -73,7 +79,7 @@ export function validateCoreTransfer(
       : AccountRole.READONLY_SIGNER;
   const expectedAccounts: readonly AccountMeta[] = [
     { address: assetAddress, role: AccountRole.WRITABLE },
-    { address: policy.collection, role: AccountRole.READONLY },
+    { address: collection, role: AccountRole.READONLY },
     { address: provider, role: AccountRole.WRITABLE_SIGNER },
     { address: user, role: userRole },
     { address: recipient, role: AccountRole.READONLY },

@@ -48,7 +48,7 @@ const rotatedMemoProgram = address(
 );
 const nft = address('11111111111111111111111111111113');
 const collection = address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac');
-const inventory = address('Low6UekJP3QrFVMfNRTL8CPK2SiGFhvp57sgF2pkmVu');
+const inventory = address('SCCrBX1SbuGKaJMf66tVqsWAopcTUTYBvHeQiqaBdUU');
 const response = (value: unknown) => ({
   send: vi.fn().mockResolvedValue(value),
 });
@@ -106,8 +106,12 @@ const token = (owner: ReturnType<typeof address>, amount: bigint) => ({
 });
 
 describe('PackPartnerSigner Core NFT buyback', () => {
+  const getNetworkConfig = PackPartnerConstants.getPackPartnerNetworkConfig;
+
   async function fixture({
     expectedNft = nft,
+    recipient = inventory,
+    simulatedOwner = recipient,
     amount = 11_050_000n,
     received = amount,
     userPays = false,
@@ -121,6 +125,8 @@ describe('PackPartnerSigner Core NFT buyback', () => {
     paymentOwner,
   }: {
     expectedNft?: Address;
+    recipient?: Address;
+    simulatedOwner?: Address;
     amount?: bigint;
     received?: bigint;
     userPays?: boolean;
@@ -140,7 +146,6 @@ describe('PackPartnerSigner Core NFT buyback', () => {
         createKeyPairSignerFromPrivateKeyBytes(seed),
       ),
     );
-    const getNetworkConfig = PackPartnerConstants.getPackPartnerNetworkConfig;
     vi.spyOn(
       PackPartnerConstants,
       'getPackPartnerNetworkConfig',
@@ -177,7 +182,7 @@ describe('PackPartnerSigner Core NFT buyback', () => {
         },
         { address: sponsor.address, role: AccountRole.WRITABLE_SIGNER },
         { address: user.address, role: AccountRole.READONLY_SIGNER },
-        { address: inventory, role: AccountRole.READONLY },
+        { address: recipient, role: AccountRole.READONLY },
         { address: CORE_PROGRAM_ADDRESS, role: AccountRole.READONLY },
         { address: CORE_PROGRAM_ADDRESS, role: AccountRole.READONLY },
       ],
@@ -287,7 +292,7 @@ describe('PackPartnerSigner Core NFT buyback', () => {
         return collectionAccount(2);
       }
       if (accountAddress === nft) {
-        return core(inventory);
+        return core(simulatedOwner);
       }
       if (accountAddress === sponsor.address) {
         return sol(5_000_000n - (userPays ? 0n : fee) - 2_039_280n);
@@ -308,10 +313,33 @@ describe('PackPartnerSigner Core NFT buyback', () => {
     );
     return {
       account,
+      transaction,
       wire: fromTransactionToBase64String(transaction),
       expectedNft,
     };
   }
+
+  it('rejects a recipient changed after presigning before reading accounts', async () => {
+    const { transaction } = await fixture();
+    const { account, transaction: changed } = await fixture({
+      recipient: address('11111111111111111111111111111115'),
+    });
+    const wire = fromTransactionToBase64String({
+      ...changed,
+      signatures: transaction.signatures,
+    });
+
+    await expect(
+      new PackPartnerSigner(connection).signBuyback(
+        account,
+        wire,
+        { amount: '11050000', assetAddress: nft, expectedStandard: 'core' },
+        Network.Mainnet,
+      ),
+    ).rejects.toThrow('missing or invalid Pack Partner presignature');
+    expect(rpc.getMultipleAccounts).not.toHaveBeenCalled();
+    expect(deriveSolanaKeypair).not.toHaveBeenCalled();
+  });
 
   it.each([{ missingUserAccount: true }, { userLamports: 0n }])(
     'signs a sponsored buyback without SOL: %o',
@@ -359,6 +387,10 @@ describe('PackPartnerSigner Core NFT buyback', () => {
     [
       'another NFT',
       { expectedNft: address('11111111111111111111111111111115') },
+    ],
+    [
+      'a simulated owner different from the presigned recipient',
+      { simulatedOwner: address('11111111111111111111111111111115') },
     ],
     ['an untrusted collection', { validCollection: false }],
     ['less USDC than promised', { received: 11_049_999n }],

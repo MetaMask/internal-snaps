@@ -61,7 +61,7 @@ The private orchestrator runs `#prepareTransaction`, `#validateInstructions`, `#
 
 ### Metaplex Core buybacks
 
-The mainnet-only `core` profile accepts one uncompressed transfer to a configured inventory address. The asset must belong to the configured collection and move from the user to that recipient without losing lamports. The readonly collection uses the same counter checks as Bubblegum V2. The historical transaction tests verify two mainnet presignatures and instruction layouts up to the RPC snapshot.
+The mainnet-only `core` profile accepts one uncompressed transfer to the inventory wallet selected by the partner. Inventory wallets vary across buybacks. The verified presignature binds the destination to the exact message. The Snap trusts the partner to choose that wallet and does not independently verify who controls it. The asset must belong to the configured collection and move from the user to that distinct recipient in simulation without losing lamports. The readonly collection uses the same counter checks as Bubblegum V2. The historical transaction tests verify two mainnet presignatures and instruction layouts up to the RPC snapshot.
 
 ### Bubblegum V2 buybacks
 

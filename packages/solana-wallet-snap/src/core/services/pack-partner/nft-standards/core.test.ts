@@ -81,32 +81,40 @@ const invalidInstructionData = [
 ].map((data) => (data ? new Uint8Array(data) : undefined));
 
 describe('validateCoreTransfer', () => {
-  it('uses the supplied collection and inventory policy without mainnet fallbacks', () => {
-    const configuredCollection = OTHER;
-    const configuredRecipient = address('11111111111111111111111111111115');
-    const configuredAccounts = [...accounts];
-    configuredAccounts[1] = {
-      address: configuredCollection,
-      role: AccountRole.READONLY,
+  it('checks the supplied collection without a mainnet fallback', () => {
+    const transfer = {
+      ...instruction,
+      accounts: replaceAccount(1, { address: OTHER }),
     };
-    configuredAccounts[4] = {
-      address: configuredRecipient,
-      role: AccountRole.READONLY,
-    };
-    const transfer = { ...instruction, accounts: configuredAccounts };
+
     expect(
-      validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, {
-        collection: configuredCollection,
-        recipients: [configuredRecipient],
-      }),
-    ).toBe(configuredRecipient);
+      validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, OTHER),
+    ).toBe(POKEMON_VAULT);
     expect(() =>
-      validateCoreTransfer(instruction, USER, NFT, PROVIDER, PROVIDER, {
-        collection: configuredCollection,
-        recipients: [configuredRecipient],
-      }),
-    ).toThrow('Unexpected Pack Partner NFT recipient.');
+      validateCoreTransfer(instruction, USER, NFT, PROVIDER, PROVIDER, OTHER),
+    ).toThrow(/transfer accounts/u);
   });
+
+  it.each([USER, PROVIDER, NFT, COLLECTION, CORE_PROGRAM_ADDRESS])(
+    'rejects a recipient that aliases another Core account (%s)',
+    (recipient) => {
+      const transfer = {
+        ...instruction,
+        accounts: replaceAccount(4, { address: recipient }),
+      };
+
+      expect(() =>
+        validateCoreTransfer(
+          transfer,
+          USER,
+          NFT,
+          PROVIDER,
+          PROVIDER,
+          COLLECTION,
+        ),
+      ).toThrow(/recipient/u);
+    },
+  );
 
   it('accepts the transaction-wide writable signer role when the user pays network fees', () => {
     const transfer = {
@@ -115,19 +123,13 @@ describe('validateCoreTransfer', () => {
     };
 
     expect(
-      validateCoreTransfer(transfer, USER, NFT, PROVIDER, USER, {
-        collection: COLLECTION,
-        recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-      }),
+      validateCoreTransfer(transfer, USER, NFT, PROVIDER, USER, COLLECTION),
     ).toBe(POKEMON_VAULT);
   });
 
   it('rejects a readonly user when the user pays network fees', () => {
     expect(() =>
-      validateCoreTransfer(instruction, USER, NFT, PROVIDER, USER, {
-        collection: COLLECTION,
-        recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-      }),
+      validateCoreTransfer(instruction, USER, NFT, PROVIDER, USER, COLLECTION),
     ).toThrow(/transfer accounts/u);
   });
 
@@ -138,10 +140,7 @@ describe('validateCoreTransfer', () => {
     };
 
     expect(() =>
-      validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, {
-        collection: COLLECTION,
-        recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-      }),
+      validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, COLLECTION),
     ).toThrow(/transfer accounts/u);
   });
 
@@ -154,21 +153,22 @@ describe('validateCoreTransfer', () => {
       accounts: replaceAccount(2, { address: devnetProvider }),
     };
 
-    validateCoreTransfer(transfer, USER, NFT, devnetProvider, devnetProvider, {
-      collection: COLLECTION,
-      recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-    });
+    validateCoreTransfer(
+      transfer,
+      USER,
+      NFT,
+      devnetProvider,
+      devnetProvider,
+      COLLECTION,
+    );
 
     expect(() =>
-      validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, {
-        collection: COLLECTION,
-        recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-      }),
+      validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, COLLECTION),
     ).toThrow(/Pack Partner|Unexpected/u);
   });
 
-  it.each([POKEMON_VAULT, ONE_PIECE_VAULT])(
-    'accepts the observed sponsored transfer into inventory %s',
+  it.each([POKEMON_VAULT, ONE_PIECE_VAULT, OTHER])(
+    'returns the recipient from the presigned transfer (%s)',
     (recipient) => {
       const transfer = {
         ...instruction,
@@ -176,10 +176,14 @@ describe('validateCoreTransfer', () => {
       };
 
       expect(
-        validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, {
-          collection: COLLECTION,
-          recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-        }),
+        validateCoreTransfer(
+          transfer,
+          USER,
+          NFT,
+          PROVIDER,
+          PROVIDER,
+          COLLECTION,
+        ),
       ).toBe(recipient);
     },
   );
@@ -192,10 +196,7 @@ describe('validateCoreTransfer', () => {
         NFT,
         PROVIDER,
         PROVIDER,
-        {
-          collection: COLLECTION,
-          recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-        },
+        COLLECTION,
       ),
     ).toThrow(/Pack Partner/u);
   });
@@ -213,16 +214,13 @@ describe('validateCoreTransfer', () => {
           NFT,
           PROVIDER,
           PROVIDER,
-          {
-            collection: COLLECTION,
-            recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-          },
+          COLLECTION,
         ),
       ).toThrow(/Pack Partner/u);
     },
   );
 
-  it.each([0, 1, 2, 3, 4, 5, 6])(
+  it.each([0, 1, 2, 3, 5, 6])(
     'rejects a substituted account at index %i',
     (changedIndex) => {
       const transfer = {
@@ -231,10 +229,14 @@ describe('validateCoreTransfer', () => {
       };
 
       expect(() =>
-        validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, {
-          collection: COLLECTION,
-          recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-        }),
+        validateCoreTransfer(
+          transfer,
+          USER,
+          NFT,
+          PROVIDER,
+          PROVIDER,
+          COLLECTION,
+        ),
       ).toThrow(/Pack Partner/u);
     },
   );
@@ -248,10 +250,14 @@ describe('validateCoreTransfer', () => {
       };
 
       expect(() =>
-        validateCoreTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, {
-          collection: COLLECTION,
-          recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-        }),
+        validateCoreTransfer(
+          transfer,
+          USER,
+          NFT,
+          PROVIDER,
+          PROVIDER,
+          COLLECTION,
+        ),
       ).toThrow(/Pack Partner/u);
     },
   );
@@ -271,29 +277,34 @@ describe('validateCoreTransfer', () => {
         NFT,
         PROVIDER,
         PROVIDER,
-        {
-          collection: COLLECTION,
-          recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-        },
+        COLLECTION,
       ),
     ).toThrow(/Pack Partner/u);
   });
 
   it('rejects a transfer of another NFT', () => {
     expect(() =>
-      validateCoreTransfer(instruction, USER, OTHER, PROVIDER, PROVIDER, {
-        collection: COLLECTION,
-        recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-      }),
+      validateCoreTransfer(
+        instruction,
+        USER,
+        OTHER,
+        PROVIDER,
+        PROVIDER,
+        COLLECTION,
+      ),
     ).toThrow(/Pack Partner/u);
   });
 
   it('rejects a different signing user', () => {
     expect(() =>
-      validateCoreTransfer(instruction, OTHER, NFT, PROVIDER, PROVIDER, {
-        collection: COLLECTION,
-        recipients: [POKEMON_VAULT, ONE_PIECE_VAULT],
-      }),
+      validateCoreTransfer(
+        instruction,
+        OTHER,
+        NFT,
+        PROVIDER,
+        PROVIDER,
+        COLLECTION,
+      ),
     ).toThrow(/Pack Partner/u);
   });
 });

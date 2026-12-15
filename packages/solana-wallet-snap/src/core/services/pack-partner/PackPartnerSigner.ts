@@ -618,7 +618,7 @@ export class PackPartnerSigner {
           nft,
           provider,
           payer,
-          buyback.core,
+          buyback.core.collection,
         );
       } else {
         requireValid(false, 'unsupported instruction');
