@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `withFailurePhase` and the `FailurePhase` phases (`validation`, `confirmation`, `snap_rpc`, `broadcast`, `unknown`), which tag an error with the phase of a dApp transaction in which it occurred, and optionally an `error_code`, in the error's `data` ([#792](https://github.com/MetaMask/internal-snaps/pull/792))
 - Add shared collection helpers (`entries`, `keys`, `values`, `pushToRecordArray`, `pushToMapSet`) ([#717](https://github.com/MetaMask/internal-snaps/pull/717))
 - Add shared Snap RPC helpers (`getSnapProvider`, `getBip32Entropy`, `listEntropySources`, `getDefaultEntropySource`, `getClientStatus`, `scheduleBackgroundEvent`, `cancelBackgroundEvent`, `cancelBackgroundEventIfExists`, `createInterface`, `updateInterfaceIfExists`, `updateInterfaceWithContext`, `getInterfaceContextIfExists`, `showDialog`, `resolveInterface`, `getPreferences`) and the `Duration` constants ([#681](https://github.com/MetaMask/internal-snaps/pull/681))
 
