@@ -7,7 +7,7 @@
     "url": "https://github.com/MetaMask/internal-snaps.git"
   },
   "source": {
-    "shasum": "tkP0tgdOcMmHvt8JTw/OWy4ufNLREgP61JDFDa3gt18=",
+    "shasum": "rYLQ47CP2gfYZwlo1y6/HWEFYZw8yTcoI9LHAgxkR+g=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
@@ -18,15 +18,11 @@
     }
   },
   "initialConnections": {
-    "https://portfolio.metamask.io": {},
-    "http://localhost:3000": {}
+    "https://portfolio.metamask.io": {}
   },
   "initialPermissions": {
     "endowment:keyring": {
-      "allowedOrigins": [
-        "https://portfolio.metamask.io",
-        "http://localhost:3000"
-      ],
+      "allowedOrigins": ["https://portfolio.metamask.io"],
       "capabilities": {
         "scopes": ["stellar:pubnet"],
         "bip44": {
