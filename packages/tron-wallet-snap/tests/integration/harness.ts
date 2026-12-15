@@ -129,7 +129,7 @@ export async function deriveEntropyNode(
  * @returns The derived TRON address.
  */
 export async function getTestAddress(): Promise<string> {
-  const node = await deriveEntropyNode(['44', "195'", "0'", '0', '0']);
+  const node = await deriveEntropyNode(["44'", "195'", "0'", '0', '0']);
 
   if (!node.publicKey) {
     throw new Error('Unable to derive public key');
