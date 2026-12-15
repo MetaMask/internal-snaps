@@ -51,6 +51,7 @@ Mainnet and Devnet use the same validation code and separate hardcoded `PACK_PAR
 
 - Signer and memo-program allowlists rotate independently. Exactly two signatures are required: the user and one configured partner. The partner must have signed the exact message; all payment accounts are tied to that authenticated signer.
 - Exactly one USDC transfer moves the confirmed amount between the user's and partner's canonical token accounts. The user pays for a purchase and receives the refund on a buyback. The Snap checks the authority, configured mint and simulated balance change. All profiles use `TransferChecked` with six decimals except the pNFT refund described below.
+- Inventory wallets vary across buybacks. The verified presignature binds the destination to the exact message. The Snap trusts the partner to choose that wallet and does not independently verify who controls it.
 - The network fee payer may be the user or partner. When the user pays, network and priority fees must total at most `PACK_PARTNER_MAX_FEE` (100,000 lamports, 0.0001 SOL). When the partner pays, the Snap skips the fee quote and verifies that the user spends zero SOL. A sponsored user need not hold SOL.
 - The signer accepts only legacy and v0 messages and preserves their original bytes. v1 is rejected before account reads, simulation or key derivation: its message-level compute budget requires dedicated validation that this guard does not implement. A successful simulation on the selected cluster is required.
 - The shared instruction allowlist covers payment, memo and compute budget. A buyback additionally requires the reviewed NFT transfer and may include idempotent creation of the user's USDC account at the partner's expense. Extra transfers, authority changes, unexpected accounts and address lookup tables are rejected.
@@ -61,13 +62,13 @@ The private orchestrator runs `#prepareTransaction`, `#validateInstructions`, `#
 
 ### Token Metadata buybacks
 
-Mainnet supports classic (`nft`) and programmable (`pnft`) NFTs. Both require one Token Metadata `TransferV1`, a verified collection, the selected mint with supply one and zero decimals, and closure of the user's emptied token account to the partner. The destination must receive exactly one token. The programmable profile also verifies the configured recipient, edition and token records. Neither profile is enabled on Devnet.
+Mainnet supports classic (`nft`) and programmable (`pnft`) NFTs. Both require one Token Metadata `TransferV1`, a verified collection, the selected mint with supply one and zero decimals, and closure of the user's emptied token account to the partner. The presigned recipient's canonical token account must receive exactly one token. The programmable profile also verifies the edition and both token records, including the record derived from that destination account. Neither profile is enabled on Devnet.
 
 The observed pNFT refund uses SPL `Transfer`, which omits the mint and decimals. Only this profile accepts that form. The Snap derives both USDC accounts from the configured mint and checks the exact atomic amount, partner authority and simulated token accounts. Historical fixtures link to the original mainnet transactions. The `buyback.nft` and `buyback.pnft` tests exercise simulated effects with mocked RPC.
 
 ### Metaplex Core buybacks
 
-The mainnet-only `core` profile accepts one uncompressed transfer to the inventory wallet selected by the partner. Inventory wallets vary across buybacks. The verified presignature binds the destination to the exact message. The Snap trusts the partner to choose that wallet and does not independently verify who controls it. The asset must belong to the configured collection and move from the user to that distinct recipient in simulation without losing lamports. The readonly collection uses the same counter checks as Bubblegum V2. The historical transaction tests verify two mainnet presignatures and instruction layouts up to the RPC snapshot.
+The mainnet-only `core` profile accepts one uncompressed transfer to the inventory wallet selected by the partner. The asset must belong to the configured collection and move from the user to that distinct recipient in simulation without losing lamports. The readonly collection uses the same counter checks as Bubblegum V2. The historical transaction tests verify two mainnet presignatures and instruction layouts up to the RPC snapshot.
 
 ### Bubblegum V2 buybacks
 

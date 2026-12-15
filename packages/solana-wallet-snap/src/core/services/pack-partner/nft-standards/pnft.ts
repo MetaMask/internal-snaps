@@ -48,7 +48,6 @@ export type PnftTransferAccounts = {
  * @param assetAddress - Expected NFT mint from the buyback context.
  * @param provider - Authenticated Pack Partner signer for the selected network.
  * @param feePayer - Transaction fee payer already checked against the user and provider.
- * @param recipient - Required inventory from the selected network config.
  * @returns Addresses whose simulated before/after state must be checked.
  */
 export async function validatePnftTransfer(
@@ -57,7 +56,6 @@ export async function validatePnftTransfer(
   assetAddress: Address,
   provider: Address,
   feePayer: Address,
-  recipient: Address,
 ): Promise<PnftTransferAccounts> {
   const { accounts, data, programAddress } = instruction;
   if (
@@ -69,6 +67,18 @@ export async function validatePnftTransfer(
     accounts?.length !== 17
   ) {
     requireValid(false, 'unsupported pNFT transfer');
+  }
+
+  // The trusted presigner selects the inventory wallet. Both the destination
+  // ATA and its token record must derive from that exact recipient.
+  const recipient = accounts[3]?.address;
+  if (
+    !recipient ||
+    accounts.some(
+      (account, index) => index !== 3 && account.address === recipient,
+    )
+  ) {
+    requireValid(false, 'unexpected pNFT recipient');
   }
 
   const [sourceToken] = await findAssociatedTokenPda({

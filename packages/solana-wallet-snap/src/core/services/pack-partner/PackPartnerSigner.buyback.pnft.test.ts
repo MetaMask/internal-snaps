@@ -47,7 +47,7 @@ const PACK_PARTNER_MEMO_PROGRAM = address(
 const userSeed = new Uint8Array(32).fill(1);
 const sponsorSeed = new Uint8Array(32).fill(2);
 const nft = address('11111111111111111111111111111113');
-const inventory = address('onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs');
+const inventory = address('Low6UekJP3QrFVMfNRTL8CPK2SiGFhvp57sgF2pkmVu');
 const collection = address('CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf');
 const other = address('11111111111111111111111111111114');
 const rulesProgram = address('auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg');
@@ -436,6 +436,14 @@ describe('PackPartnerSigner programmable NFT buyback', () => {
         after.set(
           accounts.sourceToken,
           getSnapshotAccount(before, accounts.sourceToken),
+        ),
+    ],
+    [
+      'destination token owner differs from the presigned recipient',
+      (_before: Snapshot, after: Snapshot, accounts: PnftAddresses) =>
+        after.set(
+          accounts.destinationToken,
+          token(nft, accounts.user, 1n, TokenState.Frozen),
         ),
     ],
     [

@@ -166,7 +166,7 @@ function changeAccountRole(index: number): readonly AccountMeta[] {
 }
 
 describe('validatePnftTransfer', () => {
-  it('derives the destination from the configured inventory, not a fixed mainnet address', async () => {
+  it('derives the destination token account and token record from the presigned recipient', async () => {
     const [destinationToken] = await findAssociatedTokenPda({
       owner: OTHER,
       mint: NFT,
@@ -182,35 +182,39 @@ describe('validatePnftTransfer', () => {
         getAddressEncoder().encode(destinationToken),
       ],
     });
-    const configuredAccounts = [...accounts];
-    configuredAccounts[2] = {
+    const transferAccounts = [...accounts];
+    transferAccounts[2] = {
       address: destinationToken,
       role: AccountRole.WRITABLE,
     };
-    configuredAccounts[3] = { address: OTHER, role: AccountRole.READONLY };
-    configuredAccounts[8] = {
+    transferAccounts[3] = { address: OTHER, role: AccountRole.READONLY };
+    transferAccounts[8] = {
       address: destinationTokenRecord,
       role: AccountRole.WRITABLE,
     };
-    const transfer = { ...instruction, accounts: configuredAccounts };
+    const transfer = { ...instruction, accounts: transferAccounts };
     expect(
-      await validatePnftTransfer(
-        transfer,
-        USER,
-        NFT,
-        PROVIDER,
-        PROVIDER,
-        OTHER,
-      ),
+      await validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
     ).toMatchObject({
       recipient: OTHER,
       destinationToken,
       destinationTokenRecord,
     });
-    await expect(
-      validatePnftTransfer(instruction, USER, NFT, PROVIDER, PROVIDER, OTHER),
-    ).rejects.toThrow('unexpected pNFT transfer accounts');
   });
+
+  it.each([USER, PROVIDER, NFT, TOKEN_METADATA_PROGRAM_ADDRESS])(
+    'rejects a recipient that aliases another pNFT account (%s)',
+    async (recipient) => {
+      const transfer = {
+        ...instruction,
+        accounts: replaceAccount(3, { address: recipient }),
+      };
+
+      await expect(
+        validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
+      ).rejects.toThrow(/recipient/u);
+    },
+  );
 
   it('accepts the transaction-wide writable signer role when the user pays network fees', async () => {
     const transfer = {
@@ -219,20 +223,13 @@ describe('validatePnftTransfer', () => {
     };
 
     expect(
-      await validatePnftTransfer(
-        transfer,
-        USER,
-        NFT,
-        PROVIDER,
-        USER,
-        INVENTORY,
-      ),
+      await validatePnftTransfer(transfer, USER, NFT, PROVIDER, USER),
     ).toMatchObject({ recipient: INVENTORY });
   });
 
   it('rejects a readonly user when the user pays network fees', async () => {
     await expect(
-      validatePnftTransfer(instruction, USER, NFT, PROVIDER, USER, INVENTORY),
+      validatePnftTransfer(instruction, USER, NFT, PROVIDER, USER),
     ).rejects.toThrow(/transfer accounts/u);
   });
 
@@ -243,7 +240,7 @@ describe('validatePnftTransfer', () => {
     };
 
     await expect(
-      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, INVENTORY),
+      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
     ).rejects.toThrow(/transfer accounts/u);
   });
 
@@ -262,11 +259,10 @@ describe('validatePnftTransfer', () => {
       NFT,
       devnetProvider,
       devnetProvider,
-      INVENTORY,
     );
 
     await expect(
-      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER, INVENTORY),
+      validatePnftTransfer(transfer, USER, NFT, PROVIDER, PROVIDER),
     ).rejects.toThrow(/Pack Partner|Unexpected/u);
   });
 
@@ -277,7 +273,6 @@ describe('validatePnftTransfer', () => {
       NFT,
       PROVIDER,
       PROVIDER,
-      INVENTORY,
     );
 
     expect(validated).toStrictEqual({
@@ -300,7 +295,7 @@ describe('validatePnftTransfer', () => {
       };
 
       await expect(
-        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER, INVENTORY),
+        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER),
       ).rejects.toThrow(/Pack Partner/u);
     },
   );
@@ -314,7 +309,7 @@ describe('validatePnftTransfer', () => {
       };
 
       await expect(
-        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER, INVENTORY),
+        validatePnftTransfer(changed, USER, NFT, PROVIDER, PROVIDER),
       ).rejects.toThrow(/Pack Partner/u);
     },
   );
@@ -330,7 +325,6 @@ describe('validatePnftTransfer', () => {
         NFT,
         PROVIDER,
         PROVIDER,
-        INVENTORY,
       ),
     ).rejects.toThrow(/Pack Partner/u);
     await expect(
@@ -343,31 +337,16 @@ describe('validatePnftTransfer', () => {
         NFT,
         PROVIDER,
         PROVIDER,
-        INVENTORY,
       ),
     ).rejects.toThrow(/Pack Partner/u);
   });
 
   it('rejects a mismatched user or NFT context', async () => {
     await expect(
-      validatePnftTransfer(
-        instruction,
-        OTHER,
-        NFT,
-        PROVIDER,
-        PROVIDER,
-        INVENTORY,
-      ),
+      validatePnftTransfer(instruction, OTHER, NFT, PROVIDER, PROVIDER),
     ).rejects.toThrow(/Pack Partner/u);
     await expect(
-      validatePnftTransfer(
-        instruction,
-        USER,
-        OTHER,
-        PROVIDER,
-        PROVIDER,
-        INVENTORY,
-      ),
+      validatePnftTransfer(instruction, USER, OTHER, PROVIDER, PROVIDER),
     ).rejects.toThrow(/Pack Partner/u);
   });
 });

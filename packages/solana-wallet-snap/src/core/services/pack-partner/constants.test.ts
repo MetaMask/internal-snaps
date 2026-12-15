@@ -20,7 +20,6 @@ describe('Pack Partner network configuration', () => {
         },
         pnft: {
           collection: 'CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf',
-          recipient: 'onePMfirJs2Rx3eixoPnjY6NHiaC74pkQ2k313K2Lxs',
         },
         nft: {
           collection: 'CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf',

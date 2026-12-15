@@ -836,7 +836,6 @@ export class PackPartnerSigner {
             nft,
             provider,
             payer,
-            buyback.pnft.recipient,
           );
         } else if (intent.expectedStandard === 'nft') {
           requireValid(!nftAccounts, 'duplicate NFT transfer');
