@@ -47,13 +47,13 @@ export const FeeRow = ({
         </SnapText>
 
         {sponsored ? (
-          // "Paid by MetaMask" design: green check, green label, muted chevron.
+          // "Paid by MetaMask" design: green check, green label. No chevron: the user cannot
+          // switch to self-paid gas yet.
           <Box direction="horizontal" alignment="end">
             <Icon name="check" color="success" size="inherit" />
             <SnapText fontWeight="medium" color="success">
               {translate('confirmation.paidByMetaMask')}
             </SnapText>
-            <Icon name="arrow-right" color="muted" size="inherit" />
           </Box>
         ) : (
           /* Right side - fee value with asset display including price */
