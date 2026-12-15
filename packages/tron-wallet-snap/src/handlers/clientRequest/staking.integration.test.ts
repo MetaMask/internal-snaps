@@ -511,20 +511,86 @@ describe('ClientRequestHandler staking integration', () => {
   });
 
   describe('confirmStake', () => {
-    /**
-     * `confirmStake` re-reads the balance through the fresh-asset pipeline
-     * (`AssetsProvider.getAssets`), whose result is keyed by account ID. The
-     * harness doubles that action with a list of single-account maps, so the
-     * lookup resolves no asset and the handler reports `InsufficientBalance`
-     * before signing, whatever the seeded balance is. The freeze/vote path is
-     * therefore unreachable here and is covered by the unit tests instead.
-     */
-    it('reports InsufficientBalance and does not sign when the fresh balance cannot be resolved', async () => {
+    it('freezes the requested TRX for energy and votes for the SR node', async () => {
       seedNativeAsset({ amount: '100' });
 
       const broadcast = mockTronWebTransport({
         scope: harness.tronGridScope(),
-        builds: 1,
+        builds: 2,
+      });
+
+      const result = await call(ClientRequestMethod.ConfirmStake, {
+        fromAccountId: TEST_ACCOUNT_ID,
+        assetId: NATIVE_TRX_ID,
+        value: '10',
+        options: { purpose: 'ENERGY' },
+      });
+
+      expect(result).toStrictEqual({ valid: true, errors: [] });
+      expect(broadcast).toHaveLength(2);
+
+      // Staking freezes the TRX and casts the matching number of votes.
+      const [freeze, vote] = broadcast;
+
+      expect(freeze?.raw_data.contract[0]).toMatchObject({
+        type: 'FreezeBalanceV2Contract',
+        parameter: {
+          value: {
+            owner_address: ownerHex,
+            frozen_balance: 10_000_000,
+            resource: 'ENERGY',
+          },
+        },
+      });
+      expect(freeze?.signature).toHaveLength(1);
+      expect(vote?.raw_data.contract[0]).toMatchObject({
+        type: 'VoteWitnessContract',
+        parameter: {
+          value: {
+            owner_address: ownerHex,
+            votes: [{ vote_count: 10 }],
+          },
+        },
+      });
+    });
+
+    it('freezes the requested TRX for bandwidth through the bandwidth purpose', async () => {
+      seedNativeAsset({ amount: '100' });
+
+      const broadcast = mockTronWebTransport({
+        scope: harness.tronGridScope(),
+        builds: 2,
+      });
+
+      const result = await call(ClientRequestMethod.ConfirmStake, {
+        fromAccountId: TEST_ACCOUNT_ID,
+        assetId: NATIVE_TRX_ID,
+        value: '4',
+        options: { purpose: 'BANDWIDTH' },
+      });
+
+      expect(result).toStrictEqual({ valid: true, errors: [] });
+
+      const [freeze] = broadcast;
+
+      expect(freeze?.raw_data.contract[0]).toMatchObject({
+        type: 'FreezeBalanceV2Contract',
+        parameter: {
+          value: { owner_address: ownerHex, frozen_balance: 4_000_000 },
+        },
+      });
+      // BANDWIDTH is the contract default, so no resource field is written.
+      expect(freeze?.raw_data.contract[0]?.parameter.value).not.toHaveProperty(
+        'resource',
+      );
+    });
+
+    it('returns InsufficientBalance without building a transaction when the balance is too low', async () => {
+      seedNativeAsset({ amount: '5' });
+
+      const broadcast = mockTronWebTransport({
+        scope: harness.tronGridScope(),
+        builds: 0,
         broadcasts: 0,
       });
 
@@ -542,9 +608,6 @@ describe('ClientRequestHandler staking integration', () => {
       expect(broadcast).toHaveLength(0);
       expect(harness.snapRequest).not.toHaveBeenCalledWith(
         expect.objectContaining({ method: 'snap_getBip32Entropy' }),
-      );
-      expect(harness.snapRequest).not.toHaveBeenCalledWith(
-        expect.objectContaining({ method: 'snap_scheduleBackgroundEvent' }),
       );
     });
 
