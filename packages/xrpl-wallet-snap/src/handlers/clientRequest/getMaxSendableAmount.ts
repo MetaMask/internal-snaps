@@ -65,15 +65,10 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   /**
    * Computes the maximum amount that would pass {@link ClientRequestMethod.OnAmountInput}.
    *
-   * When the fee alone blocks a full-balance send, the asset's own balance is
-   * answered instead of `0`: XRP reports its drop balance and an IOU its line
-   * balance, leaving the explanation to `onAmountInput`.
-   *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional
    * `toAddress` is accepted; `scope` is derived from `assetId`).
-   * @returns The maximum sendable amount, or `0` when there is no balance to
-   * send or the asset is not held.
+   * @returns The maximum sendable amount, or `0` when no amount can pass.
    */
   protected async execute(
     resolved: ResolvedActivatedAccount,
@@ -104,9 +99,7 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
       return this.#toDisplayAmount(balance, decimals, assetId);
     } catch (error: unknown) {
       if (error instanceof InsufficientBalanceToCoverFeeException) {
-        // Nothing is sendable once the fee is due, but the field keeps a
-        // tappable max: answer with the asset balance rather than zero.
-        return this.#toDisplayAmount(balance, decimals, assetId);
+        return ZERO_AMOUNT;
       }
 
       if (error instanceof InsufficientBalanceException) {
