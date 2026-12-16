@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `getMaxSendableAmount` returns the whole spendable balance when the network fee cannot be covered, instead of `0`. The client can offer it as Max and `onAmountInput` reports the shortfall. ([#797](https://github.com/MetaMask/internal-snaps/pull/797))
+- `getMaxSendableAmount` returns the whole spendable balance when the network fee cannot be covered, instead of `0` ([#797](https://github.com/MetaMask/internal-snaps/pull/797))
 
 ## [3.5.0]
 
