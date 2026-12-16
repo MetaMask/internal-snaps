@@ -11,6 +11,10 @@ export {
 export {
   AnalyticsService,
   SecurityEventType,
+  toAnalyticsEventStatus,
+  toAnalyticsOrigin,
+  toAnalyticsStatus,
+  toAnalyticsTransactionType,
   TransactionEventType,
 } from './services/analytics/AnalyticsService';
 export type {
@@ -148,6 +152,7 @@ export {
   createSnapErrorHandling,
   createTrackError,
   createWithCatchAndThrowSnapError,
+  FailurePhase,
   formatAccountSyncFailures,
   getSyncFailuresFromSettledResult,
   getUnreportedSyncFailures,
@@ -156,6 +161,7 @@ export {
   normalizeError,
   stringifyReason,
   SynchronizationError,
+  withFailurePhase,
 } from './utils/errors';
 export { InFlightCoalescer } from './utils/dedupe/InFlightCoalescer';
 export {

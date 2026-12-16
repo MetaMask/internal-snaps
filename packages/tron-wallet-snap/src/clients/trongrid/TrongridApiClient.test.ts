@@ -758,4 +758,199 @@ describe('TrongridApiClient', () => {
       });
     });
   });
+
+  describe('getAccountInfoByAddress', () => {
+    const mockAddress = 'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx';
+    const account = { address: mockAddress, balance: 1_000_000 };
+    const meta = { at: 1770121997373, page_size: 1 };
+
+    const respondWith = (body: unknown): void => {
+      vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        // eslint-disable-next-line no-restricted-globals
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    };
+
+    it('returns the first account from a successful response', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [account], success: true, meta });
+
+        expect(
+          await client.getAccountInfoByAddress(Network.Mainnet, mockAddress),
+        ).toStrictEqual(account);
+      });
+    });
+
+    it('throws when the API reports failure', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [], success: false, meta });
+
+        await expect(
+          client.getAccountInfoByAddress(Network.Mainnet, mockAddress),
+        ).rejects.toThrow('API request failed');
+      });
+    });
+
+    it('throws when the account does not exist', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [], success: true, meta });
+
+        await expect(
+          client.getAccountInfoByAddress(Network.Mainnet, mockAddress),
+        ).rejects.toThrow('Account not found');
+      });
+    });
+
+    it('rejects responses with an invalid meta block', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [account], success: true, meta: {} });
+
+        await expect(
+          client.getAccountInfoByAddress(Network.Mainnet, mockAddress),
+        ).rejects.toBeInstanceOf(Error);
+      });
+    });
+  });
+
+  describe('getTransactionInfoByAddress failures', () => {
+    const mockAddress = 'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx';
+    const meta = { at: 1770121997373, page_size: 1 };
+
+    const respondWith = (body: unknown): void => {
+      vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        // eslint-disable-next-line no-restricted-globals
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    };
+
+    it('throws when the API reports failure', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [], success: false, meta });
+
+        await expect(
+          client.getTransactionInfoByAddress(Network.Mainnet, mockAddress),
+        ).rejects.toThrow('API request failed');
+      });
+    });
+
+    it('throws when the data field is missing', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ success: true, meta });
+
+        await expect(
+          client.getTransactionInfoByAddress(Network.Mainnet, mockAddress),
+        ).rejects.toThrow('API request failed');
+      });
+    });
+  });
+
+  describe('getContractTransactionInfoByAddress', () => {
+    const mockAddress = 'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx';
+    const meta = { at: 1770121997373, page_size: 1 };
+    const contractTx = {
+      transaction_id: 'tx-id',
+      token_info: {
+        symbol: 'USDT',
+        address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+        decimals: 6,
+        name: 'Tether USD',
+      },
+      block_timestamp: 1770121997373,
+      from: 'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx',
+      to: 'TFDP1vFeSYPT6FUznL7zUjhg5X7p2AA8vw',
+      type: 'Transfer',
+      value: '1000000',
+    };
+
+    const respondWith = (body: unknown): void => {
+      vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        // eslint-disable-next-line no-restricted-globals
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    };
+
+    it('returns TRC20 contract transactions for an address', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [contractTx], success: true, meta });
+
+        expect(
+          await client.getContractTransactionInfoByAddress(
+            Network.Mainnet,
+            mockAddress,
+          ),
+        ).toStrictEqual([contractTx]);
+      });
+    });
+
+    it('throws when the API reports failure', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ data: [], success: false, meta });
+
+        await expect(
+          client.getContractTransactionInfoByAddress(
+            Network.Mainnet,
+            mockAddress,
+          ),
+        ).rejects.toThrow('API request failed');
+      });
+    });
+
+    it('throws when the data field is missing', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({ success: true, meta });
+
+        await expect(
+          client.getContractTransactionInfoByAddress(
+            Network.Mainnet,
+            mockAddress,
+          ),
+        ).rejects.toThrow('API request failed');
+      });
+    });
+
+    it('rejects malformed contract transaction entries', async () => {
+      await withTrongridApiClient(async ({ client }) => {
+        respondWith({
+          data: [{ ...contractTx, value: undefined }],
+          success: true,
+          meta,
+        });
+
+        await expect(
+          client.getContractTransactionInfoByAddress(
+            Network.Mainnet,
+            mockAddress,
+          ),
+        ).rejects.toBeInstanceOf(Error);
+      });
+    });
+  });
+
+  it('rejects TRC20 balance responses with an invalid meta block', async () => {
+    await withTrongridApiClient(async ({ client }) => {
+      vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+        // eslint-disable-next-line no-restricted-globals
+        new Response(JSON.stringify({ data: [], success: true, meta: {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+      await expect(
+        client.getTrc20BalancesByAddress(
+          Network.Mainnet,
+          'TGJn1wnUYHJbvN88cynZbsAz2EMeZq73yx',
+        ),
+      ).rejects.toBeInstanceOf(Error);
+    });
+  });
 });

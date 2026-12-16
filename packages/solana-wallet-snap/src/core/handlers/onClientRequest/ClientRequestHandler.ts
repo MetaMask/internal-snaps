@@ -33,7 +33,7 @@ import { ClientRequestMethod } from './types';
 import {
   ApproveCardAmountRequestStruct,
   ApproveCardAmountResponseStruct,
-  SignPackPartnerBuyRequestStruct,
+  PackPartnerRequestStruct,
   ComputeFeeRequestStruct,
   ComputeFeeResponseStruct,
   GetMaxSendableAmountRequestStruct,
@@ -123,6 +123,7 @@ export class ClientRequestHandler {
       case ClientRequestMethod.SignAndSendTransaction:
         return this.#handleSignAndSendTransaction(request);
       case ClientRequestMethod.SignPackPartnerBuy:
+      case ClientRequestMethod.SignPackPartnerBuyback:
         return this.#handleSignPackPartner(request);
       case ClientRequestMethod.ComputeFee:
         return this.#handleComputeFee(request);
@@ -238,7 +239,7 @@ export class ClientRequestHandler {
    */
   async #handleSignPackPartner(request: JsonRpcRequest): Promise<Json> {
     try {
-      assert(request, SignPackPartnerBuyRequestStruct);
+      assert(request, PackPartnerRequestStruct);
     } catch (error) {
       const errorToThrow = new InvalidParamsError() as Error;
       errorToThrow.cause = error;
@@ -259,6 +260,14 @@ export class ClientRequestHandler {
       ) as Error;
     }
 
+    if (request.method === ClientRequestMethod.SignPackPartnerBuyback) {
+      return this.#walletService.signPackPartnerBuyback(
+        account,
+        request.params.transaction,
+        request.params.context,
+        request.params.scope,
+      );
+    }
     return this.#walletService.signPackPartnerBuy(
       account,
       request.params.transaction,
