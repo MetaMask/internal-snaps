@@ -27,6 +27,13 @@ import { BaseClientRequestHandler } from './base';
 
 const ZERO_AMOUNT: GetMaxSendableAmountJsonRpcResponse = { amount: '0' };
 
+/**
+ * Returns the maximum amount of a Stellar asset that can be sent.
+ *
+ * A fee-only shortfall answers with the balance of the asset being sent — the
+ * spendable XLM amount for the native asset — instead of `0`, so the amount
+ * field keeps a tappable max and `onAmountInput` explains the fee shortfall.
+ */
 export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   GetMaxSendableAmountJsonRpcRequest,
   GetMaxSendableAmountJsonRpcResponse
@@ -67,14 +74,9 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
    * mirroring `onAmountInput`: a full-balance self-transfer either validates (token balances)
    * or fails with the spendable native left after the fee (XLM).
    *
-   * A fee-only shortfall answers with the balance of the asset being sent — the
-   * spendable XLM amount for the native asset — instead of `0`, so the amount
-   * field keeps a tappable max and `onAmountInput` explains the fee shortfall.
-   *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional `toAddress` is accepted; `scope` is derived from `assetId`).
-   * @returns The maximum sendable amount, or `0` when there is no balance to
-   * send, the trustline is not authorized, or the asset is not held.
+   * @returns The maximum sendable amount, or `0` when nothing can be sent.
    */
   protected async execute(
     resolved: ResolvedActivatedAccount,
