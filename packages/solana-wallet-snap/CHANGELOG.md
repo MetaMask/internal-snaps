@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `getMaxSendableAmount` returns the whole balance of the asset being sent when SOL cannot cover the fee, the rent-exempt minimum, or the recipient ATA rent, instead of `0`. The client can offer it as Max and `onAmountInput` reports the shortfall.
+- `getMaxSendableAmount` returns the whole balance of the asset being sent when SOL cannot cover the fee, the rent-exempt minimum, or the recipient ATA rent, instead of `0`. The client can offer it as Max and `onAmountInput` reports the shortfall. ([#797](https://github.com/MetaMask/internal-snaps/pull/797))
 - Classify confirmed 0 SOL native and 0 SPL token transfers as `send` instead of `unknown`, so the activity list no longer shows them as a contract interaction ([#753](https://github.com/MetaMask/internal-snaps/pull/753))
 
 ## [7.5.0]
