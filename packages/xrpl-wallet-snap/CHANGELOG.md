@@ -7,4 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `getMaxSendableAmount` returns the whole balance of the asset being sent when XRP cannot cover the fee, instead of `0`. The client can offer it as Max and `onAmountInput` reports the shortfall.
+
 [Unreleased]: https://github.com/MetaMask/internal-snaps/

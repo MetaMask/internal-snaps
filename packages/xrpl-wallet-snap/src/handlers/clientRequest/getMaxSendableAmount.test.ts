@@ -202,14 +202,14 @@ describe('GetMaxSendableAmountHandler', () => {
     expect(assertSenderCanCoverSendAmount).not.toHaveBeenCalled();
   });
 
-  it('returns 0 when XRP cannot cover the fee', async () => {
+  it('returns the full XRP balance when XRP cannot cover the fee', async () => {
     const { handler, assertSenderCanCoverSendAmount } = buildHandler();
     assertSenderCanCoverSendAmount.mockRejectedValueOnce(
       new InsufficientBalanceToCoverFeeException('0', '12'),
     );
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
-      amount: '0',
+      amount: '20',
     });
   });
 
@@ -249,7 +249,7 @@ describe('GetMaxSendableAmountHandler', () => {
     ).toStrictEqual({ amount: '5.0000001' });
   });
 
-  it('returns 0 when XRP cannot cover the fee for a USDC send', async () => {
+  it('returns the full USDC balance when XRP cannot cover the fee for a USDC send', async () => {
     const { handler, assertSenderCanCoverSendAmount } = buildHandler({
       onChainAccount: fundedAccount({
         rawNativeBalance: '1000000',
@@ -262,7 +262,7 @@ describe('GetMaxSendableAmountHandler', () => {
 
     expect(
       await handler.handle(baseRequest({ assetId: USDC_IOU })),
-    ).toStrictEqual({ amount: '0' });
+    ).toStrictEqual({ amount: '5' });
   });
 
   it('returns 0 when InsufficientBalanceException.balance is zero', async () => {
