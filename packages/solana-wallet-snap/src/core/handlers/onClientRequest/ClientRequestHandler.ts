@@ -351,7 +351,10 @@ export class ClientRequestHandler {
    * Handles the computation of the maximum amount that can be sent.
    *
    * @param request - The JSON-RPC request containing the method and parameters.
-   * @returns The maximum sendable amount, or `0` when no amount can pass.
+   * @returns The maximum sendable amount. When the fee, the rent-exempt
+   * minimum, or the recipient ATA rent is the only reason nothing can pass, the
+   * whole balance of the asset being sent is returned, so the client can still
+   * offer it as the max and let `onAmountInput` explain the shortfall.
    * @throws {InvalidParamsError} If the params are invalid.
    */
   async #handleGetMaxSendableAmount(request: JsonRpcRequest): Promise<Json> {
