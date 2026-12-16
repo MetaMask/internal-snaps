@@ -13,8 +13,7 @@ import {
  * Keyring analytics type for a dapp `keyring_signTransaction` envelope.
  *
  * Payments with the same spend/delivery currency are {@link TransactionType.Send}.
- * Cross-currency payments (SendMax vs Amount) are {@link TransactionType.Unknown}
- * until product confirms Swap classification (WPN-2740 follow-up).
+ * Cross-currency payments (SendMax vs Amount) are {@link TransactionType.Swap}.
  * TrustSet / MPTokenAuthorize map to approve vs disapprove from limit / flags.
  * Everything else is {@link TransactionType.Unknown}.
  *
@@ -30,7 +29,7 @@ export function resolveSignTransactionType(
     case XrplTransactionType.Payment:
       return isSameCurrencyPayment(raw)
         ? TransactionType.Send
-        : TransactionType.Unknown;
+        : TransactionType.Swap;
     case XrplTransactionType.TrustSet:
       return isTrustSetOptOut(raw)
         ? TransactionType.TokenDisapprove
