@@ -939,12 +939,26 @@ describe('RpcHandler', () => {
       });
     });
 
-    it('returns 0 when no amount covers the fee', async () => {
+    it('returns the full spendable balance when no amount covers the fee', async () => {
       mockFundableUpTo(-1n);
 
       const result = await handler.route(origin, createRequest());
 
-      expect(result).toStrictEqual({ amount: '0' });
+      expect(result).toStrictEqual({ amount: '1.5' });
+    });
+
+    it('returns the full spendable balance when no amount covers the fee for a known toAddress', async () => {
+      mockFundableUpTo(-1n);
+      const toAddress = 'bc1qux9xtsj6mr4un7yg9kgd7tv8kndvlhv2gv5yc8';
+
+      const result = await handler.route(origin, createRequest(toAddress));
+
+      expect(mockSendFlowUseCases.buildProbePsbt).toHaveBeenCalledWith(
+        expect.objectContaining({ network: 'bitcoin' }),
+        '1.5',
+        toAddress,
+      );
+      expect(result).toStrictEqual({ amount: '1.5' });
     });
 
     it('returns 0 when the fundable amount is below the dust limit', async () => {

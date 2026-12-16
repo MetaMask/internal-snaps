@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removed the unused inscriptions/ordinals support: the `MetaProtocolsClient` and `Inscription` types, the `AccountState.inscriptions` field, and the frozen-UTXO exclusion (`getFrozenUTXOs` and `TransactionBuilder.unspendable`) ([#752](https://github.com/MetaMask/internal-snaps/pull/752))
 
+### Fixed
+
+- `getMaxSendableAmount` returns the whole spendable balance when the network fee cannot be covered, instead of `0`. The client can offer it as Max and `onAmountInput` reports the shortfall.
+
 ## [3.5.0]
 
 ### Changed

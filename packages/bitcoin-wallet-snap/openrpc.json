@@ -543,14 +543,14 @@
       ],
       "result": {
         "name": "getMaxSendableAmountResponse",
-        "description": "The maximum sendable amount in BTC, or \"0\" when no amount can pass.",
+        "description": "The maximum sendable amount in BTC. When the network fee is the only reason nothing can be sent, this is the whole spendable balance, so the client can still offer it as the max and let `onAmountInput` explain the shortfall. It is \"0\" when there is no spendable balance or the whole balance is below the dust limit.",
         "schema": {
           "type": "object",
           "required": ["amount"],
           "properties": {
             "amount": {
               "type": "string",
-              "description": "The maximum sendable amount in BTC, or \"0\" when no amount can pass."
+              "description": "The maximum sendable amount in BTC. When the network fee is the only reason nothing can be sent, this is the whole spendable balance, so the client can still offer it as the max and let `onAmountInput` explain the shortfall. It is \"0\" when there is no spendable balance or the whole balance is below the dust limit."
             }
           }
         }

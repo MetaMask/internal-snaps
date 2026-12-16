@@ -427,8 +427,15 @@ export class RpcHandler {
    * the fee with the same config as `onAmountInput`. The probe PSBT is never
    * signed.
    *
+   * When the fee is the only reason nothing can pass, the whole spendable
+   * balance is returned instead of `0`, so the client can still offer it as
+   * the max and let `onAmountInput` explain the shortfall. This is the shared
+   * contract of the non-EVM `getMaxSendableAmount` handlers, see the Tron
+   * `ClientRequestHandler#handleGetMaxSendableAmount`.
+   *
    * @param request - The request params.
-   * @returns The maximum sendable amount, or `0` when none can pass.
+   * @returns The maximum sendable amount, or `0` when there is no spendable
+   * balance or the whole balance is below the dust limit.
    * @throws {ValidationError} When `toAddress` is not a valid destination.
    */
   async #getMaxSendableAmount(
@@ -474,8 +481,27 @@ export class RpcHandler {
       }
     }
 
+    if (maxSats <= 0n) {
+      /**
+       * Nothing can be funded. When the whole spendable balance is still
+       * short of the fee, the fee is the only reason, so surface the balance
+       * for the max button and let `onAmountInput` explain the shortfall. A
+       * balance that is itself below the dust limit has nothing to offer.
+       */
+      const fullBalance = formatBtcAmount(spendableSats);
+      const fullBalanceProbe = await this.#probeAmount(
+        account,
+        fullBalance,
+        toAddress,
+      );
+
+      return fullBalanceProbe === 'insufficient'
+        ? { amount: fullBalance }
+        : { amount: '0' };
+    }
+
     const amount = formatBtcAmount(maxSats);
-    if (maxSats <= 0n || !validateDustLimit(amount, account).valid) {
+    if (!validateDustLimit(amount, account).valid) {
       return { amount: '0' };
     }
 
