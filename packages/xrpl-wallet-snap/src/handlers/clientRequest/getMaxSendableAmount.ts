@@ -65,12 +65,9 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   /**
    * Computes the maximum amount that would pass {@link ClientRequestMethod.OnAmountInput}.
    *
-   * When the fee is the only reason the full balance cannot pass, the full
-   * balance of the asset being sent is returned instead of `0`, so the client
-   * can still offer it as the max and let `onAmountInput` explain the
-   * shortfall. This is the shared contract of the non-EVM
-   * `getMaxSendableAmount` handlers, see the Tron
-   * `ClientRequestHandler#handleGetMaxSendableAmount`.
+   * When the fee alone blocks a full-balance send, the asset's own balance is
+   * answered instead of `0`: XRP reports its drop balance and an IOU its line
+   * balance, leaving the explanation to `onAmountInput`.
    *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional

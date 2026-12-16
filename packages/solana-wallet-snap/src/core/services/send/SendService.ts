@@ -492,12 +492,10 @@ export class SendService {
    * `onAmountInput` checks separately. An unknown recipient is treated
    * conservatively.
    *
-   * When the fee, the rent-exempt minimum, or the recipient ATA rent is the
-   * only reason nothing can pass, the whole balance of the asset being sent is
-   * returned instead of `0`, so the client can still offer it as the max and
-   * let `onAmountInput` explain the shortfall. This is the shared contract of
-   * the non-EVM `getMaxSendableAmount` handlers, see the Tron
-   * `ClientRequestHandler#handleGetMaxSendableAmount`.
+   * If SOL cannot cover the fee, the rent-exempt minimum or the recipient ATA
+   * rent, this returns the whole balance of the asset being sent rather than
+   * `0`: the field keeps a tappable max and `onAmountInput` reports which SOL
+   * shortfall blocks the send.
    *
    * @param request - The JSON-RPC request containing the parameters.
    * @returns The maximum sendable amount, or `0` when there is no balance to

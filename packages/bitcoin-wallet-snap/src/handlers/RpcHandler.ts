@@ -427,11 +427,10 @@ export class RpcHandler {
    * the fee with the same config as `onAmountInput`. The probe PSBT is never
    * signed.
    *
-   * When the fee is the only reason nothing can pass, the whole spendable
-   * balance is returned instead of `0`, so the client can still offer it as
-   * the max and let `onAmountInput` explain the shortfall. This is the shared
-   * contract of the non-EVM `getMaxSendableAmount` handlers, see the Tron
-   * `ClientRequestHandler#handleGetMaxSendableAmount`.
+   * When the fee is what makes the whole spendable balance unsendable, that
+   * balance is the answer rather than `0`, so the max button still has
+   * something to fill and `onAmountInput` names the missing fee. A balance that
+   * is itself below the dust limit, or an empty wallet, still answers `0`.
    *
    * @param request - The request params.
    * @returns The maximum sendable amount, or `0` when there is no spendable
