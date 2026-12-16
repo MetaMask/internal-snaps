@@ -76,7 +76,7 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
    *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional `toAddress` is accepted; `scope` is derived from `assetId`).
-   * @returns The maximum sendable amount, or `0` when nothing can be sent.
+   * @returns The maximum sendable amount when possible or the total balance when nothing can be sent.
    */
   protected async execute(
     resolved: ResolvedActivatedAccount,
