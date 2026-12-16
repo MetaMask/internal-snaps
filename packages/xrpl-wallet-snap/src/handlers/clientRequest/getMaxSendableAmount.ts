@@ -104,9 +104,8 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
       return this.#toDisplayAmount(balance, decimals, assetId);
     } catch (error: unknown) {
       if (error instanceof InsufficientBalanceToCoverFeeException) {
-        // The fee is the only reason the full balance cannot pass, so return
-        // it: the UI can offer it as the max and the amount validation
-        // explains why it cannot be sent.
+        // Nothing is sendable once the fee is due, but the field keeps a
+        // tappable max: answer with the asset balance rather than zero.
         return this.#toDisplayAmount(balance, decimals, assetId);
       }
 

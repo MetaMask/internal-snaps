@@ -108,9 +108,8 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
     } catch (error: unknown) {
       if (error instanceof InsufficientBalanceToCoverFeeException) {
         // Not enough XLM to pay the fee, regardless of the asset being sent.
-        // The fee is the only reason the full balance cannot pass, so return
-        // it: the UI can offer it as the max and the amount validation
-        // explains why it cannot be sent.
+        // A fee-only shortfall still leaves an amount worth offering, so answer
+        // with the asset balance and let the amount validation name the fee.
         return this.#toDisplayAmount(balance, decimals);
       }
 
