@@ -64,7 +64,7 @@ export const ConfigStruct = object({
  * The environment consumed by the snap. Each `process.env` reference is
  * replaced with its build-time value (see `snap.config.ts`).
  */
-export const ENVIRONMENT = {
+const ENVIRONMENT = {
   logLevel: process.env.LOG_LEVEL,
   defaultAddressType: process.env.DEFAULT_ADDRESS_TYPE,
   chain: {
