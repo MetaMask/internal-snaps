@@ -10,7 +10,7 @@ import { ensureError } from '@metamask/utils';
 import { BigNumber } from 'bignumber.js';
 
 import type { KnownCaip2ChainId } from '../../api';
-import { isMuxedAddress } from '../../api/address';
+import { isMuxedAddress, toBaseAddress } from '../../api/address';
 import type { StellarKeyringAccount } from '../../services/account';
 import type {
   AssetMetadataService,
@@ -259,7 +259,10 @@ export class ConfirmSendHandler extends BaseClientRequestHandler<
 
       await TrackTransactionHandler.scheduleBackgroundEvent({
         txId: transactionId,
-        accountIdsOrAddresses: [stellarKeyringAccount.id, toAddress],
+        accountIdsOrAddresses: [
+          stellarKeyringAccount.id,
+          toBaseAddress(toAddress),
+        ],
         scope,
         transactionType: TransactionType.Send,
         ...(securityProperties ? { securityProperties } : {}),

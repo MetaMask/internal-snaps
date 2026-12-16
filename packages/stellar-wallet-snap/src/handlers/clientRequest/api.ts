@@ -220,7 +220,7 @@ export const OnAddressInputJsonRpcRequestStruct = assign(
   object({
     method: literal(ClientRequestMethod.OnAddressInput),
     params: object({
-      value: StellarDestinationAddressStruct,
+      value: StellarAddressStruct,
     }),
   }),
 );
