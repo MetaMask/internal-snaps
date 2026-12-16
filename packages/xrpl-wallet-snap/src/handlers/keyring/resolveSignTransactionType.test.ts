@@ -64,7 +64,7 @@ describe('resolveSignTransactionType', () => {
     expect(resolveSignTransactionType(transaction)).toBe(TransactionType.Send);
   });
 
-  it('classifies a cross-currency Payment as Unknown until Swap is confirmed', () => {
+  it('classifies a cross-currency Payment as Swap', () => {
     const transaction = new Transaction(
       {
         TransactionType: 'Payment',
@@ -78,9 +78,7 @@ describe('resolveSignTransactionType', () => {
       scope,
     );
 
-    expect(resolveSignTransactionType(transaction)).toBe(
-      TransactionType.Unknown,
-    );
+    expect(resolveSignTransactionType(transaction)).toBe(TransactionType.Swap);
   });
 
   it('classifies TrustSet opt-in as TokenApprove', () => {
