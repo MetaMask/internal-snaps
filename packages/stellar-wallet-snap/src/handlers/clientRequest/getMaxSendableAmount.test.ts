@@ -198,14 +198,14 @@ describe('GetMaxSendableAmountHandler', () => {
     expect(createValidatedSendTransaction).not.toHaveBeenCalled();
   });
 
-  it('returns 0 when XLM cannot cover the fee', async () => {
+  it('returns the full XLM balance when XLM cannot cover the fee', async () => {
     const { handler, createValidatedSendTransaction } = setup();
     createValidatedSendTransaction.mockRejectedValueOnce(
       new InsufficientBalanceToCoverFeeException('0', '100'),
     );
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
-      amount: '0',
+      amount: '9',
     });
   });
 
@@ -258,7 +258,7 @@ describe('GetMaxSendableAmountHandler', () => {
     ).toStrictEqual({ amount: '5.0000001' });
   });
 
-  it('returns 0 when XLM cannot cover the fee for a USDC send', async () => {
+  it('returns the full USDC balance when XLM cannot cover the fee for a USDC send', async () => {
     const { handler, createValidatedSendTransaction } = setup({
       nativeBalance: 1,
       assets: [
@@ -276,7 +276,7 @@ describe('GetMaxSendableAmountHandler', () => {
 
     expect(
       await handler.handle(baseRequest({ assetId: USDC_CLASSIC })),
-    ).toStrictEqual({ amount: '0' });
+    ).toStrictEqual({ amount: '5' });
   });
 
   it('returns 0 when the asset balance cannot cover the transfer', async () => {

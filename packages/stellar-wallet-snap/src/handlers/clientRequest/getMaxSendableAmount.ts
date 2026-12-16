@@ -67,9 +67,17 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
    * mirroring `onAmountInput`: a full-balance self-transfer either validates (token balances)
    * or fails with the spendable native left after the fee (XLM).
    *
+   * When the fee is the only reason the full balance cannot pass, the full
+   * balance of the asset being sent is returned instead of `0`, so the client
+   * can still offer it as the max and let `onAmountInput` explain the
+   * shortfall. This is the shared contract of the non-EVM
+   * `getMaxSendableAmount` handlers, see the Tron
+   * `ClientRequestHandler#handleGetMaxSendableAmount`.
+   *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional `toAddress` is accepted; `scope` is derived from `assetId`).
-   * @returns The maximum sendable amount, or `0` when no amount can pass.
+   * @returns The maximum sendable amount, or `0` when there is no balance to
+   * send, the trustline is not authorized, or the asset is not held.
    */
   protected async execute(
     resolved: ResolvedActivatedAccount,
@@ -103,7 +111,10 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
     } catch (error: unknown) {
       if (error instanceof InsufficientBalanceToCoverFeeException) {
         // Not enough XLM to pay the fee, regardless of the asset being sent.
-        return ZERO_AMOUNT;
+        // The fee is the only reason the full balance cannot pass, so return
+        // it: the UI can offer it as the max and the amount validation
+        // explains why it cannot be sent.
+        return this.#toDisplayAmount(balance, decimals);
       }
 
       if (error instanceof InsufficientBalanceException) {
