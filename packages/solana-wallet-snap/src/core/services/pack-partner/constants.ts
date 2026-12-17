@@ -12,6 +12,7 @@ type PackPartnerNetworkConfig = Readonly<{
   memoPrograms: readonly Address[];
   usdcMint: Address;
   buyback: Readonly<{
+    core?: Readonly<{ collection: Address }>;
     'cnft-core'?: Readonly<{ collection: Address }>;
   }>;
 }>;
@@ -21,7 +22,7 @@ type PackPartnerNetworkConfig = Readonly<{
  * Signers and memo programs rotate independently: retain both reviewed addresses
  * during a migration. Each transaction must use exactly one trusted signer.
  * Pack Partner's standard names are used unchanged in config, request types
- * and nft-standards/ filenames. Each profile supplies its collection/inventory.
+ * and nft-standards/ filenames. Each profile pins its collection.
  * An absent profile is disabled; validators never inherit another network's policy.
  */
 export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
@@ -36,6 +37,9 @@ export const PACK_PARTNER_NETWORK_CONFIGS: Readonly<
     ]),
     usdcMint: address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'),
     buyback: Object.freeze({
+      core: Object.freeze({
+        collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
+      }),
       'cnft-core': Object.freeze({
         collection: address('CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac'),
       }),

@@ -57,6 +57,7 @@ import {
   sameCnftCoreTreeConfigData,
   sameCnftCoreCollectionData,
 } from './nft-standards/cnft-core-accounts';
+import { validateCoreTransfer, validateCoreAsset } from './nft-standards/core';
 import {
   CORE_PROGRAM_ADDRESS,
   BUBBLEGUM_PROGRAM_ADDRESS,
@@ -65,7 +66,7 @@ import {
 import { requireValid } from './requireValid';
 
 export type PackPartnerBuyContext = { amount: string };
-export type PackPartnerNftStandard = 'cnft-core';
+export type PackPartnerNftStandard = 'core' | 'cnft-core';
 export type PackPartnerBuybackContext = PackPartnerBuyContext & {
   assetAddress: string;
   expectedStandard: PackPartnerNftStandard;
@@ -106,6 +107,7 @@ type PreparedTransaction = Readonly<{
 }>;
 
 type ValidatedNftTransfer = Readonly<{
+  nftRecipient: Address | undefined;
   cnftCoreAccounts:
     | Awaited<ReturnType<typeof validateCnftCoreTransfer>>
     | undefined;
@@ -545,7 +547,7 @@ export class PackPartnerSigner {
     prepared: PreparedTransaction,
   ): Promise<ValidatedNftTransfer> {
     const {
-      config: { memoPrograms },
+      config: { memoPrograms, buyback },
       intent,
       expectedCollection,
       user,
@@ -557,6 +559,7 @@ export class PackPartnerSigner {
     let transferCount = 0;
     let memoCount = 0;
     let ataCount = 0;
+    let nftRecipient: Address | undefined;
     let cnftCoreAccounts:
       | Awaited<ReturnType<typeof validateCnftCoreTransfer>>
       | undefined;
@@ -600,6 +603,23 @@ export class PackPartnerSigner {
           payer,
           expectedCollection,
         );
+      } else if (instruction.programAddress === CORE_PROGRAM_ADDRESS) {
+        requireValid(
+          nft &&
+            intent.kind === 'buyback' &&
+            intent.expectedStandard === 'core' &&
+            buyback.core &&
+            !nftRecipient,
+          'unexpected Core NFT transfer',
+        );
+        nftRecipient = validateCoreTransfer(
+          instruction,
+          user,
+          nft,
+          provider,
+          payer,
+          buyback.core.collection,
+        );
       } else {
         requireValid(false, 'unsupported instruction');
       }
@@ -609,11 +629,11 @@ export class PackPartnerSigner {
       'invalid transaction shape',
     );
     requireValid(
-      intent.kind === 'buy' || cnftCoreAccounts,
+      intent.kind === 'buy' || (nftRecipient ?? cnftCoreAccounts),
       'missing NFT transfer',
     );
 
-    return { cnftCoreAccounts };
+    return { nftRecipient, cnftCoreAccounts };
   }
 
   /**
@@ -720,12 +740,14 @@ export class PackPartnerSigner {
       config: { usdcMint },
       intent,
       amount,
+      expectedCollection,
       user,
       provider,
       userUsdc,
       providerUsdc,
+      nft,
     } = prepared;
-    const { cnftCoreAccounts } = nftTransfer;
+    const { nftRecipient, cnftCoreAccounts } = nftTransfer;
     const userDelta = intent.kind === 'buy' ? -amount : amount;
     for (const [index, accountAddress] of addresses.entries()) {
       const pre = before[index];
@@ -756,7 +778,7 @@ export class PackPartnerSigner {
         // The provider funds the protocol fee. Shared lamports can change due to
         // unrelated transfers/fee collection; num_minted can change due to mints.
         // All authorities, capacity and flags remain bound by the data comparator.
-      } else if (accountAddress === cnftCoreAccounts?.collection) {
+      } else if (accountAddress === expectedCollection) {
         // The instruction validator requires this collection to be readonly, so
         // this transaction cannot debit its lamports or update it. Independent
         // mints/burns can change its counters between RPC reads; preserve all
@@ -769,7 +791,30 @@ export class PackPartnerSigner {
             !pre.executable &&
             !post.executable &&
             sameCnftCoreCollectionData(pre.data[0], post.data[0]),
-          'unexpected compressed NFT collection change',
+          'unexpected Core collection change',
+        );
+      } else if (accountAddress === nft) {
+        requireValid(
+          pre &&
+            post &&
+            pre.owner === CORE_PROGRAM_ADDRESS &&
+            post.owner === CORE_PROGRAM_ADDRESS &&
+            !pre.executable &&
+            !post.executable &&
+            nftRecipient &&
+            expectedCollection &&
+            post.lamports === pre.lamports,
+          'invalid NFT account',
+        );
+        validateCoreAsset(
+          getBase64Encoder().encode(pre.data[0]),
+          user,
+          expectedCollection,
+        );
+        validateCoreAsset(
+          getBase64Encoder().encode(post.data[0]),
+          nftRecipient,
+          expectedCollection,
         );
       } else {
         requireValid(sameAccount(pre, post), 'unexpected account change');
