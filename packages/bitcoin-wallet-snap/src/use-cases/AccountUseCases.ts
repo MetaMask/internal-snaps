@@ -529,8 +529,7 @@ export class AccountUseCases {
       const prevConfirmed = prevTx.chain_position.is_confirmed;
       const currConfirmed = tx.chain_position.is_confirmed;
 
-      const statusChanged =
-        (prevConfirmed && !currConfirmed) || (!prevConfirmed && currConfirmed);
+      const statusChanged = prevConfirmed !== currConfirmed;
 
       if (statusChanged) {
         if (tx.chain_position.is_confirmed) {

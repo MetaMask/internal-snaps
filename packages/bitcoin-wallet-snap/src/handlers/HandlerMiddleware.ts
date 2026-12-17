@@ -20,11 +20,8 @@ import {
   InexistentMethodError,
   NotFoundError,
   PermissionError,
-  StorageError,
   UserActionError,
   ValidationError,
-  WalletError,
-  AssertionError,
 } from '../entities';
 import { trackError } from '../utils/errors';
 
@@ -97,12 +94,6 @@ export class HandlerMiddleware {
             `${errMsg}: ${error.message}`,
             error.data,
           );
-        } else if (
-          error instanceof WalletError ||
-          error instanceof StorageError ||
-          error instanceof AssertionError
-        ) {
-          throw new InternalError(errMsg, error.data);
         } else {
           throw new InternalError(errMsg, error.data);
         }
