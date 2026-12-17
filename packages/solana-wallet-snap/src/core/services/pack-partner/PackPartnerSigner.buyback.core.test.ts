@@ -635,7 +635,7 @@ describe('PackPartnerSigner Core NFT buyback', () => {
     expect(deriveSolanaKeypair).not.toHaveBeenCalled();
   });
 
-  it.each(['cnft-core'] as const)(
+  it.each(['cnft-core', 'nft', 'pnft'] as const)(
     'never signs a Core transfer labelled %s',
     async (expectedStandard) => {
       const { account, wire, expectedNft } = await fixture();

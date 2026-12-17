@@ -492,7 +492,7 @@ describe('PackPartnerSigner purchases and shared guards', () => {
     expect(rpc.sendTransaction).not.toHaveBeenCalled();
   });
 
-  it.each(['core'] as const)(
+  it.each(['core', 'nft', 'pnft'] as const)(
     'rejects unconfigured devnet %s before RPC or key derivation',
     async (expectedStandard) => {
       const { account, wire } = await fixture({ network: Network.Devnet });
