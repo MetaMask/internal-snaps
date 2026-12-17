@@ -10,11 +10,13 @@ import type {
 } from '../../api';
 import { IOU_DECIMAL_PLACES } from '../../constants';
 import {
+  groupAssetsByType,
+  isLpTokenAssetId,
+  isLpTokenCurrencyCode,
   rethrowIfInstanceElseThrow,
   toCaip19IouAssetId,
   toCaip19MptAssetId,
   toSmallestUnit,
-  groupAssetsByType,
 } from '../../utils';
 import { assertSameAddress } from '../account/utils';
 import type { AssetMetadataService } from '../asset-metadata';
@@ -302,6 +304,10 @@ export class OnChainAccountService {
     )[] = [];
 
     for (const line of loaded.trustlines) {
+      // AMM LP tokens use a non-standard `0x03…` currency; never expose them.
+      if (isLpTokenCurrencyCode(line.currency)) {
+        continue;
+      }
       const assetId = toCaip19IouAssetId(scope, line.currency, line.account);
       const entry = SerializableIouSpendableBalanceStruct.create({
         type: OnChainAssetType.Iou,
@@ -545,6 +551,10 @@ export class OnChainAccountService {
       }
 
       if (isCoreIouAsset(asset)) {
+        // Same LP filter as ledger bind — Core may still surface AMM LP rows.
+        if (isLpTokenAssetId(assetId)) {
+          continue;
+        }
         const { limit } = asset.balance.metadata;
         const balance = asset.balance.amount;
         balances.push(

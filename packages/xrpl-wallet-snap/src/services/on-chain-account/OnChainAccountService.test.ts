@@ -410,6 +410,38 @@ describe('OnChainAccountService', () => {
       expect(mptDecimals(account, mptAssetId)).toBe(6);
     });
 
+    it('skips AMM LP trust lines when binding balances', async () => {
+      const lpCurrency = '03B20F3A7D26D33C6DA3503E5CCE3E67B102D4D2';
+      const { service, fetchAccountTrustlines } =
+        createOnChainAccountServiceTest();
+      fetchAccountTrustlines.mockResolvedValue([
+        trustline(),
+        {
+          ...trustline(),
+          currency: lpCurrency,
+          balance: '100',
+          limit: '1000',
+        },
+      ]);
+      const account = await service.fetchAccount({
+        accountAddress: address,
+        scope: KnownCaip2ChainId.Mainnet,
+      });
+
+      await service.bindAssetsBalancesFromOnChain(
+        account,
+        KnownCaip2ChainId.Mainnet,
+        'all',
+      );
+
+      expect(account.getAsset(iouAssetId)?.type).toStrictEqual(
+        OnChainAssetType.Iou,
+      );
+      expect(
+        account.rawAssetIds.some((assetId) => assetId.includes(lpCurrency)),
+      ).toBe(false);
+    });
+
     it.each([
       {
         name: 'binds only the requested trust line',
