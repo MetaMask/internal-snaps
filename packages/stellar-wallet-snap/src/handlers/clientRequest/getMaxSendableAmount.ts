@@ -33,6 +33,10 @@ const ZERO_AMOUNT: GetMaxSendableAmountJsonRpcResponse = { amount: '0' };
  * A fee-only shortfall answers with the balance of the asset being sent — the
  * spendable XLM amount for the native asset — instead of `0`, so the amount
  * field keeps a tappable max and `onAmountInput` explains the fee shortfall.
+ *
+ * The native balance is already net of the account's reserve (base reserve,
+ * trustlines, sponsorship), so XLM that is entirely reserved answers `0` at the
+ * zero-balance guard instead of offering the ledger total.
  */
 export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   GetMaxSendableAmountJsonRpcRequest,
