@@ -404,8 +404,11 @@ export class SendService {
     const feeInLamports = sendFeeCalculator.getFee();
     const feeEstimatedInLamports = BigNumber(feeInLamports.toString());
 
-    // If you have 0 SOL, you can't pay for the fee, it's invalid
-    if (nativeBalanceLamports.isZero()) {
+    // A native send with 0 SOL cannot pay its own fee, and there is nothing
+    // left to fill. An SPL send keeps the token balance as the amount to
+    // check, so it falls through to the SOL fee check below, which blames the
+    // missing SOL fee rather than a token balance that is in fact sufficient.
+    if (isNativeToken && nativeBalanceLamports.isZero()) {
       return {
         valid: false,
         errors: [{ code: SendErrorCodes.InsufficientBalance }],

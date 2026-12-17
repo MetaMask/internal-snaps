@@ -490,6 +490,34 @@ describe('SendService', () => {
       });
     });
 
+    it('rejects an SPL send with zero SOL as a fee shortfall', async () => {
+      const tokenRequest: OnAmountInputRequest = {
+        ...mockRequest,
+        params: {
+          ...mockRequest.params,
+          assetId: KnownCaip19Id.UsdcMainnet,
+        },
+      };
+
+      vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0',
+        ),
+        [KnownCaip19Id.UsdcMainnet]: createControllerAsset(
+          KnownCaip19Id.UsdcMainnet,
+          '100.0',
+        ),
+      });
+
+      const result = await sendService.onAmountInput(tokenRequest);
+
+      expect(result).toStrictEqual({
+        valid: false,
+        errors: [{ code: SendErrorCodes.InsufficientBalanceToCoverFee }],
+      });
+    });
+
     it('validates SPL token amount successfully', async () => {
       const tokenRequest: OnAmountInputRequest = {
         ...mockRequest,
@@ -874,6 +902,35 @@ describe('SendService', () => {
       );
 
       expect(result).toStrictEqual({ amount: '100' });
+    });
+
+    it('returns an SPL max that onAmountInput blames on the SOL fee', async () => {
+      mockBalances(
+        createAsset(KnownCaip19Id.UsdcMainnet, '100.0'),
+        createAsset(nativeAssetId, '0'),
+      );
+
+      const { amount } = await sendService.getMaxSendableAmount(
+        createRequest(KnownCaip19Id.UsdcMainnet, toAddress),
+      );
+
+      const validation = await sendService.onAmountInput({
+        jsonrpc: '2.0',
+        id: '1',
+        method: ClientRequestMethod.OnAmountInput,
+        params: {
+          value: amount,
+          accountId: mockAccount.id,
+          assetId: KnownCaip19Id.UsdcMainnet,
+          toAddress,
+        },
+      });
+
+      expect(amount).toBe('100');
+      expect(validation).toStrictEqual({
+        valid: false,
+        errors: [{ code: SendErrorCodes.InsufficientBalanceToCoverFee }],
+      });
     });
 
     it('returns the full SPL balance when the recipient ATA already exists', async () => {
