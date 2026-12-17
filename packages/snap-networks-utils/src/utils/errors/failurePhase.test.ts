@@ -11,7 +11,7 @@ describe('withFailurePhase', () => {
     expect(tagged).toBeInstanceOf(SnapError);
     expect(tagged).not.toBe(error);
     expect(tagged.message).toBe('Broadcast failed');
-    expect(tagged.data).toStrictEqual({ failure_phase: 'broadcast' });
+    expect(tagged.data).toStrictEqual({ failurePhase: 'broadcast' });
   });
 
   it('preserves the code and message of JSON-RPC errors', () => {
@@ -32,23 +32,23 @@ describe('withFailurePhase', () => {
 
     expect(tagged.data).toStrictEqual({
       existing: 'kept',
-      failure_phase: 'broadcast',
-      error_code: 'X',
+      failurePhase: 'broadcast',
+      errorCode: 'X',
     });
     expect(error.data).toStrictEqual({ existing: 'kept' });
   });
 
   it('overrides fields that are tagged again', () => {
     const error = new SnapError('boom', {
-      failure_phase: 'validation',
-      error_code: 'OLD',
+      failurePhase: 'validation',
+      errorCode: 'OLD',
     });
 
     const tagged = withFailurePhase(error, FailurePhase.Broadcast, 'NEW');
 
     expect(tagged.data).toStrictEqual({
-      failure_phase: 'broadcast',
-      error_code: 'NEW',
+      failurePhase: 'broadcast',
+      errorCode: 'NEW',
     });
   });
 
@@ -60,7 +60,7 @@ describe('withFailurePhase', () => {
     const tagged = withFailurePhase(error, FailurePhase.Confirmation);
 
     expect(tagged.message).toBe('boom');
-    expect(tagged.data).toStrictEqual({ failure_phase: 'confirmation' });
+    expect(tagged.data).toStrictEqual({ failurePhase: 'confirmation' });
   });
 
   it('tolerates array error data', () => {
@@ -71,7 +71,7 @@ describe('withFailurePhase', () => {
     const tagged = withFailurePhase(error, FailurePhase.Confirmation);
 
     expect(tagged.message).toBe('boom');
-    expect(tagged.data).toStrictEqual({ failure_phase: 'confirmation' });
+    expect(tagged.data).toStrictEqual({ failurePhase: 'confirmation' });
   });
 
   it('drops error data that is not JSON-serializable', () => {
@@ -85,8 +85,8 @@ describe('withFailurePhase', () => {
     expect(tagged.code).toBe(-32000);
     expect(tagged.message).toBe('boom');
     expect(tagged.data).toStrictEqual({
-      failure_phase: 'broadcast',
-      error_code: 'X',
+      failurePhase: 'broadcast',
+      errorCode: 'X',
     });
   });
 
@@ -98,7 +98,7 @@ describe('withFailurePhase', () => {
     const tagged = withFailurePhase(error, FailurePhase.Broadcast);
 
     expect(tagged.message).toBe('boom');
-    expect(tagged.data).toStrictEqual({ failure_phase: 'broadcast' });
+    expect(tagged.data).toStrictEqual({ failurePhase: 'broadcast' });
   });
 
   it('converts plain errors to SnapErrors, keeping the message and data', () => {
@@ -112,16 +112,16 @@ describe('withFailurePhase', () => {
     expect(tagged.message).toBe('Broadcast failed');
     expect(tagged.data).toStrictEqual({
       existing: 'kept',
-      failure_phase: 'broadcast',
-      error_code: 'X',
+      failurePhase: 'broadcast',
+      errorCode: 'X',
     });
   });
 
-  it('omits error_code when it is not provided', () => {
+  it('omits errorCode when it is not provided', () => {
     const tagged = withFailurePhase(new Error('boom'), FailurePhase.Unknown);
 
-    expect(tagged.data).toStrictEqual({ failure_phase: 'unknown' });
-    expect(tagged.data).not.toHaveProperty('error_code');
+    expect(tagged.data).toStrictEqual({ failurePhase: 'unknown' });
+    expect(tagged.data).not.toHaveProperty('errorCode');
   });
 
   it('converts non-Error values, keeping their string form as the message', () => {
@@ -129,6 +129,6 @@ describe('withFailurePhase', () => {
 
     expect(tagged).toBeInstanceOf(SnapError);
     expect(tagged.message).toBe('plain failure');
-    expect(tagged.data).toStrictEqual({ failure_phase: 'unknown' });
+    expect(tagged.data).toStrictEqual({ failurePhase: 'unknown' });
   });
 });
