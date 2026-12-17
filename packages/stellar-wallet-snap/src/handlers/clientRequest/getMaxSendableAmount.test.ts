@@ -65,9 +65,11 @@ describe('GetMaxSendableAmountHandler', () => {
   function setup({
     nativeBalance = 10,
     assets = [],
+    subentryCount = 0,
   }: {
     nativeBalance?: number;
     assets?: Parameters<typeof createMockAccountWithBalances>[2]['assets'];
+    subentryCount?: number;
   } = {}): SetupResult {
     const wallet = getTestWallet();
     const account = generateStellarKeyringAccount(
@@ -80,6 +82,7 @@ describe('GetMaxSendableAmountHandler', () => {
       ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
       nativeBalance,
       assets,
+      subentryCount,
     });
     const onChainAccount = new OnChainAccount(
       mockRawAccount,
@@ -198,14 +201,45 @@ describe('GetMaxSendableAmountHandler', () => {
     expect(createValidatedSendTransaction).not.toHaveBeenCalled();
   });
 
-  it('returns 0 when XLM cannot cover the fee', async () => {
+  it('returns 0 when the base reserve and trustlines hold the whole XLM balance', async () => {
+    // 2 XLM held, 1 XLM base reserve + 2 trustlines (0.5 XLM each) reserved:
+    // the spendable balance is 0, so there is no amount to offer and no fee
+    // shortfall to explain.
+    const { handler, createValidatedSendTransaction } = setup({
+      nativeBalance: 2,
+      subentryCount: 2,
+    });
+
+    expect(await handler.handle(baseRequest())).toStrictEqual({
+      amount: '0',
+    });
+    expect(createValidatedSendTransaction).not.toHaveBeenCalled();
+  });
+
+  it('returns the spendable XLM left after reserves when the fee cannot be covered', async () => {
+    // The native balance this handler reads is already net of the reserve, so
+    // a fee shortfall answers with what is left to send, not the ledger total.
+    const { handler, createValidatedSendTransaction } = setup({
+      nativeBalance: 2.0000001,
+      subentryCount: 2,
+    });
+    createValidatedSendTransaction.mockRejectedValueOnce(
+      new InsufficientBalanceToCoverFeeException('10', '100'),
+    );
+
+    expect(await handler.handle(baseRequest())).toStrictEqual({
+      amount: '0.0000001',
+    });
+  });
+
+  it('returns the full XLM balance when XLM cannot cover the fee', async () => {
     const { handler, createValidatedSendTransaction } = setup();
     createValidatedSendTransaction.mockRejectedValueOnce(
       new InsufficientBalanceToCoverFeeException('0', '100'),
     );
 
     expect(await handler.handle(baseRequest())).toStrictEqual({
-      amount: '0',
+      amount: '9',
     });
   });
 
@@ -258,7 +292,7 @@ describe('GetMaxSendableAmountHandler', () => {
     ).toStrictEqual({ amount: '5.0000001' });
   });
 
-  it('returns 0 when XLM cannot cover the fee for a USDC send', async () => {
+  it('returns the full USDC balance when XLM cannot cover the fee for a USDC send', async () => {
     const { handler, createValidatedSendTransaction } = setup({
       nativeBalance: 1,
       assets: [
@@ -276,7 +310,7 @@ describe('GetMaxSendableAmountHandler', () => {
 
     expect(
       await handler.handle(baseRequest({ assetId: USDC_CLASSIC })),
-    ).toStrictEqual({ amount: '0' });
+    ).toStrictEqual({ amount: '5' });
   });
 
   it('returns 0 when the asset balance cannot cover the transfer', async () => {

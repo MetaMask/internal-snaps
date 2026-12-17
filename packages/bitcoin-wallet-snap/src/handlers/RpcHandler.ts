@@ -427,8 +427,14 @@ export class RpcHandler {
    * the fee with the same config as `onAmountInput`. The probe PSBT is never
    * signed.
    *
+   * When the fee is what makes the whole spendable balance unsendable, that
+   * balance is the answer rather than `0`, so the max button still has
+   * something to fill and `onAmountInput` names the missing fee. A balance that
+   * is itself below the dust limit, or an empty wallet, still answers `0`.
+   *
    * @param request - The request params.
-   * @returns The maximum sendable amount, or `0` when none can pass.
+   * @returns The maximum sendable amount, or `0` when there is no spendable
+   * balance or the whole balance is below the dust limit.
    * @throws {ValidationError} When `toAddress` is not a valid destination.
    */
   async #getMaxSendableAmount(
@@ -474,8 +480,28 @@ export class RpcHandler {
       }
     }
 
+    if (maxSats <= 0n) {
+      /**
+       * Nothing can be funded, so the fee is the only reason the whole
+       * spendable balance cannot be sent. The probe still identifies that
+       * case, and the dust limit check below keeps a balance that is itself
+       * dust from being offered as the max.
+       */
+      const fullBalanceProbe = await this.#probeAmount(
+        account,
+        formatBtcAmount(spendableSats),
+        toAddress,
+      );
+
+      maxSats = fullBalanceProbe === 'insufficient' ? spendableSats : 0n;
+    }
+
+    if (maxSats <= 0n) {
+      return { amount: '0' };
+    }
+
     const amount = formatBtcAmount(maxSats);
-    if (maxSats <= 0n || !validateDustLimit(amount, account).valid) {
+    if (!validateDustLimit(amount, account).valid) {
       return { amount: '0' };
     }
 

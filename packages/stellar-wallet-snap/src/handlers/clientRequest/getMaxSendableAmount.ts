@@ -27,6 +27,17 @@ import { BaseClientRequestHandler } from './base';
 
 const ZERO_AMOUNT: GetMaxSendableAmountJsonRpcResponse = { amount: '0' };
 
+/**
+ * Returns the maximum amount of a Stellar asset that can be sent.
+ *
+ * A fee-only shortfall answers with the balance of the asset being sent — the
+ * spendable XLM amount for the native asset — instead of `0`, so the amount
+ * field keeps a tappable max and `onAmountInput` explains the fee shortfall.
+ *
+ * The native balance is already net of the account's reserve (base reserve,
+ * trustlines, sponsorship), so XLM that is entirely reserved answers `0` at the
+ * zero-balance guard instead of offering the ledger total.
+ */
 export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
   GetMaxSendableAmountJsonRpcRequest,
   GetMaxSendableAmountJsonRpcResponse
@@ -69,7 +80,7 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
    *
    * @param resolved - Keyring account, persisted on-chain snapshot, and wallet.
    * @param request - JSON-RPC request with `accountId` and `assetId` (optional `toAddress` is accepted; `scope` is derived from `assetId`).
-   * @returns The maximum sendable amount, or `0` when no amount can pass.
+   * @returns The maximum sendable amount when possible or the total balance when nothing can be sent.
    */
   protected async execute(
     resolved: ResolvedActivatedAccount,
@@ -103,7 +114,9 @@ export class GetMaxSendableAmountHandler extends BaseClientRequestHandler<
     } catch (error: unknown) {
       if (error instanceof InsufficientBalanceToCoverFeeException) {
         // Not enough XLM to pay the fee, regardless of the asset being sent.
-        return ZERO_AMOUNT;
+        // A fee-only shortfall still leaves an amount worth offering, so answer
+        // with the asset balance and let the amount validation name the fee.
+        return this.#toDisplayAmount(balance, decimals);
       }
 
       if (error instanceof InsufficientBalanceException) {

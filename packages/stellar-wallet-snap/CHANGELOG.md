@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - In-app sends, trustline opt-ins and opt-outs: "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized"
   - dApp `signTransaction` requests: "Transaction Approved" and "Transaction Rejected"
 
+### Fixed
+
+- `getMaxSendableAmount` returns the whole balance of the asset being sent when XLM cannot cover the fee, instead of `0` ([#797](https://github.com/MetaMask/internal-snaps/pull/797))
+
 ## [2.2.0]
 
 ### Added

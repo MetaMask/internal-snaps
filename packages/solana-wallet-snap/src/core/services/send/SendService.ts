@@ -404,8 +404,11 @@ export class SendService {
     const feeInLamports = sendFeeCalculator.getFee();
     const feeEstimatedInLamports = BigNumber(feeInLamports.toString());
 
-    // If you have 0 SOL, you can't pay for the fee, it's invalid
-    if (nativeBalanceLamports.isZero()) {
+    // A native send with 0 SOL cannot pay its own fee, and there is nothing
+    // left to fill. An SPL send keeps the token balance as the amount to
+    // check, so it falls through to the SOL fee check below, which blames the
+    // missing SOL fee rather than a token balance that is in fact sufficient.
+    if (isNativeToken && nativeBalanceLamports.isZero()) {
       return {
         valid: false,
         errors: [{ code: SendErrorCodes.InsufficientBalance }],
@@ -487,12 +490,19 @@ export class SendService {
    * Computes the maximum amount that can be sent for the given asset.
    *
    * Uses the same balances, rent exemption, and fee helpers as `onAmountInput`.
-   * SOL leaves the fee and the rent-exempt minimum; SPL returns the token
-   * balance only when SOL covers the fee and the ATA rent, if the recipient
-   * ATA must be created. An unknown recipient is treated conservatively.
+   * SOL leaves the fee and the rent-exempt minimum; SPL returns the whole token
+   * balance because the fee and the recipient ATA rent are paid in SOL, which
+   * `onAmountInput` checks separately. An unknown recipient is treated
+   * conservatively.
+   *
+   * If SOL cannot cover the fee, the rent-exempt minimum or the recipient ATA
+   * rent, this returns the whole balance of the asset being sent rather than
+   * `0`: the field keeps a tappable max and `onAmountInput` reports which SOL
+   * shortfall blocks the send.
    *
    * @param request - The JSON-RPC request containing the parameters.
-   * @returns The maximum sendable amount, or `0` when no amount can pass.
+   * @returns The maximum sendable amount, or `0` when there is no balance to
+   * send or the recipient cannot receive the asset.
    */
   async getMaxSendableAmount(
     request: GetMaxSendableAmountRequest,
@@ -523,28 +533,27 @@ export class SendService {
       return { amount: '0' };
     }
 
-    const nativeBalanceLamports = solToLamports(
-      nativeAsset?.balance.amount ?? '0',
-    );
-
-    const minimumBalanceForRentExemptionLamports =
-      await this.#getCachedMinimumBalanceForRentExemption(scope);
-
-    const builder = isNativeToken
-      ? this.#sendSolBuilder
-      : this.#sendSplTokenBuilder;
-
-    const feeLamports = BigNumber(
-      new SendFeeCalculator(builder).getFee().toString(),
-    );
-
     if (isNativeToken) {
+      const nativeBalanceLamports = solToLamports(
+        nativeAsset?.balance.amount ?? '0',
+      );
+
+      const feeLamports = BigNumber(
+        new SendFeeCalculator(this.#sendSolBuilder).getFee().toString(),
+      );
+
+      const minimumBalanceForRentExemptionLamports =
+        await this.#getCachedMinimumBalanceForRentExemption(scope);
+
       const maxLamports = nativeBalanceLamports
         .minus(feeLamports)
         .minus(minimumBalanceForRentExemptionLamports);
 
       if (maxLamports.lte(0)) {
-        return { amount: '0' };
+        // The fee and the rent-exempt minimum are the only reason nothing can
+        // be sent: return the whole balance so the UI can offer the max and
+        // the amount validation explains why it cannot be sent.
+        return { amount: lamportsToSol(nativeBalanceLamports).toFixed() };
       }
 
       return { amount: lamportsToSol(maxLamports).toFixed() };
@@ -560,15 +569,12 @@ export class SendService {
       return { amount: '0' };
     }
 
-    const isFeePlusRentExemptionGreaterThanNativeBalance = feeLamports
-      .plus(minimumBalanceForRentExemptionLamports)
-      .plus(recipientAtaRentLamports)
-      .gt(nativeBalanceLamports);
-
-    if (isFeePlusRentExemptionGreaterThanNativeBalance) {
-      return { amount: '0' };
-    }
-
+    /**
+     * For SPL tokens the fee, the rent-exempt minimum, and the recipient ATA
+     * rent are paid in SOL, so the whole token balance is the maximum. When
+     * SOL cannot cover them, `onAmountInput` reports the shortfall separately,
+     * leaving the token balance untouched as the max.
+     */
     return { amount: BigNumber(assetEntry.balance.amount ?? '0').toFixed() };
   }
 }

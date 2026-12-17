@@ -490,6 +490,34 @@ describe('SendService', () => {
       });
     });
 
+    it('rejects an SPL send with zero SOL as a fee shortfall', async () => {
+      const tokenRequest: OnAmountInputRequest = {
+        ...mockRequest,
+        params: {
+          ...mockRequest.params,
+          assetId: KnownCaip19Id.UsdcMainnet,
+        },
+      };
+
+      vi.spyOn(mockAssetsService, 'getAccountAssetsByIDs').mockResolvedValue({
+        [Networks[Network.Mainnet].nativeToken.caip19Id]: createControllerAsset(
+          Networks[Network.Mainnet].nativeToken.caip19Id,
+          '0',
+        ),
+        [KnownCaip19Id.UsdcMainnet]: createControllerAsset(
+          KnownCaip19Id.UsdcMainnet,
+          '100.0',
+        ),
+      });
+
+      const result = await sendService.onAmountInput(tokenRequest);
+
+      expect(result).toStrictEqual({
+        valid: false,
+        errors: [{ code: SendErrorCodes.InsufficientBalanceToCoverFee }],
+      });
+    });
+
     it('validates SPL token amount successfully', async () => {
       const tokenRequest: OnAmountInputRequest = {
         ...mockRequest,
@@ -772,10 +800,23 @@ describe('SendService', () => {
       expect(result).toStrictEqual({ amount: '9.9989948' });
     });
 
-    it('returns 0 when the SOL balance only covers the fee and rent exemption', async () => {
+    it('returns the full SOL balance when the fee and rent exemption cannot be covered', async () => {
       mockBalances(
         createAsset(nativeAssetId, '0.001'),
         createAsset(nativeAssetId, '0.001'),
+      );
+
+      const result = await sendService.getMaxSendableAmount(
+        createRequest(nativeAssetId, toAddress),
+      );
+
+      expect(result).toStrictEqual({ amount: '0.001' });
+    });
+
+    it('returns 0 when the SOL balance is zero', async () => {
+      mockBalances(
+        createAsset(nativeAssetId, '0'),
+        createAsset(nativeAssetId, '0'),
       );
 
       const result = await sendService.getMaxSendableAmount(
@@ -811,7 +852,7 @@ describe('SendService', () => {
       expect(result).toStrictEqual({ amount: '100' });
     });
 
-    it('returns 0 when SOL cannot cover the SPL fee and rent', async () => {
+    it('returns the full SPL token balance when SOL cannot cover the fee and rent', async () => {
       mockBalances(
         createAsset(KnownCaip19Id.UsdcMainnet, '100.0'),
         createAsset(nativeAssetId, '0.0001'),
@@ -821,10 +862,10 @@ describe('SendService', () => {
         createRequest(KnownCaip19Id.UsdcMainnet, toAddress),
       );
 
-      expect(result).toStrictEqual({ amount: '0' });
+      expect(result).toStrictEqual({ amount: '100' });
     });
 
-    it('returns 0 for SPL when SOL only covers the fee and ATA rent is needed', async () => {
+    it('returns the full SPL token balance when SOL cannot cover the fee and ATA rent', async () => {
       mockBalances(
         createAsset(KnownCaip19Id.UsdcMainnet, '100.0'),
         createAsset(nativeAssetId, '0.0011'),
@@ -834,10 +875,10 @@ describe('SendService', () => {
         createRequest(KnownCaip19Id.UsdcMainnet),
       );
 
-      expect(result).toStrictEqual({ amount: '0' });
+      expect(result).toStrictEqual({ amount: '100' });
     });
 
-    it('returns 0 for SPL when the recipient has no ATA and SOL does not cover it', async () => {
+    it('returns the full SPL token balance when the recipient has no ATA and SOL cannot cover it', async () => {
       mockBalances(
         createAsset(KnownCaip19Id.UsdcMainnet, '100.0'),
         createAsset(nativeAssetId, '0.0011'),
@@ -847,7 +888,49 @@ describe('SendService', () => {
         createRequest(KnownCaip19Id.UsdcMainnet, toAddress),
       );
 
-      expect(result).toStrictEqual({ amount: '0' });
+      expect(result).toStrictEqual({ amount: '100' });
+    });
+
+    it('returns the full SPL token balance when the SOL balance is zero', async () => {
+      mockBalances(
+        createAsset(KnownCaip19Id.UsdcMainnet, '100.0'),
+        createAsset(nativeAssetId, '0'),
+      );
+
+      const result = await sendService.getMaxSendableAmount(
+        createRequest(KnownCaip19Id.UsdcMainnet, toAddress),
+      );
+
+      expect(result).toStrictEqual({ amount: '100' });
+    });
+
+    it('returns an SPL max that onAmountInput blames on the SOL fee', async () => {
+      mockBalances(
+        createAsset(KnownCaip19Id.UsdcMainnet, '100.0'),
+        createAsset(nativeAssetId, '0'),
+      );
+
+      const { amount } = await sendService.getMaxSendableAmount(
+        createRequest(KnownCaip19Id.UsdcMainnet, toAddress),
+      );
+
+      const validation = await sendService.onAmountInput({
+        jsonrpc: '2.0',
+        id: '1',
+        method: ClientRequestMethod.OnAmountInput,
+        params: {
+          value: amount,
+          accountId: mockAccount.id,
+          assetId: KnownCaip19Id.UsdcMainnet,
+          toAddress,
+        },
+      });
+
+      expect(amount).toBe('100');
+      expect(validation).toStrictEqual({
+        valid: false,
+        errors: [{ code: SendErrorCodes.InsufficientBalanceToCoverFee }],
+      });
     });
 
     it('returns the full SPL balance when the recipient ATA already exists', async () => {
