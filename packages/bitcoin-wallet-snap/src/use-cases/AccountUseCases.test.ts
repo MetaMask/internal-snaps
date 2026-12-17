@@ -218,6 +218,15 @@ describe('AccountUseCases', () => {
       network: createParams.network,
     });
 
+    it('returns an empty list without touching storage when given no requests', async () => {
+      const result = await useCases.createMany([]);
+
+      expect(result).toStrictEqual([]);
+      expect(mockRepository.getByDerivationPaths).not.toHaveBeenCalled();
+      expect(mockRepository.createMany).not.toHaveBeenCalled();
+      expect(mockRepository.insertMany).not.toHaveBeenCalled();
+    });
+
     it('reuses existing accounts and bulk-inserts newly-created accounts', async () => {
       mockRepository.getByDerivationPaths.mockResolvedValue([
         existingAccount,
@@ -487,6 +496,29 @@ describe('AccountUseCases', () => {
       expect(mockChain.sync).toHaveBeenCalledWith(mockAccount);
       expect(mockAccount.listTransactions).toHaveBeenCalledTimes(2);
       expect(mockRepository.update).toHaveBeenCalledWith(mockAccount);
+      expect(result).toStrictEqual({
+        account: mockAccount,
+        transactionsToNotify: [],
+        transactionSenders: undefined,
+      });
+    });
+
+    it('does not emit tracking events when transaction confirmation status is unchanged', async () => {
+      const mockTxBefore = mock<WalletTx>({
+        chain_position: { is_confirmed: false },
+        txid: { toString: () => 'txid' },
+      });
+      const mockTxAfter = mock<WalletTx>({
+        chain_position: { is_confirmed: false },
+        txid: { toString: () => 'txid' },
+      });
+      mockAccount.listTransactions
+        .mockReturnValueOnce([mockTxBefore])
+        .mockReturnValueOnce([mockTxAfter]);
+
+      const result = await useCases.synchronize(mockAccount, 'test');
+
+      expect(mockSnapClient.emitTrackingEvent).not.toHaveBeenCalled();
       expect(result).toStrictEqual({
         account: mockAccount,
         transactionsToNotify: [],
