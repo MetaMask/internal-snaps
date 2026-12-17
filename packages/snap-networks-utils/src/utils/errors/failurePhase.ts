@@ -36,7 +36,7 @@ function getExistingData(error: unknown): Record<string, Json> {
  * optionally an error code, so clients can classify the failure without parsing
  * the message.
  *
- * The tag is written to the error's `data`, as `failure_phase` and `error_code`.
+ * The tag is written to the error's `data`, as `failurePhase` and `errorCode`.
  * The returned error is a `SnapError`: it is the only shape whose `data`
  * survives the snap-to-extension boundary on every handler, including keyring
  * requests.
@@ -63,8 +63,8 @@ export function withFailurePhase(
     } as JsonRpcError,
     {
       ...getExistingData(error),
-      failure_phase: phase,
-      ...(errorCode === undefined ? {} : { error_code: errorCode }),
+      failurePhase: phase,
+      ...(errorCode === undefined ? {} : { errorCode }),
     },
   );
 }
