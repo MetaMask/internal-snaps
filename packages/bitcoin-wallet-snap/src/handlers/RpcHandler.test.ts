@@ -867,6 +867,19 @@ describe('RpcHandler', () => {
       );
     };
 
+    const mockAccount = (
+      addressType: 'p2wpkh' | 'p2tr',
+      sats: bigint,
+    ): void => {
+      const trustedSpendable = mock<Amount>();
+      trustedSpendable.to_sat.mockReturnValue(sats);
+      mockAccountsUseCases.get.mockResolvedValue({
+        network: 'bitcoin',
+        addressType,
+        balance: { trusted_spendable: trustedSpendable },
+      } as unknown as BitcoinAccount);
+    };
+
     beforeEach(() => {
       const trustedSpendable = mock<Amount>();
       trustedSpendable.to_sat.mockReturnValue(spendableSats);
@@ -959,6 +972,45 @@ describe('RpcHandler', () => {
         toAddress,
       );
       expect(result).toStrictEqual({ amount: '1.5' });
+    });
+
+    it('returns 0 when no amount covers the fee and the balance is below the dust limit', async () => {
+      // The probe's dust error follows the recipient's script type (294 sats
+      // for this p2wpeh address), but `onAmountInput` checks the account's
+      // (330 sats for p2tr), so this balance would be rejected as invalid
+      // rather than blamed on the fee.
+      mockAccount('p2tr', 300n);
+      mockFundableUpTo(-1n);
+      const toAddress = 'bc1qux9xtsj6mr4un7yg9kgd7tv8kndvlhv2gv5yc8';
+
+      const result = await handler.route(origin, createRequest(toAddress));
+
+      expect(result).toStrictEqual({ amount: '0' });
+    });
+
+    it('returns an amount that onAmountInput blames on the fee when no amount covers it', async () => {
+      mockAccount('p2tr', 400n);
+      mockFundableUpTo(-1n);
+      const createAmountRequest = (value: string): JsonRpcRequest => ({
+        id: 2,
+        jsonrpc: '2.0',
+        method: RpcMethod.OnAmountInput,
+        params: { value, accountId: validAccountId, assetId },
+      });
+
+      const { amount } = (await handler.route(origin, createRequest())) as {
+        amount: string;
+      };
+      const validation = await handler.route(
+        origin,
+        createAmountRequest(amount),
+      );
+
+      expect(amount).toBe('0.000004');
+      expect(validation).toStrictEqual({
+        valid: false,
+        errors: [{ code: SendErrorCodes.InsufficientBalanceToCoverFee }],
+      });
     });
 
     it('returns 0 when the fundable amount is below the dust limit', async () => {

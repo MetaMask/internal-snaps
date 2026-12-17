@@ -482,21 +482,22 @@ export class RpcHandler {
 
     if (maxSats <= 0n) {
       /**
-       * Nothing can be funded. When the whole spendable balance is still
-       * short of the fee, the fee is the only reason, so surface the balance
-       * for the max button and let `onAmountInput` explain the shortfall. A
-       * balance that is itself below the dust limit has nothing to offer.
+       * Nothing can be funded, so the fee is the only reason the whole
+       * spendable balance cannot be sent. The probe still identifies that
+       * case, and the dust limit check below keeps a balance that is itself
+       * dust from being offered as the max.
        */
-      const fullBalance = formatBtcAmount(spendableSats);
       const fullBalanceProbe = await this.#probeAmount(
         account,
-        fullBalance,
+        formatBtcAmount(spendableSats),
         toAddress,
       );
 
-      return fullBalanceProbe === 'insufficient'
-        ? { amount: fullBalance }
-        : { amount: '0' };
+      maxSats = fullBalanceProbe === 'insufficient' ? spendableSats : 0n;
+    }
+
+    if (maxSats <= 0n) {
+      return { amount: '0' };
     }
 
     const amount = formatBtcAmount(maxSats);
