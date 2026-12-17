@@ -7,6 +7,7 @@ import type {
   KnownCaip19Slip44Id,
   KnownCaip2ChainId,
 } from '../../../api';
+import { isMuxedAddress, toBaseAddress } from '../../../api/address';
 import { BASE_RESERVE_STROOPS, MAX_INT64 } from '../../../constants';
 import {
   AnyErrorConstructor,
@@ -247,8 +248,10 @@ export class PaymentOPSimulator implements OperationSimulator {
     }
 
     // SEP-29 / SEP-37 memo_required applies to inbound payments from other accounts; skip for self-payments.
+    // Muxed destinations are exempt: the muxed id already routes the payment.
     if (
       sourceId !== destId &&
+      !isMuxedAddress(payment.destination) &&
       !shouldSkipValidationException(skipExceptions, RequiresMemoException)
     ) {
       assertMemoWhenDestinationRequires(
@@ -320,7 +323,8 @@ export class PaymentOPSimulator implements OperationSimulator {
   #paymentDestinationAccountId(op: Operation.Payment): string {
     const { destination } = op;
     if (typeof destination === 'string') {
-      return destination;
+      // Balances are tracked on the base `G...` account.
+      return toBaseAddress(destination);
     }
     throw new TransactionValidationException(
       'Unsupported payment destination type',

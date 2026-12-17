@@ -1,6 +1,6 @@
 import { refine, string, nonempty, sensitive } from '@metamask/superstruct';
 import type { Infer } from '@metamask/superstruct';
-import { StrKey } from '@stellar/stellar-sdk';
+import { MuxedAccount, StrKey } from '@stellar/stellar-sdk';
 
 /**
  * Validation struct for Stellar address: must be a string matching the Stellar address format and checksum.
@@ -19,6 +19,41 @@ export const StellarAddressStruct = refine(
       return 'Invalid Stellar address';
     }
   },
+);
+
+/**
+ * Whether the value is a muxed (`M...`) address.
+ *
+ * @param value - Stellar address.
+ * @returns True when the address is a valid muxed address.
+ */
+export function isMuxedAddress(value: string): boolean {
+  return StrKey.isValidMed25519PublicKey(value);
+}
+
+/**
+ * Resolves a muxed (`M...`) address to its base `G...` account. Other values are returned as-is.
+ *
+ * @param value - Stellar address.
+ * @returns The base `G...` address.
+ */
+export function toBaseAddress(value: string): string {
+  return isMuxedAddress(value)
+    ? MuxedAccount.fromAddress(value, '0').baseAccount().accountId()
+    : value;
+}
+
+/**
+ * Validation struct for a send destination: a `G...` or muxed `M...` address.
+ * Only use it for recipients; account ownership keeps {@link StellarAddressStruct}.
+ */
+export const StellarDestinationAddressStruct = refine(
+  nonempty(sensitive(string())),
+  'stellar_destination_address',
+  (value: string) =>
+    StrKey.isValidEd25519PublicKey(value) || isMuxedAddress(value)
+      ? true
+      : 'Invalid Stellar address',
 );
 
 /**

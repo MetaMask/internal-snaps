@@ -4,7 +4,7 @@ import {
   InvalidParamsError,
   UserRejectedRequestError,
 } from '@metamask/snaps-sdk';
-import { Networks } from '@stellar/stellar-sdk';
+import { Account, MuxedAccount, Networks } from '@stellar/stellar-sdk';
 import { BigNumber } from 'bignumber.js';
 
 import { KnownCaip2ChainId } from '../../api';
@@ -386,6 +386,22 @@ describe('ConfirmSendHandler', () => {
       accountIdsOrAddresses: [account.id, destinationAddress],
       transactionType: TransactionType.Send,
     });
+  });
+
+  it('schedules tracking with the base account of a muxed destination', async () => {
+    const { handler, account, scheduleBackgroundEvent } = setup();
+    const muxedDestination = new MuxedAccount(
+      new Account(destinationAddress, '0'),
+      '42',
+    ).accountId();
+
+    await handler.handle(baseRequest({ toAddress: muxedDestination }));
+
+    expect(scheduleBackgroundEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountIdsOrAddresses: [account.id, destinationAddress],
+      }),
+    );
   });
 
   it('throws UserRejectedRequestError when confirmation is rejected', async () => {
