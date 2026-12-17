@@ -19,7 +19,7 @@ export type SnapState = {
   rescanV1?: RescanState;
 };
 
-export type RescanState = {
+type RescanState = {
   pending: string[];
 };
 
