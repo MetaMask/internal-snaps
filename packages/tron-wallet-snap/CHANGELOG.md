@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Report invalid method parameters with the standard JSON-RPC `Invalid Params` code `-32602` instead of `4001`, which is the EIP-1193 "user rejected request" code and made validation failures classify as user rejections
 - Report "Security Scan Completed" only when a security validation was requested, so a simulation-only `scanTransaction` call is no longer counted as a security scan ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 
 ## [4.6.1]

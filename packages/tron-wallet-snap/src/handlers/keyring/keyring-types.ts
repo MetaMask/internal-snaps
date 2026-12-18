@@ -14,7 +14,7 @@ export type TronMultichainMethod =
  */
 export const TronMultichainErrors = {
   InvalidParams: {
-    code: 4001,
+    code: -32602,
     message: 'Invalid method parameters',
   },
   InvalidTransaction: {
