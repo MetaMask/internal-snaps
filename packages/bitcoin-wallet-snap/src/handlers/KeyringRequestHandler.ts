@@ -1,7 +1,11 @@
 import type { KeyringRequest } from '@metamask/keyring-api';
 import { FailurePhase, withFailurePhase } from '@metamask/snap-networks-utils';
-import type { Json, SnapError } from '@metamask/snaps-sdk';
-import { UserRejectedRequestError } from '@metamask/snaps-sdk';
+import type { Json } from '@metamask/snaps-sdk';
+import {
+  getErrorMessage,
+  SnapError,
+  UserRejectedRequestError,
+} from '@metamask/snaps-sdk';
 import { assert, StructError } from '@metamask/superstruct';
 
 import type { ConfirmationRepository } from '../entities';
@@ -92,6 +96,11 @@ function getFailurePhase(error: unknown): FailurePhase {
  * leaves the handler: `handleKeyringRequest` converts every other error shape
  * to a plain `Error`, which drops `data`.
  *
+ * The JSON-RPC code and message the caller sees are kept as they were before
+ * the tagging: the keyring boundary has always reported these failures with
+ * the internal error code, and the snap-internal codes of the source errors
+ * are not meaningful to the caller.
+ *
  * User rejections are rethrown as `UserRejectedRequestError` so the dApp
  * receives the standard `4001` code for a rejected request, with the
  * confirmation phase preserved in the error data.
@@ -107,7 +116,10 @@ function toTaggedDappTransactionError(error: unknown): SnapError {
     );
   }
 
-  return withFailurePhase(error, getFailurePhase(error));
+  return withFailurePhase(
+    new SnapError(getErrorMessage(error)),
+    getFailurePhase(error),
+  );
 }
 
 export class KeyringRequestHandler {

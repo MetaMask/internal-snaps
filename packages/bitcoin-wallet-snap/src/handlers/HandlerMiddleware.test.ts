@@ -203,6 +203,29 @@ describe('HandlerMiddleware', () => {
       });
     });
 
+    it('re-wraps an untagged SnapError, flattening its code and dropping its data', async () => {
+      const error = new SnapError(
+        new FormatError(
+          'Only native segwit (BIP-84) derivation paths are supported',
+        ),
+      );
+      const mockFn = vi.fn().mockRejectedValue(error);
+
+      let caught: unknown;
+      try {
+        await middleware.handle(mockFn);
+      } catch (handlerError) {
+        caught = handlerError;
+      }
+
+      expect(caught).toBeInstanceOf(SnapError);
+      expect((caught as SnapError).code).toBe(-32603);
+      expect((caught as SnapError).message).toBe(
+        'Only native segwit (BIP-84) derivation paths are supported',
+      );
+      expect((caught as SnapError).data).toBeUndefined();
+    });
+
     it('keeps failure-phase data when re-wrapping a BaseError into a Snap error', async () => {
       const error = new ValidationError('bad value', {
         failurePhase: 'validation',

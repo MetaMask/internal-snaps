@@ -416,8 +416,9 @@ describe('KeyringRequestHandler', () => {
         const error = await catchRouteError(() => handler.route(mockRequest));
 
         expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
+        expect((error as SnapError).message).toBe('Invalid fee rate');
         expect((error as SnapError).data).toStrictEqual({
-          feeRate: 3,
           failurePhase: 'validation',
         });
       });
@@ -430,6 +431,8 @@ describe('KeyringRequestHandler', () => {
         const error = await catchRouteError(() => handler.route(mockRequest));
 
         expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
+        expect((error as SnapError).message).toBe('Invalid PSBT');
         expect((error as SnapError).data).toStrictEqual({
           failurePhase: 'validation',
         });
@@ -445,6 +448,7 @@ describe('KeyringRequestHandler', () => {
         const error = await catchRouteError(() => handler.route(mockRequest));
 
         expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
         expect((error as SnapError).data).toStrictEqual({
           failurePhase: 'validation',
         });
@@ -460,8 +464,11 @@ describe('KeyringRequestHandler', () => {
         const error = await catchRouteError(() => handler.route(mockRequest));
 
         expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
+        expect((error as SnapError).message).toBe(
+          'Failed to broadcast transaction',
+        );
         expect((error as SnapError).data).toStrictEqual({
-          network: 'bitcoin',
           failurePhase: 'broadcast',
         });
       });
@@ -472,6 +479,7 @@ describe('KeyringRequestHandler', () => {
         const error = await catchRouteError(() => handler.route(mockRequest));
 
         expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
         expect((error as SnapError).data).toStrictEqual({
           failurePhase: 'snap_rpc',
         });
@@ -706,9 +714,11 @@ describe('KeyringRequestHandler', () => {
         const error = await catchRouteError(() => handler.route(mockRequest));
 
         expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
+        expect((error as SnapError).message).toBe(
+          'Failed to broadcast transaction',
+        );
         expect((error as SnapError).data).toStrictEqual({
-          network: 'bitcoin',
-          txid: 'txid',
           failurePhase: 'broadcast',
         });
       });
