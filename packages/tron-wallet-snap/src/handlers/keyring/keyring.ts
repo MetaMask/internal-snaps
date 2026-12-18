@@ -34,6 +34,7 @@ import type {
   CaipAssetTypeOrId,
   CaipChainId,
 } from '@metamask/utils';
+import { isObject } from '@metamask/utils';
 import { sortBy } from 'lodash';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
@@ -66,6 +67,24 @@ import type { TronWalletKeyringRequest } from '../../validation/structs';
 import { validateRequest, validateResponse } from '../../validation/validators';
 import { BackgroundEventMethod } from '../cronjob/cronjob';
 import { TronMultichainMethod } from './keyring-types';
+
+/**
+ * Reads the failure phase an inner layer already tagged an error with, so a
+ * stage wrapper keeps the more precise tag instead of overriding it.
+ *
+ * @param error - The thrown value.
+ * @returns The tagged phase, when present.
+ */
+function getTaggedFailurePhase(error: unknown): FailurePhase | undefined {
+  if (!isObject(error) || !isObject(error.data)) {
+    return undefined;
+  }
+
+  const { failurePhase } = error.data;
+  return typeof failurePhase === 'string'
+    ? (failurePhase as FailurePhase)
+    : undefined;
+}
 
 export class KeyringHandler implements KeyringSnapRpc {
   readonly #logger: Logger;
@@ -521,7 +540,8 @@ export class KeyringHandler implements KeyringSnapRpc {
    * Runs one stage of a dApp transaction request and tags any failure with the
    * phase of the request in which it occurred. Clients read the
    * `failurePhase` in the error's `data` to classify dApp transaction
-   * failures without parsing the error message.
+   * failures without parsing the error message. An error that an inner layer
+   * already tagged keeps its more precise phase.
    *
    * @param phase - The phase in which the given stage runs.
    * @param run - The stage to run.
@@ -534,7 +554,7 @@ export class KeyringHandler implements KeyringSnapRpc {
     try {
       return await run();
     } catch (error) {
-      throw withFailurePhase(error, phase);
+      throw withFailurePhase(error, getTaggedFailurePhase(error) ?? phase);
     }
   }
 

@@ -6,6 +6,7 @@ import type {
 } from '@metamask/keyring-api';
 import type { ExportAccountOptions } from '@metamask/keyring-api/v2';
 import { KeyringSnapRpcMethod } from '@metamask/keyring-api/v2';
+import { FailurePhase, withFailurePhase } from '@metamask/snap-networks-utils';
 import {
   InvalidParamsError,
   SnapError,
@@ -409,6 +410,80 @@ describe('KeyringHandler', () => {
           failurePhase: 'confirmation',
         });
         expect(mockWalletService.handleKeyringRequest).not.toHaveBeenCalled();
+      });
+
+      it('surfaces malformed serialized payloads from the confirmation stage as validation', async () => {
+        // The confirmation stage decodes and structure-checks the serialized
+        // payload before rendering the dialog, so a malformed payload reaches
+        // this wrapper already tagged with the validation phase, which must
+        // not be overridden with the confirmation phase.
+        mockConfirmationHandler.handleKeyringRequest.mockRejectedValue(
+          withFailurePhase(
+            new Error('Failed to deserialize transaction'),
+            FailurePhase.Validation,
+          ),
+        );
+
+        const request: KeyringRequest = {
+          id: '00000000-0000-4000-8000-000000000018',
+          origin: 'https://test-origin.com',
+          account: mockAccount.id,
+          scope: Network.Mainnet,
+          request: {
+            method: TronMultichainMethod.SignTransaction,
+            params: {
+              address: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+              transaction: {
+                rawDataHex: toHex('malformed-transaction-data'),
+                type: 'TransferContract',
+              },
+            },
+          },
+        };
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).message).toBe(
+          'Failed to deserialize transaction',
+        );
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+        expect(mockWalletService.handleKeyringRequest).not.toHaveBeenCalled();
+      });
+
+      it('defaults to the stage phase for an error carrying unrelated data', async () => {
+        mockConfirmationHandler.handleKeyringRequest.mockRejectedValue(
+          Object.assign(new Error('Confirmation failed'), {
+            data: { unrelated: 'value' },
+          }),
+        );
+
+        const request: KeyringRequest = {
+          id: '00000000-0000-4000-8000-000000000019',
+          origin: 'https://test-origin.com',
+          account: mockAccount.id,
+          scope: Network.Mainnet,
+          request: {
+            method: TronMultichainMethod.SignTransaction,
+            params: {
+              address: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+              transaction: {
+                rawDataHex: toHex('transaction-data'),
+                type: 'TransferContract',
+              },
+            },
+          },
+        };
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          unrelated: 'value',
+          failurePhase: 'confirmation',
+        });
       });
     });
 
