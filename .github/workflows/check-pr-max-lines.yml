@@ -18,7 +18,7 @@ jobs:
       pull-requests: write # Required to apply the size-* label
     steps:
       - name: Check PR lines changed
-        uses: MetaMask/github-tools/.github/actions/pr-line-check@f861bb53864956de87293e4bfeacfdef26226626 # v1.31.1
+        uses: MetaMask/github-tools/.github/actions/pr-line-check@6cd5284f9298e948e534eb7432fce11bcf42bd8e # v1.32.0
         with:
           # This repo uses the action only to apply the size-* label, not to
           # gate merges, so the limit is deliberately out of reach. Lower it
