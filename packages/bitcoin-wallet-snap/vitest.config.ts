@@ -38,8 +38,8 @@ export default mergeConfig(
         exclude: ['src/utils/logger.ts'],
         thresholds: {
           branches: 86.07,
-          functions: 95.75,
-          lines: 96.06,
+          functions: 95.76,
+          lines: 96.07,
           statements: 96.03,
         },
       },

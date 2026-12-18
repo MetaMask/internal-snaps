@@ -8,6 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import type { BitcoinAccount, ConfirmationRepository } from '../entities';
 import {
   AccountCapability,
+  BroadcastError,
   ExternalServiceError,
   FormatError,
   UserActionError,
@@ -456,7 +457,7 @@ describe('KeyringRequestHandler', () => {
 
       it('tags a broadcast failure with the broadcast phase', async () => {
         mockAccountsUseCases.signPsbt.mockRejectedValue(
-          new ExternalServiceError('Failed to broadcast transaction', {
+          new BroadcastError('Failed to broadcast transaction', {
             network: 'bitcoin',
           }),
         );
@@ -471,6 +472,41 @@ describe('KeyringRequestHandler', () => {
         expect((error as SnapError).data).toStrictEqual({
           failurePhase: 'broadcast',
         });
+      });
+
+      it('tags a fee-estimate failure with the snap RPC phase', async () => {
+        const noBroadcastRequest = createKeyringRequest({
+          origin,
+          request: {
+            method: AccountCapability.SignPsbt,
+            params: {
+              ...accountParam,
+              psbt: 'psbtBase64',
+              feeRate: 3,
+              options: { fill: true, broadcast: false },
+            },
+          },
+          account: 'account-id',
+        });
+        mockAccountsUseCases.fillPsbt.mockRejectedValue(
+          new ExternalServiceError('Failed to fetch fee estimates', {
+            network: 'bitcoin',
+          }),
+        );
+
+        const error = await catchRouteError(() =>
+          handler.route(noBroadcastRequest),
+        );
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(-32603);
+        expect((error as SnapError).message).toBe(
+          'Failed to fetch fee estimates',
+        );
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'snap_rpc',
+        });
+        expect(mockAccountsUseCases.signPsbt).not.toHaveBeenCalled();
       });
 
       it('tags an unexpected signing failure with the snap RPC phase', async () => {
@@ -705,7 +741,7 @@ describe('KeyringRequestHandler', () => {
     describe('failure phases', () => {
       it('tags a broadcast failure with the broadcast phase', async () => {
         mockAccountsUseCases.broadcastPsbt.mockRejectedValue(
-          new ExternalServiceError('Failed to broadcast transaction', {
+          new BroadcastError('Failed to broadcast transaction', {
             network: 'bitcoin',
             txid: 'txid',
           }),
@@ -850,7 +886,7 @@ describe('KeyringRequestHandler', () => {
 
       it('tags a broadcast failure with the broadcast phase', async () => {
         mockAccountsUseCases.sendTransfer.mockRejectedValue(
-          new ExternalServiceError('Failed to broadcast transaction'),
+          new BroadcastError('Failed to broadcast transaction'),
         );
 
         const error = await catchRouteError(() => handler.route(mockRequest));
@@ -858,6 +894,21 @@ describe('KeyringRequestHandler', () => {
         expect(error).toBeInstanceOf(SnapError);
         expect((error as SnapError).data).toStrictEqual({
           failurePhase: 'broadcast',
+        });
+      });
+
+      it('tags a fee-estimate failure with the snap RPC phase', async () => {
+        mockAccountsUseCases.sendTransfer.mockRejectedValue(
+          new ExternalServiceError('Failed to fetch fee estimates', {
+            network: 'bitcoin',
+          }),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'snap_rpc',
         });
       });
 

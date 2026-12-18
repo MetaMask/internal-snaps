@@ -1,4 +1,8 @@
-import { BrokenCircuitError } from '@metamask/snap-networks-utils';
+import {
+  BrokenCircuitError,
+  FailurePhase,
+  withFailurePhase,
+} from '@metamask/snap-networks-utils';
 import { UserRejectedRequestError } from '@metamask/snaps-sdk';
 import type { Mock, Mocked } from 'vitest';
 
@@ -34,6 +38,17 @@ describe('errors', () => {
 
     it('returns false for UserRejectedRequestError', () => {
       expect(shouldTrackError(new UserRejectedRequestError())).toBe(false);
+    });
+
+    it('returns false for a rejection tagged with a failure phase', () => {
+      expect(
+        shouldTrackError(
+          withFailurePhase(
+            new UserRejectedRequestError('User canceled the confirmation'),
+            FailurePhase.Confirmation,
+          ),
+        ),
+      ).toBe(false);
     });
 
     it('returns false for errors a fetch policy already reported', () => {

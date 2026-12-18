@@ -12,7 +12,7 @@ import type { ConfirmationRepository } from '../entities';
 import {
   AccountCapability,
   AssertionError,
-  ExternalServiceError,
+  BroadcastError,
   FormatError,
   InexistentMethodError,
   NotFoundError,
@@ -78,12 +78,15 @@ function getFailurePhase(error: unknown): FailurePhase {
     return FailurePhase.Validation;
   }
 
-  if (error instanceof ExternalServiceError) {
+  // A broadcast failure is the only external service failure that happens in
+  // the broadcast phase: fee estimates, synchronization, and other indexer
+  // calls fail before the transaction is sent.
+  if (error instanceof BroadcastError) {
     return FailurePhase.Broadcast;
   }
 
-  // Anything else failed inside the snap: signing, account lookup, or another
-  // internal RPC error.
+  // Anything else failed inside the snap: signing, account lookup, external
+  // service calls, or another internal RPC error.
   return FailurePhase.SnapRpc;
 }
 
