@@ -474,6 +474,73 @@ describe('WalletService', () => {
       });
     });
 
+    it('rethrows a coded error mentioning lowercase invalid without wrapping it', async () => {
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        Object.assign(new Error('invalid node response'), {
+          code: -32000,
+        }),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      // The explicit code rules out the format-message heuristic inside
+      // signTransaction, so the error reaches the boundary untouched and
+      // stays an unknown signing failure.
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.UnknownError.code,
+      );
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.UnknownError.code,
+        message: TronMultichainErrors.UnknownError.message,
+        failurePhase: 'snap_rpc',
+      });
+    });
+
+    it('keeps a 4001 error mentioning invalid a user rejection', async () => {
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        Object.assign(new Error('invalid request: user declined'), {
+          code: 4001,
+        }),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      // The rejection code outranks the message: the error is not wrapped
+      // as a transaction-format failure and stays a user rejection.
+      expect((error as SnapError).code).toBe(4001);
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.UserRejected.code,
+        message: TronMultichainErrors.UserRejected.message,
+        failurePhase: 'confirmation',
+      });
+    });
+
     it('tags invalid transaction payloads with the validation phase', async () => {
       mockDeserializeTransaction.mockImplementation(() => {
         throw new Error('Failed to deserialize transaction');

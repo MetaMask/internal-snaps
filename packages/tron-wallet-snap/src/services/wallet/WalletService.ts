@@ -302,13 +302,16 @@ export class WalletService {
     } catch (error: unknown) {
       this.#logger.error({ error }, 'Error signing transaction');
 
-      const { message } = getErrorCodeAndMessage(error);
+      const { code, message } = getErrorCodeAndMessage(error);
 
-      // Check if it's a transaction format error
+      // Check if it's a transaction format error. Only uncoded errors go
+      // through the message heuristic: an explicit code already says what
+      // the error is, and the handler boundary classifies it.
       if (
-        message?.includes('deserialize') ||
-        message?.includes('parse') ||
-        message?.includes('invalid')
+        code === undefined &&
+        (message?.includes('deserialize') ||
+          message?.includes('parse') ||
+          message?.includes('invalid'))
       ) {
         throw new SnapError(
           {
