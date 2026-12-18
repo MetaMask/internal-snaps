@@ -40,5 +40,15 @@ export function tagFailurePhase(
     return error as SnapError;
   }
 
-  return withFailurePhase(error, phase);
+  const tagged = withFailurePhase(error, phase);
+
+  // The fresh `SnapError` drops the original error's `cause` chain, which
+  // `isReportedFetchPolicyError` walks to suppress errors a fetch policy has
+  // already reported. Keep the chain, so wrapped fetch-policy failures are not
+  // reported twice. `cause` is not part of the JSON-RPC serialization.
+  if (error instanceof Error && tagged.cause === undefined) {
+    tagged.cause = error;
+  }
+
+  return tagged;
 }

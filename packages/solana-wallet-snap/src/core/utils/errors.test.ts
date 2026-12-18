@@ -6,6 +6,7 @@ import {
 import { SnapError, UserRejectedRequestError } from '@metamask/snaps-sdk';
 
 import { trackError, withCatchAndThrowSnapError } from './errors';
+import { tagFailurePhase } from './failurePhase';
 import logger from './logger';
 
 const setupTest = () => {
@@ -136,6 +137,28 @@ describe('errors', () => {
         code: 4001,
         message: 'User rejected the request.',
         data: { failurePhase: FailurePhase.Confirmation },
+      });
+      expect(mockSnapRequest).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not track a tagFailurePhase-wrapped fetch-policy error', async () => {
+      const { mockLogger, mockSnapRequest } = setupTest();
+
+      // The fetch policy already reported the failure; the failure-phase tag
+      // must keep the `cause` chain so tracking stays suppressed.
+      const wrapped = tagFailurePhase(
+        new BrokenCircuitError(),
+        FailurePhase.Broadcast,
+      );
+
+      expect(await trackError(wrapped)).toBeUndefined();
+      expect(mockSnapRequest).not.toHaveBeenCalled();
+
+      const mockFn = vi.fn().mockRejectedValue(wrapped);
+
+      await expect(withCatchAndThrowSnapError(mockFn)).rejects.toMatchObject({
+        data: { failurePhase: FailurePhase.Broadcast },
       });
       expect(mockSnapRequest).not.toHaveBeenCalled();
       expect(mockLogger.error).toHaveBeenCalledTimes(1);
