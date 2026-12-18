@@ -20,7 +20,7 @@ jobs:
       - name: Check pull request merge queue status
         id: check-skip-merge-queue
         if: github.event_name == 'merge_group'
-        uses: MetaMask/github-tools/.github/actions/check-skip-merge-queue@f861bb53864956de87293e4bfeacfdef26226626 # v1.31.1
+        uses: MetaMask/github-tools/.github/actions/check-skip-merge-queue@6cd5284f9298e948e534eb7432fce11bcf42bd8e # v1.32.0
 
   check-workflows:
     name: Check workflows
