@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `getMaxSendableAmount` returns the whole spendable balance when the network fee cannot be covered, instead of `0` ([#797](https://github.com/MetaMask/internal-snaps/pull/797))
-- The handler fallback no longer re-wraps an error that is already a `SnapError`, which dropped its code and data; such errors now reach the caller unchanged ([#809](https://github.com/MetaMask/internal-snaps/pull/809))
+- The handler fallback no longer re-wraps an error that is already tagged with a `failurePhase`, which dropped its code and data; tagged errors now reach the caller unchanged ([#809](https://github.com/MetaMask/internal-snaps/pull/809))
 
 ## [3.5.0]
 
