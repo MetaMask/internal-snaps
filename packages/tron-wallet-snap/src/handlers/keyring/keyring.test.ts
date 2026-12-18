@@ -485,6 +485,38 @@ describe('KeyringHandler', () => {
           failurePhase: 'confirmation',
         });
       });
+
+      it('defaults to the stage phase for an unrecognized failure phase tag', async () => {
+        mockConfirmationHandler.handleKeyringRequest.mockRejectedValue(
+          Object.assign(new Error('Confirmation failed'), {
+            data: { failurePhase: 'not-a-real-phase' },
+          }),
+        );
+
+        const request: KeyringRequest = {
+          id: '00000000-0000-4000-8000-000000000021',
+          origin: 'https://test-origin.com',
+          account: mockAccount.id,
+          scope: Network.Mainnet,
+          request: {
+            method: TronMultichainMethod.SignTransaction,
+            params: {
+              address: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+              transaction: {
+                rawDataHex: toHex('transaction-data'),
+                type: 'TransferContract',
+              },
+            },
+          },
+        };
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'confirmation',
+        });
+      });
     });
 
     describe('validation', () => {
@@ -568,6 +600,25 @@ describe('KeyringHandler', () => {
         await expect(
           keyringHandler.submitRequest(invalidRequest),
         ).rejects.toThrow('UuidV4');
+      });
+
+      it('tags a malformed request with a missing nested request as validation', async () => {
+        const malformedRequest = {
+          id: '00000000-0000-4000-8000-000000000022',
+          origin: 'https://test-origin.com',
+          account: mockAccount.id,
+          scope: Network.Mainnet,
+          // Missing the nested `request` object.
+        } as unknown as KeyringRequest;
+
+        const error = await getRejection(
+          keyringHandler.submitRequest(malformedRequest),
+        );
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
       });
 
       it('throws error for missing params', async () => {

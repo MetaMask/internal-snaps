@@ -40,11 +40,12 @@ Main entry point that routes requests to the appropriate signing method.
 - `4100` - User rejected the request
 - `5000` - Unknown error
 
-Every error the service throws is a `SnapError` whose `data` also carries a
-`failurePhase` (`validation`, `confirmation` or `snap_rpc`), so clients can
-classify dApp transaction failures without parsing the message. User rejections
-keep the `4001` code and carry no phase, since clients classify them from the
-code alone.
+Every error this service throws is a `SnapError` whose `data` also carries a
+`failurePhase` (`validation`, `confirmation` or `snap_rpc`) — including its
+user-rejection branch, which tags `confirmation` — so clients can classify
+dApp transaction failures without parsing the message. Only the
+declined-confirmation `UserRejectedRequestError` thrown by `KeyringHandler`
+carries no `failurePhase`: clients classify it from its `4001` code alone.
 
 ### `signMessage()`
 

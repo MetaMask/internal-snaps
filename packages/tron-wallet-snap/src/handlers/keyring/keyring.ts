@@ -69,11 +69,16 @@ import { BackgroundEventMethod } from '../cronjob/cronjob';
 import { TronMultichainMethod } from './keyring-types';
 
 /**
+ * The failure phases `withFailurePhase` can tag an error with.
+ */
+const FAILURE_PHASES = new Set<string>(Object.values(FailurePhase));
+
+/**
  * Reads the failure phase an inner layer already tagged an error with, so a
  * stage wrapper keeps the more precise tag instead of overriding it.
  *
  * @param error - The thrown value.
- * @returns The tagged phase, when present.
+ * @returns The tagged phase, when it is a recognized phase.
  */
 function getTaggedFailurePhase(error: unknown): FailurePhase | undefined {
   if (!isObject(error) || !isObject(error.data)) {
@@ -81,7 +86,7 @@ function getTaggedFailurePhase(error: unknown): FailurePhase | undefined {
   }
 
   const { failurePhase } = error.data;
-  return typeof failurePhase === 'string'
+  return typeof failurePhase === 'string' && FAILURE_PHASES.has(failurePhase)
     ? (failurePhase as FailurePhase)
     : undefined;
 }
@@ -468,12 +473,15 @@ export class KeyringHandler implements KeyringSnapRpc {
   }
 
   async #handleSubmitRequest(request: KeyringRequest): Promise<Json> {
-    this.#logger.log('Handling submitRequest', {
-      method: request.request.method,
-    });
-
+    // Validate before touching the raw request: a malformed request (e.g.
+    // with a missing nested `request`) must surface as a validation-phase
+    // error, not as an untagged `TypeError`.
     const { account, requestToHandle } =
       await this.#validateAndPrepare(request);
+
+    this.#logger.log('Handling submitRequest', {
+      method: requestToHandle.request.method,
+    });
 
     const isConfirmed = await this.#tagFailurePhase(
       FailurePhase.Confirmation,

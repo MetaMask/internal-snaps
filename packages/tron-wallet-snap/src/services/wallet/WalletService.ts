@@ -115,9 +115,15 @@ export class WalletService {
 
       const { code, message } = getErrorCodeAndMessage(error);
 
-      // User rejected the request. Rejections reach this service with either
-      // the EIP-1193 code (4001) or the unrecognized-provider code (4100).
-      if (code === 4001 || code === 4100 || message?.includes('rejected')) {
+      // Explicit codes are checked before message heuristics, so an error
+      // that already says what it is (e.g. `-32602` with a message that
+      // mentions "rejected") is never reclassified by its message.
+
+      // User rejected the request. Only an explicit rejection code counts:
+      // a message that merely mentions "rejected" can come from a network or
+      // node error, and the client classifies code 4001 as a user rejection
+      // before it reads `data.failurePhase`.
+      if (code === 4001 || code === 4100) {
         throw withFailurePhase(
           new SnapError(
             {
