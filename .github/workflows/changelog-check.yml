@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check changelog
-        uses: MetaMask/github-tools/.github/actions/check-changelog@f861bb53864956de87293e4bfeacfdef26226626 # v1.31.1
+        uses: MetaMask/github-tools/.github/actions/check-changelog@6cd5284f9298e948e534eb7432fce11bcf42bd8e # v1.32.0
         with:
           base-branch: ${{ github.event.pull_request.base.ref }}
           head-ref: ${{ github.head_ref }}
