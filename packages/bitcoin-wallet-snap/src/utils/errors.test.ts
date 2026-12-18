@@ -98,6 +98,21 @@ describe('errors', () => {
       expect(mockSnapRequest).not.toHaveBeenCalled();
     });
 
+    it('does not track a rejection tagged with a failure phase', async () => {
+      const { mockSnapRequest } = setupTest();
+
+      expect(
+        await trackError(
+          withFailurePhase(
+            new UserRejectedRequestError('User canceled the confirmation'),
+            FailurePhase.Confirmation,
+          ),
+        ),
+      ).toBeUndefined();
+
+      expect(mockSnapRequest).not.toHaveBeenCalled();
+    });
+
     it('does not throw if error tracking fails', async () => {
       const { mockLogger, mockSnapRequest } = setupTest();
 
