@@ -2,6 +2,7 @@ import { SolMethod, TransactionType } from '@metamask/keyring-api';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type { AnalyticsService } from '@metamask/snap-networks-utils';
+import type { Transaction } from '@solana/kit';
 import type { Mock } from 'vitest';
 
 import { Network } from '../../constants/solana';
@@ -352,6 +353,25 @@ describe('WalletService', () => {
             'https://metamask.io',
           );
         });
+
+        it('tags signing failures with the snap RPC phase', async () => {
+          vi.spyOn(
+            mockSigner,
+            'partiallySignBase64String',
+          ).mockRejectedValueOnce(new Error('Signing failed'));
+
+          await expect(
+            service.signTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              origin,
+            ),
+          ).rejects.toMatchObject({
+            message: 'Signing failed',
+            data: { failurePhase: 'snap_rpc' },
+          });
+        });
       });
 
       describe(`Scenario ${name}: signAndSendTransaction`, () => {
@@ -365,6 +385,69 @@ describe('WalletService', () => {
 
           expect(result).toStrictEqual({
             signature,
+          });
+        });
+
+        it('tags signing failures with the snap RPC phase', async () => {
+          vi.spyOn(
+            mockSigner,
+            'partiallySignBase64String',
+          ).mockRejectedValueOnce(new Error('Signing failed'));
+
+          await expect(
+            service.signAndSendTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              'https://metamask.io',
+            ),
+          ).rejects.toMatchObject({
+            message: 'Signing failed',
+            data: { failurePhase: 'snap_rpc' },
+          });
+        });
+
+        it('tags broadcast failures with the broadcast phase', async () => {
+          vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+            ...mockConnection.getRpc(scope),
+            sendTransaction: vi.fn().mockReturnValue({
+              send: vi.fn().mockRejectedValue(new Error('Broadcast failed')),
+            }),
+          });
+
+          await expect(
+            service.signAndSendTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              'https://metamask.io',
+            ),
+          ).rejects.toMatchObject({
+            message: 'Broadcast failed',
+            data: { failurePhase: 'broadcast' },
+          });
+        });
+
+        it('tags a missing fee payer signature with the broadcast phase', async () => {
+          vi.spyOn(
+            mockSigner,
+            'partiallySignBase64String',
+          ).mockResolvedValueOnce({
+            messageBytes: new Uint8Array(),
+            signatures: [],
+          } as unknown as Transaction);
+
+          await expect(
+            service.signAndSendTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              'https://metamask.io',
+            ),
+          ).rejects.toMatchObject({
+            message:
+              "Could not determine this transaction's signature. Make sure that the transaction has been signed by its fee payer.",
+            data: { failurePhase: 'broadcast' },
           });
         });
 

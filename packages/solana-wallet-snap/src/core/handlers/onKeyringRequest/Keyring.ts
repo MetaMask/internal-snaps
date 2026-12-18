@@ -25,6 +25,7 @@ import type {
   KeyringSnapRpc,
 } from '@metamask/keyring-api/v2';
 import {
+  FailurePhase,
   UuidStruct,
   asStrictKeyringAccount,
 } from '@metamask/snap-networks-utils';
@@ -40,7 +41,7 @@ import {
   SnapError,
   UserRejectedRequestError,
 } from '@metamask/snaps-sdk';
-import { array, assert, is } from '@metamask/superstruct';
+import { array, assert, is, StructError } from '@metamask/superstruct';
 import type { CaipChainId } from '@metamask/utils';
 import type { Signature } from '@solana/kit';
 import { address as asAddress, getAddressDecoder } from '@solana/kit';
@@ -48,6 +49,7 @@ import bs58 from 'bs58';
 import { sortBy } from 'lodash';
 
 import snapManifest from '../../../../snap.manifest.json';
+import type { ConfirmTransactionRequestResult } from '../../../features/confirmation/views/ConfirmTransactionRequest/types';
 import { SolanaCaip19Tokens } from '../../constants/solana';
 import type { Network } from '../../constants/solana';
 import type {
@@ -70,6 +72,7 @@ import {
   deriveSolanaKeypairFromCoinTypeNode,
 } from '../../utils/deriveSolanaKeypair';
 import { trackError } from '../../utils/errors';
+import { tagFailurePhase } from '../../utils/failurePhase';
 import { getBip32Entropy } from '../../utils/getBip32Entropy';
 import {
   endTrace,
@@ -88,6 +91,7 @@ import {
   NetworkStruct,
 } from '../../validation/structs';
 import { validateRequest, validateResponse } from '../../validation/validators';
+import type { SolanaKeyringRequest } from './structs';
 import { SolanaKeyringRequestStruct } from './structs';
 
 /**
@@ -492,81 +496,150 @@ export class SolanaKeyring implements KeyringSnapRpc {
   }
 
   async submitRequest(request: KeyringRequest): Promise<SubmitRequestResult> {
-    assert(request, SolanaKeyringRequestStruct);
+    const { request: solanaRequest, account } =
+      await this.#validateSubmitRequest(request);
 
-    const {
-      request: { method, params },
-      scope,
-      account: accountId,
-      origin,
-    } = request;
+    const context = await this.#confirmSubmitRequest(solanaRequest, account);
 
-    const account = await this.getAccountOrThrow(accountId);
+    const { method, params } = solanaRequest.request;
 
-    if (!account.scopes.includes(scope)) {
-      throw new Error(`Scope "${scope}" is not allowed for this account`);
+    // Failures the wallet service does not tag itself, e.g. from pre-sign
+    // steps or response assembly, fall back to the snap RPC phase. Errors the
+    // wallet service already tagged, such as broadcast failures, pass through.
+    try {
+      switch (method) {
+        case SolMethod.SignAndSendTransaction: {
+          const { transaction: base64EncodedTransaction, options } = params;
+          return await this.#walletService.signAndSendTransaction(
+            account,
+            base64EncodedTransaction,
+            solanaRequest.scope,
+            solanaRequest.origin,
+            options,
+            undefined,
+            context?.securityProperties,
+          );
+        }
+        case SolMethod.SignTransaction: {
+          this.#validateAccountAddress(account, solanaRequest);
+          const { transaction, options } = params;
+          return await this.#walletService.signTransaction(
+            account,
+            transaction,
+            solanaRequest.scope,
+            solanaRequest.origin,
+            options,
+          );
+        }
+        case SolMethod.SignMessage: {
+          this.#validateAccountAddress(account, solanaRequest);
+          const { message } = params;
+          return await this.#walletService.signMessage(account, message);
+        }
+        case SolMethod.SignIn:
+          return await this.#walletService.signIn(account, params);
+        default:
+          throw new MethodNotFoundError(
+            `Unsupported method: ${method}`,
+          ) as unknown as Error;
+      }
+    } catch (error) {
+      throw tagFailurePhase(error, FailurePhase.SnapRpc);
     }
+  }
 
-    if (!account.methods.includes(method)) {
-      throw new Error(`Method "${method}" is not allowed for this account`);
-    }
+  /**
+   * Validates a keyring request before it is confirmed and executed.
+   *
+   * Failures are tagged with the validation phase, so clients can tell
+   * malformed requests, unknown accounts and unauthorized scopes or methods
+   * apart from failures in later stages of a dApp transaction.
+   *
+   * @param request - The keyring request to validate.
+   * @returns The validated request and the account it targets.
+   */
+  async #validateSubmitRequest(request: KeyringRequest): Promise<{
+    request: SolanaKeyringRequest;
+    account: ExtendedKeyringAccount;
+  }> {
+    try {
+      assert(request, SolanaKeyringRequestStruct);
 
-    if ('scope' in params && scope !== params.scope) {
-      throw new Error(
-        `Scope "${scope}" does not match "${params.scope}" in request.params`,
-      );
-    }
+      const {
+        request: { method, params },
+        scope,
+        account: accountId,
+      } = request;
 
-    assert(scope, NetworkStruct);
+      const account = await this.getAccountOrThrow(accountId);
 
-    const { confirmed, context } =
-      await this.#confirmationHandler.handleKeyringRequest(request, account);
+      if (!account.scopes.includes(scope)) {
+        throw new Error(`Scope "${scope}" is not allowed for this account`);
+      }
 
-    if (!confirmed) {
-      throw new UserRejectedRequestError() as unknown as Error;
-    }
+      if (!account.methods.includes(method)) {
+        throw new Error(`Method "${method}" is not allowed for this account`);
+      }
 
-    switch (method) {
-      case SolMethod.SignAndSendTransaction: {
-        const { transaction: base64EncodedTransaction, options } = params;
-        return this.#walletService.signAndSendTransaction(
-          account,
-          base64EncodedTransaction,
-          scope,
-          origin,
-          options,
-          undefined,
-          context?.securityProperties,
+      if ('scope' in params && scope !== params.scope) {
+        throw new Error(
+          `Scope "${scope}" does not match "${params.scope}" in request.params`,
         );
       }
-      case SolMethod.SignTransaction: {
-        this.#validateAccountAddress(account, request);
-        const { transaction, options } = params;
-        return this.#walletService.signTransaction(
-          account,
-          transaction,
-          scope,
-          origin,
-          options,
-        );
+
+      assert(scope, NetworkStruct);
+
+      return { request, account };
+    } catch (error) {
+      throw tagFailurePhase(error, FailurePhase.Validation);
+    }
+  }
+
+  /**
+   * Confirms the request with the user before it is executed.
+   *
+   * Failures are tagged with the confirmation phase, so clients can tell
+   * confirmation problems apart from failures in other stages of a dApp
+   * transaction. A rejection is rethrown with its original 4001 code and
+   * message, tagged as a confirmation failure.
+   *
+   * The confirmation handlers validate the request payload once more before
+   * showing the dialog; such a struct failure means a malformed payload, so it
+   * is tagged with the validation phase instead.
+   *
+   * @param request - The validated keyring request.
+   * @param account - The account the request targets.
+   * @returns The confirmation context, carrying the security verdict the user
+   * saw, if any.
+   */
+  async #confirmSubmitRequest(
+    request: SolanaKeyringRequest,
+    account: ExtendedKeyringAccount,
+  ): Promise<ConfirmTransactionRequestResult['context'] | undefined> {
+    try {
+      const { confirmed, context } =
+        await this.#confirmationHandler.handleKeyringRequest(request, account);
+
+      if (!confirmed) {
+        throw new UserRejectedRequestError() as unknown as Error;
       }
-      case SolMethod.SignMessage: {
-        this.#validateAccountAddress(account, request);
-        const { message } = params;
-        return this.#walletService.signMessage(account, message);
+
+      return context;
+    } catch (error) {
+      if (error instanceof StructError) {
+        throw tagFailurePhase(error, FailurePhase.Validation);
       }
-      case SolMethod.SignIn:
-        return this.#walletService.signIn(account, params);
-      default:
-        throw new MethodNotFoundError(
-          `Unsupported method: ${method}`,
-        ) as unknown as Error;
+
+      throw tagFailurePhase(error, FailurePhase.Confirmation);
     }
   }
 
   /**
    * Validates that the account address in the request parameters matches the signing account.
    * This prevents unauthorized account usage and authorization bypass.
+   *
+   * Failures are tagged with the validation phase, so clients can tell address
+   * problems apart from failures in later stages of a dApp transaction.
    *
    * @param account - The account used for signing.
    * @param request - The request containing the account address to validate.
@@ -585,14 +658,20 @@ export class SolanaKeyring implements KeyringSnapRpc {
     try {
       asAddress(requestAccount.address);
     } catch {
-      throw new Error('Invalid Solana address format');
+      throw tagFailurePhase(
+        new Error('Invalid Solana address format'),
+        FailurePhase.Validation,
+      );
     }
 
     // Check that the account address in the request parameters matches the account used for signing
     // If it doesn't match, throw the same error MM throws when the account is not authorized
     if (requestAccount.address !== address) {
-      throw new Error(
-        'The requested account and/or method has not been authorized by the user.',
+      throw tagFailurePhase(
+        new Error(
+          'The requested account and/or method has not been authorized by the user.',
+        ),
+        FailurePhase.Validation,
       );
     }
   }
