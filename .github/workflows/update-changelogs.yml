@@ -96,7 +96,7 @@ jobs:
     steps:
       - name: Get access token
         id: get-token
-        uses: MetaMask/github-tools/.github/actions/get-token@f861bb53864956de87293e4bfeacfdef26226626 # v1.31.1
+        uses: MetaMask/github-tools/.github/actions/get-token@6cd5284f9298e948e534eb7432fce11bcf42bd8e # v1.32.0
         with:
           token-exchange-url: ${{ vars.TOKEN_EXCHANGE_URL }}
           permissions: |
@@ -128,7 +128,7 @@ jobs:
     steps:
       - name: Get access token
         id: get-token
-        uses: MetaMask/github-tools/.github/actions/get-token@f861bb53864956de87293e4bfeacfdef26226626 # v1.31.1
+        uses: MetaMask/github-tools/.github/actions/get-token@6cd5284f9298e948e534eb7432fce11bcf42bd8e # v1.32.0
         with:
           token-exchange-url: ${{ vars.TOKEN_EXCHANGE_URL }}
           permissions: |
