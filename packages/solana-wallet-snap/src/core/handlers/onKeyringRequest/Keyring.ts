@@ -503,41 +503,48 @@ export class SolanaKeyring implements KeyringSnapRpc {
 
     const { method, params } = solanaRequest.request;
 
-    switch (method) {
-      case SolMethod.SignAndSendTransaction: {
-        const { transaction: base64EncodedTransaction, options } = params;
-        return this.#walletService.signAndSendTransaction(
-          account,
-          base64EncodedTransaction,
-          solanaRequest.scope,
-          solanaRequest.origin,
-          options,
-          undefined,
-          context?.securityProperties,
-        );
+    // Failures the wallet service does not tag itself, e.g. from pre-sign
+    // steps or response assembly, fall back to the snap RPC phase. Errors the
+    // wallet service already tagged, such as broadcast failures, pass through.
+    try {
+      switch (method) {
+        case SolMethod.SignAndSendTransaction: {
+          const { transaction: base64EncodedTransaction, options } = params;
+          return await this.#walletService.signAndSendTransaction(
+            account,
+            base64EncodedTransaction,
+            solanaRequest.scope,
+            solanaRequest.origin,
+            options,
+            undefined,
+            context?.securityProperties,
+          );
+        }
+        case SolMethod.SignTransaction: {
+          this.#validateAccountAddress(account, solanaRequest);
+          const { transaction, options } = params;
+          return await this.#walletService.signTransaction(
+            account,
+            transaction,
+            solanaRequest.scope,
+            solanaRequest.origin,
+            options,
+          );
+        }
+        case SolMethod.SignMessage: {
+          this.#validateAccountAddress(account, solanaRequest);
+          const { message } = params;
+          return await this.#walletService.signMessage(account, message);
+        }
+        case SolMethod.SignIn:
+          return await this.#walletService.signIn(account, params);
+        default:
+          throw new MethodNotFoundError(
+            `Unsupported method: ${method}`,
+          ) as unknown as Error;
       }
-      case SolMethod.SignTransaction: {
-        this.#validateAccountAddress(account, solanaRequest);
-        const { transaction, options } = params;
-        return this.#walletService.signTransaction(
-          account,
-          transaction,
-          solanaRequest.scope,
-          solanaRequest.origin,
-          options,
-        );
-      }
-      case SolMethod.SignMessage: {
-        this.#validateAccountAddress(account, solanaRequest);
-        const { message } = params;
-        return this.#walletService.signMessage(account, message);
-      }
-      case SolMethod.SignIn:
-        return this.#walletService.signIn(account, params);
-      default:
-        throw new MethodNotFoundError(
-          `Unsupported method: ${method}`,
-        ) as unknown as Error;
+    } catch (error) {
+      throw tagFailurePhase(error, FailurePhase.SnapRpc);
     }
   }
 

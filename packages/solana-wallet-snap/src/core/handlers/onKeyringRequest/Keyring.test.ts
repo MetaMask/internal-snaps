@@ -787,6 +787,42 @@ describe('SolanaKeyring', () => {
         data: { failurePhase: FailurePhase.Broadcast },
       });
     });
+
+    it('tags untagged wallet service failures with the snap RPC phase', async () => {
+      vi.spyOn(mockState, 'getKey').mockResolvedValueOnce(
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
+      );
+      vi.spyOn(
+        mockConfirmationHandler,
+        'handleKeyringRequest',
+      ).mockResolvedValue({ confirmed: true });
+      vi.spyOn(mockWalletService, 'signAndSendTransaction').mockRejectedValue(
+        Object.assign(new Error('Unexpected dispatch failure'), {
+          code: -32000,
+        }),
+      );
+
+      const request: KeyringRequest = {
+        account: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+        id: crypto.randomUUID(),
+        request: {
+          method: SolMethod.SignAndSendTransaction,
+          params: {
+            account: { address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address },
+            transaction: 'SGVsbG8sIHdvcmxkIQ==', // "Hello, world!" in base64
+            scope: Network.Devnet,
+          },
+        },
+        scope: Network.Devnet,
+        origin: 'https://metamask.io',
+      };
+
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message: 'Unexpected dispatch failure',
+        code: -32000,
+        data: { failurePhase: FailurePhase.SnapRpc },
+      });
+    });
   });
 
   describe('submitRequest security telemetry', () => {
