@@ -267,6 +267,72 @@ describe('WalletService', () => {
       });
     });
 
+    it('treats an inner 4001 error as a user rejection', async () => {
+      // The message must not mention "rejected", so only the EIP-1193 code
+      // can route this error into the user-rejection branch.
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        Object.assign(new Error('The request was denied'), { code: 4001 }),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      expect(error).toBeInstanceOf(SnapError);
+      expect((error as SnapError).message).toBe(
+        TronMultichainErrors.UserRejected.message,
+      );
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.UserRejected.code,
+        message: TronMultichainErrors.UserRejected.message,
+        failurePhase: 'confirmation',
+      });
+    });
+
+    it('treats an inner -32602 error as invalid parameters', async () => {
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        Object.assign(new Error('Expected a value of type string'), {
+          code: -32602,
+        }),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      expect(error).toBeInstanceOf(SnapError);
+      expect((error as SnapError).message).toBe(
+        'Expected a value of type string',
+      );
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.InvalidParams.code,
+        message: TronMultichainErrors.InvalidParams.message,
+        failurePhase: 'validation',
+      });
+    });
+
     it('tags invalid transaction payloads with the validation phase', async () => {
       mockDeserializeTransaction.mockImplementation(() => {
         throw new Error('Failed to deserialize transaction');

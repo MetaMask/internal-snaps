@@ -115,8 +115,9 @@ export class WalletService {
 
       const { code, message } = getErrorCodeAndMessage(error);
 
-      // User rejected the request
-      if (code === 4100 || message?.includes('rejected')) {
+      // User rejected the request. Rejections reach this service with either
+      // the EIP-1193 code (4001) or the unrecognized-provider code (4100).
+      if (code === 4001 || code === 4100 || message?.includes('rejected')) {
         throw withFailurePhase(
           new SnapError(
             TronMultichainErrors.UserRejected.message,
@@ -127,7 +128,7 @@ export class WalletService {
       }
 
       // Invalid parameters
-      if (code === 4001 || message?.includes('Invalid')) {
+      if (code === -32602 || message?.includes('Invalid')) {
         throw withFailurePhase(
           new SnapError(
             message ?? TronMultichainErrors.InvalidParams.message,
