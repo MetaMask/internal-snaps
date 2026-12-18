@@ -1,3 +1,4 @@
+import { FailurePhase, withFailurePhase } from '@metamask/snap-networks-utils';
 import type { GetPreferencesResult } from '@metamask/snaps-sdk';
 import {
   DisconnectedError,
@@ -6,6 +7,7 @@ import {
   InvalidParamsError,
   MethodNotFoundError,
   ResourceNotFoundError,
+  SnapError,
   UnauthorizedError,
   UserRejectedRequestError,
 } from '@metamask/snaps-sdk';
@@ -152,6 +154,75 @@ describe('HandlerMiddleware', () => {
         'Connection error: Failed to synchronize account',
       );
       expect(mockTrackError).toHaveBeenCalledWith(error);
+    });
+
+    it('preserves the failure phase and code of an already-tagged SnapError', async () => {
+      const tagged = withFailurePhase(
+        new UserRejectedRequestError('User canceled the confirmation'),
+        FailurePhase.Confirmation,
+      );
+      const mockFn = vi.fn().mockRejectedValue(tagged);
+
+      let caught: unknown;
+      try {
+        await middleware.handle(mockFn);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(SnapError);
+      expect((caught as SnapError).code).toBe(4001);
+      expect((caught as SnapError).message).toBe(
+        'User canceled the confirmation',
+      );
+      expect((caught as SnapError).data).toStrictEqual({
+        failurePhase: 'confirmation',
+      });
+    });
+
+    it('preserves the failure phase data of a tagged broadcast error', async () => {
+      const tagged = withFailurePhase(
+        new Error('Failed to broadcast transaction'),
+        FailurePhase.Broadcast,
+      );
+      const mockFn = vi.fn().mockRejectedValue(tagged);
+
+      let caught: unknown;
+      try {
+        await middleware.handle(mockFn);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(SnapError);
+      expect((caught as SnapError).message).toBe(
+        'Failed to broadcast transaction',
+      );
+      expect((caught as SnapError).data).toStrictEqual({
+        failurePhase: 'broadcast',
+      });
+    });
+
+    it('keeps failure-phase data when re-wrapping a BaseError into a Snap error', async () => {
+      const error = new ValidationError('bad value', {
+        failurePhase: 'validation',
+      });
+      const mockFn = vi.fn().mockRejectedValue(error);
+      mockTranslator.load.mockResolvedValue({
+        'error.1000': { message: 'Translated' },
+      });
+
+      let caught: unknown;
+      try {
+        await middleware.handle(mockFn);
+      } catch (handlerError) {
+        caught = handlerError;
+      }
+
+      expect(caught).toBeInstanceOf(InvalidParamsError);
+      expect((caught as { data?: unknown }).data).toStrictEqual({
+        failurePhase: 'validation',
+      });
     });
   });
 

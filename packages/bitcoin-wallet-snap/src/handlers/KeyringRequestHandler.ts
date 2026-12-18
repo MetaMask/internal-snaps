@@ -1,13 +1,19 @@
 import type { KeyringRequest } from '@metamask/keyring-api';
-import type { Json } from '@metamask/snaps-sdk';
-import { assert } from '@metamask/superstruct';
+import { FailurePhase, withFailurePhase } from '@metamask/snap-networks-utils';
+import type { Json, SnapError } from '@metamask/snaps-sdk';
+import { UserRejectedRequestError } from '@metamask/snaps-sdk';
+import { assert, StructError } from '@metamask/superstruct';
 
 import type { ConfirmationRepository } from '../entities';
 import {
   AccountCapability,
   AssertionError,
+  ExternalServiceError,
+  FormatError,
   InexistentMethodError,
   NotFoundError,
+  UserActionError,
+  ValidationError,
 } from '../entities';
 import type { AccountUseCases } from '../use-cases/AccountUseCases';
 import { mapToUtxo } from './mappings';
@@ -52,6 +58,58 @@ type SignMessageResponse = {
   signature: string;
 };
 
+/**
+ * Resolves the failure phase of an error thrown while processing a dApp
+ * transaction (`signPsbt`, `sendTransfer`, or `broadcastPsbt`).
+ *
+ * @param error - The error to classify.
+ * @returns The phase in which the failure occurred.
+ */
+function getFailurePhase(error: unknown): FailurePhase {
+  if (
+    error instanceof StructError ||
+    error instanceof FormatError ||
+    error instanceof ValidationError
+  ) {
+    return FailurePhase.Validation;
+  }
+
+  if (error instanceof ExternalServiceError) {
+    return FailurePhase.Broadcast;
+  }
+
+  // Anything else failed inside the snap: signing, account lookup, or another
+  // internal RPC error.
+  return FailurePhase.SnapRpc;
+}
+
+/**
+ * Converts an error thrown by a dApp transaction into a `SnapError` tagged
+ * with the phase of the transaction in which it occurred.
+ *
+ * The extension reads the tag from the error's `data` to classify `Dapp
+ * Transaction Failed` events. The error must be a `SnapError` before it
+ * leaves the handler: `handleKeyringRequest` converts every other error shape
+ * to a plain `Error`, which drops `data`.
+ *
+ * User rejections are rethrown as `UserRejectedRequestError` so the dApp
+ * receives the standard `4001` code for a rejected request, with the
+ * confirmation phase preserved in the error data.
+ *
+ * @param error - The error thrown while processing the transaction.
+ * @returns The tagged error.
+ */
+function toTaggedDappTransactionError(error: unknown): SnapError {
+  if (error instanceof UserActionError) {
+    return withFailurePhase(
+      new UserRejectedRequestError(error.message, error.data),
+      FailurePhase.Confirmation,
+    );
+  }
+
+  return withFailurePhase(error, getFailurePhase(error));
+}
+
 export class KeyringRequestHandler {
   readonly #accountsUseCases: AccountUseCases;
 
@@ -71,9 +129,11 @@ export class KeyringRequestHandler {
 
     switch (method as AccountCapability) {
       case AccountCapability.SignPsbt: {
-        assert(params, SignPsbtRequest);
-        const { psbt, feeRate, options } = params;
-        return this.#signPsbt(account, psbt, origin, options, feeRate);
+        return this.#withDappTransactionPhase(async () => {
+          assert(params, SignPsbtRequest);
+          const { psbt, feeRate, options } = params;
+          return this.#signPsbt(account, psbt, origin, options, feeRate);
+        });
       }
       case AccountCapability.FillPsbt: {
         assert(params, FillPsbtRequest);
@@ -84,17 +144,21 @@ export class KeyringRequestHandler {
         return this.#computeFee(account, params.psbt, params.feeRate);
       }
       case AccountCapability.BroadcastPsbt: {
-        assert(params, BroadcastPsbtRequest);
-        return this.#broadcastPsbt(account, params.psbt, origin);
+        return this.#withDappTransactionPhase(async () => {
+          assert(params, BroadcastPsbtRequest);
+          return this.#broadcastPsbt(account, params.psbt, origin);
+        });
       }
       case AccountCapability.SendTransfer: {
-        assert(params, SendTransferRequest);
-        return this.#sendTransfer(
-          account,
-          params.recipients,
-          origin,
-          params.feeRate,
-        );
+        return this.#withDappTransactionPhase(async () => {
+          assert(params, SendTransferRequest);
+          return this.#sendTransfer(
+            account,
+            params.recipients,
+            origin,
+            params.feeRate,
+          );
+        });
       }
       case AccountCapability.GetUtxo: {
         assert(params, GetUtxoRequest);
@@ -119,6 +183,23 @@ export class KeyringRequestHandler {
           },
         );
       }
+    }
+  }
+
+  /**
+   * Runs a dApp transaction request and tags any error it throws with the
+   * phase of the transaction in which the failure occurred.
+   *
+   * @param fn - The request handler to run.
+   * @returns The response of the request handler.
+   */
+  async #withDappTransactionPhase<Response>(
+    fn: () => Promise<Response>,
+  ): Promise<Response> {
+    try {
+      return await fn();
+    } catch (error) {
+      throw toTaggedDappTransactionError(error);
     }
   }
 

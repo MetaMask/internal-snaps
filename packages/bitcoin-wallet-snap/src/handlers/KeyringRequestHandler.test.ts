@@ -1,11 +1,18 @@
 import type { Txid, Psbt, Amount, LocalOutput } from '@metamask/bitcoindevkit';
 import type { KeyringRequest } from '@metamask/keyring-api';
-import { assert } from '@metamask/superstruct';
+import { SnapError } from '@metamask/snaps-sdk';
+import { assert, StructError } from '@metamask/superstruct';
 import * as Superstruct from '@metamask/superstruct';
 import { mock } from 'vitest-mock-extended';
 
 import type { BitcoinAccount, ConfirmationRepository } from '../entities';
-import { AccountCapability } from '../entities';
+import {
+  AccountCapability,
+  ExternalServiceError,
+  FormatError,
+  UserActionError,
+  ValidationError,
+} from '../entities';
 import type { AccountUseCases } from '../use-cases';
 import { KeyringRequestHandler } from './KeyringRequestHandler';
 import type { Utxo } from './mappings';
@@ -57,6 +64,23 @@ describe('KeyringRequestHandler', () => {
   const mockAccountsUseCases = mock<AccountUseCases>();
   const mockConfirmationRepository = mock<ConfirmationRepository>();
   const origin = 'metamask';
+
+  /**
+   * Runs the route call and returns the thrown error instead of failing the
+   * test, so tests can assert on the error's code and data.
+   *
+   * @param route - The route call to make.
+   * @returns The thrown error.
+   */
+  async function catchRouteError(
+    route: () => Promise<unknown>,
+  ): Promise<unknown> {
+    try {
+      return await route();
+    } catch (error) {
+      return error;
+    }
+  }
 
   const ACCOUNT_ADDRESS = 'test-account-address';
   const accountParam = {
@@ -314,7 +338,9 @@ describe('KeyringRequestHandler', () => {
       const error = new Error('fee rate too high');
       mockAccountsUseCases.fillPsbt.mockRejectedValue(error);
 
-      await expect(handler.route(fillRequest)).rejects.toThrow(error);
+      await expect(handler.route(fillRequest)).rejects.toThrow(
+        'fee rate too high',
+      );
 
       expect(mockConfirmationRepository.insertSignPsbt).not.toHaveBeenCalled();
       expect(mockAccountsUseCases.signPsbt).not.toHaveBeenCalled();
@@ -338,18 +364,118 @@ describe('KeyringRequestHandler', () => {
             },
           },
         }),
-      ).rejects.toThrow(error);
+      ).rejects.toThrow('parsePsbt');
 
       expect(mockAccountsUseCases.signPsbt).not.toHaveBeenCalled();
     });
 
     it('propagates errors from signPsbt', async () => {
-      const error = new Error();
+      const error = new Error('signing failed');
       mockAccountsUseCases.signPsbt.mockRejectedValue(error);
 
-      await expect(handler.route(mockRequest)).rejects.toThrow(error);
+      await expect(handler.route(mockRequest)).rejects.toThrow(
+        'signing failed',
+      );
 
       expect(mockAccountsUseCases.signPsbt).toHaveBeenCalled();
+    });
+
+    describe('failure phases', () => {
+      const structFailure = {
+        value: 'not-a-number',
+        key: 'feeRate',
+        type: 'number',
+        refinement: undefined,
+        message: 'Expected a number',
+        branch: [],
+        path: ['feeRate'],
+      };
+
+      it('tags a user rejection with the confirmation phase and code 4001', async () => {
+        mockConfirmationRepository.insertSignPsbt.mockRejectedValue(
+          new UserActionError('User canceled the confirmation'),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(4001);
+        expect((error as SnapError).message).toBe(
+          'User canceled the confirmation',
+        );
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'confirmation',
+        });
+      });
+
+      it('tags a validation failure with the validation phase', async () => {
+        mockAccountsUseCases.signPsbt.mockRejectedValue(
+          new ValidationError('Invalid fee rate', { feeRate: 3 }),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          feeRate: 3,
+          failurePhase: 'validation',
+        });
+      });
+
+      it('tags a malformed PSBT with the validation phase', async () => {
+        vi.mocked(parsePsbt).mockImplementationOnce(() => {
+          throw new FormatError('Invalid PSBT');
+        });
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+      });
+
+      it('tags a request validation failure with the validation phase', async () => {
+        vi.mocked(assert).mockImplementation(() => {
+          throw new StructError(structFailure, function* emptyFailures() {
+            yield structFailure;
+          });
+        });
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+      });
+
+      it('tags a broadcast failure with the broadcast phase', async () => {
+        mockAccountsUseCases.signPsbt.mockRejectedValue(
+          new ExternalServiceError('Failed to broadcast transaction', {
+            network: 'bitcoin',
+          }),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          network: 'bitcoin',
+          failurePhase: 'broadcast',
+        });
+      });
+
+      it('tags an unexpected signing failure with the snap RPC phase', async () => {
+        mockAccountsUseCases.signPsbt.mockRejectedValue(new Error('wasm trap'));
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'snap_rpc',
+        });
+      });
     });
   });
 
@@ -413,6 +539,15 @@ describe('KeyringRequestHandler', () => {
       await expect(handler.route(mockRequest)).rejects.toThrow(error);
 
       expect(mockAccountsUseCases.computeFee).toHaveBeenCalled();
+    });
+
+    it('does not tag errors from methods outside the dApp transaction flow', async () => {
+      const error = new Error('storage failure');
+      mockAccountsUseCases.computeFee.mockRejectedValue(error);
+
+      const caught = await catchRouteError(() => handler.route(mockRequest));
+
+      expect(caught).toBe(error);
     });
   });
 
@@ -543,18 +678,66 @@ describe('KeyringRequestHandler', () => {
             params: { ...accountParam, psbt: 'invalidPsbt' },
           },
         }),
-      ).rejects.toThrow(error);
+      ).rejects.toThrow('parsePsbt');
 
       expect(mockAccountsUseCases.broadcastPsbt).not.toHaveBeenCalled();
     });
 
     it('propagates errors from fillPsbt', async () => {
-      const error = new Error();
+      const error = new Error('broadcast failed');
       mockAccountsUseCases.broadcastPsbt.mockRejectedValue(error);
 
-      await expect(handler.route(mockRequest)).rejects.toThrow(error);
+      await expect(handler.route(mockRequest)).rejects.toThrow(
+        'broadcast failed',
+      );
 
       expect(mockAccountsUseCases.broadcastPsbt).toHaveBeenCalled();
+    });
+
+    describe('failure phases', () => {
+      it('tags a broadcast failure with the broadcast phase', async () => {
+        mockAccountsUseCases.broadcastPsbt.mockRejectedValue(
+          new ExternalServiceError('Failed to broadcast transaction', {
+            network: 'bitcoin',
+            txid: 'txid',
+          }),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          network: 'bitcoin',
+          txid: 'txid',
+          failurePhase: 'broadcast',
+        });
+      });
+
+      it('tags a malformed PSBT with the validation phase', async () => {
+        vi.mocked(parsePsbt).mockImplementationOnce(() => {
+          throw new FormatError('Invalid PSBT');
+        });
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+      });
+
+      it('tags an unexpected broadcast failure with the snap RPC phase', async () => {
+        mockAccountsUseCases.broadcastPsbt.mockRejectedValue(
+          new Error('failed to extract transaction'),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'snap_rpc',
+        });
+      });
     });
   });
 
@@ -617,12 +800,69 @@ describe('KeyringRequestHandler', () => {
     });
 
     it('propagates errors from sendTransfer', async () => {
-      const error = new Error();
+      const error = new Error('transfer failed');
       mockAccountsUseCases.sendTransfer.mockRejectedValue(error);
 
-      await expect(handler.route(mockRequest)).rejects.toThrow(error);
+      await expect(handler.route(mockRequest)).rejects.toThrow(
+        'transfer failed',
+      );
 
       expect(mockAccountsUseCases.sendTransfer).toHaveBeenCalled();
+    });
+
+    describe('failure phases', () => {
+      it('tags a user rejection with the confirmation phase and code 4001', async () => {
+        mockAccountsUseCases.sendTransfer.mockRejectedValue(
+          new UserActionError('User canceled the confirmation'),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).code).toBe(4001);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'confirmation',
+        });
+      });
+
+      it('tags a validation failure with the validation phase', async () => {
+        mockAccountsUseCases.sendTransfer.mockRejectedValue(
+          new ValidationError('There should be exactly one recipient'),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+      });
+
+      it('tags a broadcast failure with the broadcast phase', async () => {
+        mockAccountsUseCases.sendTransfer.mockRejectedValue(
+          new ExternalServiceError('Failed to broadcast transaction'),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'broadcast',
+        });
+      });
+
+      it('tags an unexpected transfer failure with the snap RPC phase', async () => {
+        mockAccountsUseCases.sendTransfer.mockRejectedValue(
+          new Error('insufficient funds'),
+        );
+
+        const error = await catchRouteError(() => handler.route(mockRequest));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'snap_rpc',
+        });
+      });
     });
   });
 
