@@ -15,7 +15,12 @@ import type {
 } from '@metamask/snap-networks-utils';
 import type { Infer } from '@metamask/superstruct';
 import { assert, instance, object } from '@metamask/superstruct';
-import type { Commitment, SignatureBytes, Transaction } from '@solana/kit';
+import type {
+  Commitment,
+  Signature,
+  SignatureBytes,
+  Transaction,
+} from '@solana/kit';
 import {
   address as asAddress,
   assertIsFullySignedTransaction,
@@ -371,17 +376,12 @@ export class WalletService {
       transactionSource,
     );
 
-    const signature = getSignatureFromTransaction(partiallySignedTransaction);
-
     const rpc = this.#connection.getRpc(scope);
 
     const sendTransactionWithoutConfirming =
       sendTransactionWithoutConfirmingFactory({
         rpc,
       });
-
-    const explorerUrl = getSolanaExplorerUrl(scope, 'tx', signature);
-    this.#logger.info(`Sending transaction: ${explorerUrl}`);
 
     const sendConfig = {
       ...(options?.preflightCommitment
@@ -400,10 +400,17 @@ export class WalletService {
       commitment: 'confirmed' as Commitment,
     };
 
-    // A transaction is only broadcast if it is sendable, so both the
-    // sendability check and the RPC call belong to the broadcast stage.
+    // A transaction is only broadcast if its fee payer has signed and it is
+    // sendable, so the signature extraction, the sendability check and the RPC
+    // call all belong to the broadcast stage.
+    let signature: Signature;
     try {
+      signature = getSignatureFromTransaction(partiallySignedTransaction);
+
       assertIsSendableTransaction(partiallySignedTransaction);
+
+      const explorerUrl = getSolanaExplorerUrl(scope, 'tx', signature);
+      this.#logger.info(`Sending transaction: ${explorerUrl}`);
 
       await sendTransactionWithoutConfirming(
         partiallySignedTransaction,

@@ -2,6 +2,7 @@ import { SolMethod, TransactionType } from '@metamask/keyring-api';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
 import type { AnalyticsService } from '@metamask/snap-networks-utils';
+import type { Transaction } from '@solana/kit';
 import type { Mock } from 'vitest';
 
 import { Network } from '../../constants/solana';
@@ -423,6 +424,29 @@ describe('WalletService', () => {
             ),
           ).rejects.toMatchObject({
             message: 'Broadcast failed',
+            data: { failurePhase: 'broadcast' },
+          });
+        });
+
+        it('tags a missing fee payer signature with the broadcast phase', async () => {
+          vi.spyOn(
+            mockSigner,
+            'partiallySignBase64String',
+          ).mockResolvedValueOnce({
+            messageBytes: new Uint8Array(),
+            signatures: [],
+          } as unknown as Transaction);
+
+          await expect(
+            service.signAndSendTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              'https://metamask.io',
+            ),
+          ).rejects.toMatchObject({
+            message:
+              "Could not determine this transaction's signature. Make sure that the transaction has been signed by its fee payer.",
             data: { failurePhase: 'broadcast' },
           });
         });
