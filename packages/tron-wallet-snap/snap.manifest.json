@@ -7,7 +7,7 @@
     "url": "https://github.com/MetaMask/internal-snaps.git"
   },
   "source": {
-    "shasum": "xi4AAb5Zgea7Gi4GSIXMA5kt1jWbqyuKxA+ZvF1DWpM=",
+    "shasum": "4JsSXwC4OAH3JLBQMgiJGa+53uDDGnH8+XlQXqW1DFI=",
     "location": {
       "npm": {
         "filePath": "dist/bundle.js",
