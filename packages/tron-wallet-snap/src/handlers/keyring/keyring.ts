@@ -15,9 +15,11 @@ import type {
 } from '@metamask/keyring-api/v2';
 import { handleKeyringRequest } from '@metamask/keyring-snap-sdk/v2';
 import {
+  FailurePhase,
   UuidStruct,
   asStrictKeyringAccount,
   validateOrigin,
+  withFailurePhase,
 } from '@metamask/snap-networks-utils';
 import type { Logger } from '@metamask/snap-networks-utils';
 import {
@@ -447,47 +449,93 @@ export class KeyringHandler implements KeyringSnapRpc {
   }
 
   async #handleSubmitRequest(request: KeyringRequest): Promise<Json> {
-    assert(request, TronKeyringRequestStruct);
-
     this.#logger.log('Handling submitRequest', {
       method: request.request.method,
     });
 
-    const {
-      request: { method, params = {} },
-      scope,
-      account: accountId,
-    } = request;
+    const { account, requestToHandle } =
+      await this.#validateAndPrepare(request);
 
-    const account = await this.#getAccountOrThrow(accountId);
-
-    if (scope && !account.scopes.includes(scope)) {
-      throw new Error(`Scope "${scope}" is not allowed for this account`);
-    }
-
-    if (!account.methods.includes(method)) {
-      throw new Error(`Method "${method}" is not allowed for this account`);
-    }
-
-    const requestToHandle = this.#prepareRequestForConfirmation(request);
-
-    const isConfirmed = await this.#confirmationHandler.handleKeyringRequest({
-      request: requestToHandle,
-      account,
-    });
+    const isConfirmed = await this.#tagFailurePhase(
+      FailurePhase.Confirmation,
+      () =>
+        this.#confirmationHandler.handleKeyringRequest({
+          request: requestToHandle,
+          account,
+        }),
+    );
 
     if (!isConfirmed) {
+      // The rejection keeps its `4001` code and no failure phase: the client
+      // classifies it as a confirmation-phase user rejection from the code
+      // alone, before it reads `data.failurePhase`.
       throw new UserRejectedRequestError() as unknown as Error;
     }
 
-    const result = await this.#walletService.handleKeyringRequest({
+    return this.#walletService.handleKeyringRequest({
       account,
       scope: requestToHandle.scope,
       method: requestToHandle.request.method,
-      params: requestToHandle.request.params ?? params,
+      params: requestToHandle.request.params,
     });
+  }
 
-    return result;
+  /**
+   * Validates a submit request and prepares it for the confirmation stage,
+   * tagging any failure with the validation phase of the dApp transaction.
+   *
+   * @param request - The keyring request to validate.
+   * @returns The account to use and the validated request.
+   */
+  async #validateAndPrepare(request: KeyringRequest): Promise<{
+    account: TronKeyringAccount;
+    requestToHandle: TronWalletKeyringRequest;
+  }> {
+    return this.#tagFailurePhase(FailurePhase.Validation, async () => {
+      assert(request, TronKeyringRequestStruct);
+
+      const {
+        request: { method },
+        scope,
+        account: accountId,
+      } = request;
+
+      const account = await this.#getAccountOrThrow(accountId);
+
+      if (scope && !account.scopes.includes(scope)) {
+        throw new Error(`Scope "${scope}" is not allowed for this account`);
+      }
+
+      if (!account.methods.includes(method)) {
+        throw new Error(`Method "${method}" is not allowed for this account`);
+      }
+
+      return {
+        account,
+        requestToHandle: this.#prepareRequestForConfirmation(request),
+      };
+    });
+  }
+
+  /**
+   * Runs one stage of a dApp transaction request and tags any failure with the
+   * phase of the request in which it occurred. Clients read the
+   * `failurePhase` in the error's `data` to classify dApp transaction
+   * failures without parsing the error message.
+   *
+   * @param phase - The phase in which the given stage runs.
+   * @param run - The stage to run.
+   * @returns The stage's result.
+   */
+  async #tagFailurePhase<TResult>(
+    phase: FailurePhase,
+    run: () => Promise<TResult>,
+  ): Promise<TResult> {
+    try {
+      return await run();
+    } catch (error) {
+      throw withFailurePhase(error, phase);
+    }
   }
 
   /**

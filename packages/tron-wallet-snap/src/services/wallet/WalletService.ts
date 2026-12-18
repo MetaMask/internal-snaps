@@ -1,5 +1,6 @@
 import { sha256 } from '@metamask/cryptography/sha';
 import type { ResolvedAccountAddress } from '@metamask/keyring-api';
+import { FailurePhase, withFailurePhase } from '@metamask/snap-networks-utils';
 import type { Logger } from '@metamask/snap-networks-utils';
 import { SnapError } from '@metamask/snaps-sdk';
 import type { Json, JsonRpcRequest } from '@metamask/snaps-sdk';
@@ -116,24 +117,33 @@ export class WalletService {
 
       // User rejected the request
       if (code === 4100 || message?.includes('rejected')) {
-        throw new SnapError(
-          TronMultichainErrors.UserRejected.message,
-          TronMultichainErrors.UserRejected,
+        throw withFailurePhase(
+          new SnapError(
+            TronMultichainErrors.UserRejected.message,
+            TronMultichainErrors.UserRejected,
+          ),
+          FailurePhase.Confirmation,
         );
       }
 
       // Invalid parameters
       if (code === 4001 || message?.includes('Invalid')) {
-        throw new SnapError(
-          message ?? TronMultichainErrors.InvalidParams.message,
-          TronMultichainErrors.InvalidParams,
+        throw withFailurePhase(
+          new SnapError(
+            message ?? TronMultichainErrors.InvalidParams.message,
+            TronMultichainErrors.InvalidParams,
+          ),
+          FailurePhase.Validation,
         );
       }
 
       // Unknown error
-      throw new SnapError(
-        message ?? TronMultichainErrors.UnknownError.message,
-        TronMultichainErrors.UnknownError,
+      throw withFailurePhase(
+        new SnapError(
+          message ?? TronMultichainErrors.UnknownError.message,
+          TronMultichainErrors.UnknownError,
+        ),
+        FailurePhase.SnapRpc,
       );
     }
   }

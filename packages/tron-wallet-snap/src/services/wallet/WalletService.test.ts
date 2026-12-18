@@ -70,6 +70,22 @@ function toHex(str: string): string {
   return bytesToHex(stringToBytes(str)).slice(2);
 }
 
+/**
+ * Awaits a promise that is expected to reject, and returns the rejection
+ * reason so tests can inspect the error's code and data.
+ *
+ * @param promise - The promise expected to reject.
+ * @returns The rejection reason.
+ */
+async function getRejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('Expected the promise to reject.');
+}
+
 describe('WalletService', () => {
   const TEST_ADDRESS = 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8';
   const ALT_OWNER_HEX = '41a614f803b6fd780986a42c78ec9c7f77e6ded13c';
@@ -231,6 +247,84 @@ describe('WalletService', () => {
           },
         }),
       ).rejects.toThrow(TronMultichainErrors.UserRejected.message);
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignMessage,
+          params: {
+            address: TEST_ADDRESS,
+            message: toBase64('Hello'),
+          },
+        }),
+      );
+
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.UserRejected.code,
+        message: TronMultichainErrors.UserRejected.message,
+        failurePhase: 'confirmation',
+      });
+    });
+
+    it('tags invalid transaction payloads with the validation phase', async () => {
+      mockDeserializeTransaction.mockImplementation(() => {
+        throw new Error('Failed to deserialize transaction');
+      });
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('unparseable-transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      expect(error).toBeInstanceOf(SnapError);
+      expect((error as SnapError).message).toContain(
+        'Invalid transaction format',
+      );
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.InvalidParams.code,
+        message: TronMultichainErrors.InvalidParams.message,
+        failurePhase: 'validation',
+      });
+    });
+
+    it('tags signing failures with the snap_rpc phase', async () => {
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        new Error('Sign failed'),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      expect(error).toBeInstanceOf(SnapError);
+      expect((error as SnapError).message).toBe('Sign failed');
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.UnknownError.code,
+        message: TronMultichainErrors.UnknownError.message,
+        failurePhase: 'snap_rpc',
+      });
     });
 
     it('handles invalid parameter errors', async () => {

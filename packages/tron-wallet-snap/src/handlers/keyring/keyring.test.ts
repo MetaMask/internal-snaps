@@ -8,6 +8,7 @@ import type { ExportAccountOptions } from '@metamask/keyring-api/v2';
 import { KeyringSnapRpcMethod } from '@metamask/keyring-api/v2';
 import {
   InvalidParamsError,
+  SnapError,
   UserRejectedRequestError,
 } from '@metamask/snaps-sdk';
 import type { Mocked } from 'vitest';
@@ -42,6 +43,22 @@ function toBase64(str: string): string {
  */
 function toHex(str: string): string {
   return Buffer.from(str).toString('hex');
+}
+
+/**
+ * Awaits a promise that is expected to reject, and returns the rejection
+ * reason so tests can inspect the error's code and data.
+ *
+ * @param promise - The promise expected to reject.
+ * @returns The rejection reason.
+ */
+async function getRejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('Expected the promise to reject.');
 }
 
 describe('KeyringHandler', () => {
@@ -327,6 +344,71 @@ describe('KeyringHandler', () => {
         await expect(keyringHandler.submitRequest(request)).rejects.toThrow(
           UserRejectedRequestError,
         );
+
+        // The rejection keeps its `4001` code and carries no failure phase:
+        // the client classifies it as a confirmation-phase user rejection
+        // from the code alone.
+        const error = await getRejection(keyringHandler.submitRequest(request));
+        expect(error).toBeInstanceOf(UserRejectedRequestError);
+        expect((error as SnapError).code).toBe(4001);
+        expect((error as SnapError).data).toBeUndefined();
+      });
+
+      it('tags malformed transaction parameters with the validation phase', async () => {
+        const request: KeyringRequest = {
+          id: '00000000-0000-4000-8000-000000000016',
+          origin: 'https://test-origin.com',
+          account: mockAccount.id,
+          scope: Network.Mainnet,
+          request: {
+            method: TronMultichainMethod.SignTransaction,
+            params: {
+              address: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+              // Missing the transaction payload.
+            },
+          },
+        };
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+        expect(
+          mockConfirmationHandler.handleKeyringRequest,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('tags confirmation failures with the confirmation phase', async () => {
+        mockConfirmationHandler.handleKeyringRequest.mockRejectedValue(
+          new Error('Confirmation failed'),
+        );
+
+        const request: KeyringRequest = {
+          id: '00000000-0000-4000-8000-000000000017',
+          origin: 'https://test-origin.com',
+          account: mockAccount.id,
+          scope: Network.Mainnet,
+          request: {
+            method: TronMultichainMethod.SignTransaction,
+            params: {
+              address: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',
+              transaction: {
+                rawDataHex: toHex('transaction-data'),
+                type: 'TransferContract',
+              },
+            },
+          },
+        };
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'confirmation',
+        });
+        expect(mockWalletService.handleKeyringRequest).not.toHaveBeenCalled();
       });
     });
 
@@ -355,6 +437,11 @@ describe('KeyringHandler', () => {
         await expect(keyringHandler.submitRequest(request)).rejects.toThrow(
           'is not allowed for this account',
         );
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
       });
 
       it('throws error for unsupported method', async () => {
@@ -384,6 +471,11 @@ describe('KeyringHandler', () => {
         await expect(keyringHandler.submitRequest(request)).rejects.toThrow(
           'is not allowed for this account',
         );
+
+        const error = await getRejection(keyringHandler.submitRequest(request));
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
       });
 
       it('throws error for malformed request structure', async () => {
