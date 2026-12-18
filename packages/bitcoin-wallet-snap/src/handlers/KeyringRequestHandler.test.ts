@@ -439,7 +439,7 @@ describe('KeyringRequestHandler', () => {
       });
 
       it('tags a request validation failure with the validation phase', async () => {
-        vi.mocked(assert).mockImplementation(() => {
+        vi.mocked(assert).mockImplementationOnce(() => {
           throw new StructError(structFailure, function* emptyFailures() {
             yield structFailure;
           });
