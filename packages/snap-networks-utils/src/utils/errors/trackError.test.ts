@@ -1,9 +1,15 @@
-import { SnapError, UserRejectedRequestError } from '@metamask/snaps-sdk';
+import {
+  InternalError,
+  InvalidParamsError,
+  SnapError,
+  UserRejectedRequestError,
+} from '@metamask/snaps-sdk';
 import type { Mock } from 'vitest';
 
 import { BrokenCircuitError } from '../fetchPolicy/createFetchPolicy';
 import { mockLogger } from '../logger/__mocks__/Logger';
 import type { TrackErrorFn } from './errors';
+import { FailurePhase, withFailurePhase } from './failurePhase';
 import { createSnapErrorHandling, createTrackError } from './trackError';
 import type { TrackErrorCapableProvider } from './trackError';
 
@@ -31,6 +37,41 @@ describe('trackError', () => {
       expect(await trackError(new UserRejectedRequestError())).toBeUndefined();
 
       expect(request).not.toHaveBeenCalled();
+    });
+
+    it('does not track a user rejection tagged with a failure phase', async () => {
+      const { request, trackError } = setupTrackErrorTest();
+      const tagged = withFailurePhase(
+        new UserRejectedRequestError(),
+        FailurePhase.Confirmation,
+      );
+
+      // `withFailurePhase` returns a generic `SnapError`, so the rejection is
+      // no longer an `instanceof UserRejectedRequestError`.
+      expect(tagged).not.toBeInstanceOf(UserRejectedRequestError);
+      expect(tagged.code).toBe(4001);
+      expect(tagged.data).toStrictEqual({ failurePhase: 'confirmation' });
+
+      expect(await trackError(tagged)).toBeUndefined();
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('tracks tagged errors that are not user rejections', async () => {
+      const { request, trackError } = setupTrackErrorTest();
+      request.mockResolvedValue('tracked-error-id');
+
+      const internal = withFailurePhase(
+        new InternalError('Broadcast failed'),
+        FailurePhase.Confirmation,
+      );
+      const invalidParams = withFailurePhase(
+        new InvalidParamsError('Invalid params'),
+        FailurePhase.Validation,
+      );
+
+      expect(await trackError(internal)).toBe('tracked-error-id');
+      expect(await trackError(invalidParams)).toBe('tracked-error-id');
+      expect(request).toHaveBeenCalledTimes(2);
     });
 
     it('does not track errors a fetch policy already reported', async () => {
@@ -178,6 +219,32 @@ describe('trackError', () => {
       expect(request).toHaveBeenCalledTimes(1);
       expect(mockLogger.error).toHaveBeenCalledTimes(1);
       expect(await trackError(originalError)).toBe('tracked-error-id');
+    });
+
+    it('skips tracking for a tagged user rejection and rethrows it', async () => {
+      vi.clearAllMocks();
+
+      const request = vi.fn();
+      const getSnapProvider = (): TrackErrorCapableProvider => ({ request });
+      const { withCatchAndThrowSnapError } = createSnapErrorHandling({
+        getSnapProvider,
+        logError: mockLogger.error.bind(mockLogger),
+      });
+      const tagged = withFailurePhase(
+        new UserRejectedRequestError('User rejected the request'),
+        FailurePhase.Confirmation,
+      );
+
+      await expect(
+        withCatchAndThrowSnapError(async () => {
+          throw tagged;
+        }),
+      ).rejects.toBe(tagged);
+
+      expect(tagged.code).toBe(4001);
+      expect(tagged.data).toStrictEqual({ failurePhase: 'confirmation' });
+      expect(request).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
     });
 
     it('forwards prepareError and shouldTrack to trackError', async () => {

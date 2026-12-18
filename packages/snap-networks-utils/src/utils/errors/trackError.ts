@@ -1,6 +1,6 @@
 import { getJsonError, UserRejectedRequestError } from '@metamask/snaps-sdk';
 import type { TrackErrorParams, TrackErrorResult } from '@metamask/snaps-sdk';
-import { ensureError } from '@metamask/utils';
+import { ensureError, isObject } from '@metamask/utils';
 
 import { isReportedFetchPolicyError } from '../fetchPolicy/createFetchPolicy';
 import type {
@@ -56,9 +56,17 @@ function defaultPrepareError(error: unknown): Error {
   return error instanceof Error ? error : ensureError(error);
 }
 
+/**
+ * The JSON-RPC code for a user rejecting a request in their wallet. Tagged
+ * rejections (e.g. from `withFailurePhase`) keep this code, but are no longer
+ * `UserRejectedRequestError` instances.
+ */
+const USER_REJECTED_REQUEST_ERROR_CODE = 4001;
+
 function defaultShouldTrack(error: unknown): boolean {
   return !(
     error instanceof UserRejectedRequestError ||
+    (isObject(error) && error.code === USER_REJECTED_REQUEST_ERROR_CODE) ||
     isReportedFetchPolicyError(error)
   );
 }
@@ -73,8 +81,10 @@ function defaultShouldTrack(error: unknown): boolean {
  * @param options.getSnapProvider - Returns the Snap provider used for `snap_trackError`.
  * @param options.logError - Logger method used when the tracking RPC fails.
  * @param options.prepareError - Optional error normalizer before Sentry serialization.
- * @param options.shouldTrack - Optional filter; defaults to skipping `UserRejectedRequestError`
- * and errors a fetch policy already reported (see `isReportedFetchPolicyError`).
+ * @param options.shouldTrack - Optional filter; defaults to skipping user
+ * rejections (`UserRejectedRequestError` or any error with the `4001` JSON-RPC
+ * code, e.g. a `withFailurePhase`-tagged rejection) and errors a fetch policy
+ * already reported (see `isReportedFetchPolicyError`).
  * @returns A function that reports errors to Sentry when {@link ShouldTrackErrorFn} allows it.
  */
 export function createTrackError<TProvider extends TrackErrorCapableProvider>({

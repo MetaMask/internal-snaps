@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, which is the value the shared transaction events declare and the one the EVM clients send ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 - Report `source` and `referrer` on transaction and security events, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 
+### Fixed
+
+- Skip user rejections from `snap_trackError` reporting even when they are tagged with `withFailurePhase`, which wraps them in a generic `SnapError` ([#812](https://github.com/MetaMask/internal-snaps/pull/812))
+  - The default filter of `createTrackError` now also skips any error whose JSON-RPC error code is `4001`, not just `UserRejectedRequestError` instances
+
 ## [3.4.0]
 
 ### Added
