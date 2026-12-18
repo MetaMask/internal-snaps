@@ -41,7 +41,7 @@ import {
   SnapError,
   UserRejectedRequestError,
 } from '@metamask/snaps-sdk';
-import { array, assert, is } from '@metamask/superstruct';
+import { array, assert, is, StructError } from '@metamask/superstruct';
 import type { CaipChainId } from '@metamask/utils';
 import type { Signature } from '@solana/kit';
 import { address as asAddress, getAddressDecoder } from '@solana/kit';
@@ -603,6 +603,10 @@ export class SolanaKeyring implements KeyringSnapRpc {
    * transaction. A rejection is rethrown with its original 4001 code and
    * message, tagged as a confirmation failure.
    *
+   * The confirmation handlers validate the request payload once more before
+   * showing the dialog; such a struct failure means a malformed payload, so it
+   * is tagged with the validation phase instead.
+   *
    * @param request - The validated keyring request.
    * @param account - The account the request targets.
    * @returns The confirmation context, carrying the security verdict the user
@@ -622,6 +626,10 @@ export class SolanaKeyring implements KeyringSnapRpc {
 
       return context;
     } catch (error) {
+      if (error instanceof StructError) {
+        throw tagFailurePhase(error, FailurePhase.Validation);
+      }
+
       throw tagFailurePhase(error, FailurePhase.Confirmation);
     }
   }

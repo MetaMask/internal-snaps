@@ -11,6 +11,7 @@ import {
 import type { IStateManager } from '@metamask/snap-networks-utils';
 import { InvalidParamsError, SnapError } from '@metamask/snaps-sdk';
 import type { CaipAssetType, JsonRpcRequest } from '@metamask/snaps-sdk';
+import { assert, object, string } from '@metamask/superstruct';
 import { signature } from '@solana/kit';
 import bs58 from 'bs58';
 import type { Mocked } from 'vitest';
@@ -752,6 +753,37 @@ describe('SolanaKeyring', () => {
       await expect(keyring.submitRequest(request)).rejects.toMatchObject({
         message: 'Confirmation failed',
         data: { failurePhase: FailurePhase.Confirmation },
+      });
+    });
+
+    it('tags malformed payloads reaching the confirmation stage as validation failures', async () => {
+      vi.spyOn(
+        mockConfirmationHandler,
+        'handleKeyringRequest',
+      ).mockImplementation(async () => {
+        // The confirmation handlers validate the payload once more before
+        // showing the dialog; simulate that validation failing.
+        assert({}, object({ transaction: string() }));
+        throw new Error('Expected the payload validation to fail');
+      });
+
+      const request: KeyringRequest = {
+        account: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+        id: crypto.randomUUID(),
+        request: {
+          method: SolMethod.SignMessage,
+          params: {
+            account: { address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address },
+            message: 'SGVsbG8sIHdvcmxkIQ==', // "Hello, world!" in base64
+          },
+        },
+        scope: Network.Devnet,
+        origin: 'https://metamask.io',
+      };
+
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message: expect.stringContaining('transaction'),
+        data: { failurePhase: FailurePhase.Validation },
       });
     });
 
