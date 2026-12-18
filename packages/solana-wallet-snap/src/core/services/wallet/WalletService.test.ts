@@ -352,6 +352,25 @@ describe('WalletService', () => {
             'https://metamask.io',
           );
         });
+
+        it('tags signing failures with the snap RPC phase', async () => {
+          vi.spyOn(
+            mockSigner,
+            'partiallySignBase64String',
+          ).mockRejectedValueOnce(new Error('Signing failed'));
+
+          await expect(
+            service.signTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              origin,
+            ),
+          ).rejects.toMatchObject({
+            message: 'Signing failed',
+            data: { failurePhase: 'snap_rpc' },
+          });
+        });
       });
 
       describe(`Scenario ${name}: signAndSendTransaction`, () => {
@@ -365,6 +384,46 @@ describe('WalletService', () => {
 
           expect(result).toStrictEqual({
             signature,
+          });
+        });
+
+        it('tags signing failures with the snap RPC phase', async () => {
+          vi.spyOn(
+            mockSigner,
+            'partiallySignBase64String',
+          ).mockRejectedValueOnce(new Error('Signing failed'));
+
+          await expect(
+            service.signAndSendTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              'https://metamask.io',
+            ),
+          ).rejects.toMatchObject({
+            message: 'Signing failed',
+            data: { failurePhase: 'snap_rpc' },
+          });
+        });
+
+        it('tags broadcast failures with the broadcast phase', async () => {
+          vi.spyOn(mockConnection, 'getRpc').mockReturnValue({
+            ...mockConnection.getRpc(scope),
+            sendTransaction: vi.fn().mockReturnValue({
+              send: vi.fn().mockRejectedValue(new Error('Broadcast failed')),
+            }),
+          });
+
+          await expect(
+            service.signAndSendTransaction(
+              fromAccount,
+              transactionMessageBase64Encoded,
+              scope,
+              'https://metamask.io',
+            ),
+          ).rejects.toMatchObject({
+            message: 'Broadcast failed',
+            data: { failurePhase: 'broadcast' },
           });
         });
 

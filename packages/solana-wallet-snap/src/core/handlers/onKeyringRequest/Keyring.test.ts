@@ -3,8 +3,10 @@ import type { KeyringRequest } from '@metamask/keyring-api';
 import { AccountCreationType, SolMethod } from '@metamask/keyring-api';
 import * as KeyringSnapSdk from '@metamask/keyring-snap-sdk';
 import {
+  FailurePhase,
   InMemoryState,
   asStrictKeyringAccount,
+  withFailurePhase,
 } from '@metamask/snap-networks-utils';
 import type { IStateManager } from '@metamask/snap-networks-utils';
 import { InvalidParamsError, SnapError } from '@metamask/snaps-sdk';
@@ -533,9 +535,10 @@ describe('SolanaKeyring', () => {
           scope: Network.Localnet,
           origin: 'https://metamask.io',
         }),
-      ).rejects.toThrow(
-        `Method "${SolMethod.SignAndSendTransaction}" is not allowed for this account`,
-      );
+      ).rejects.toMatchObject({
+        message: `Method "${SolMethod.SignAndSendTransaction}" is not allowed for this account`,
+        data: { failurePhase: FailurePhase.Validation },
+      });
     });
 
     it('throws an error if the account does not have the scope', async () => {
@@ -563,9 +566,10 @@ describe('SolanaKeyring', () => {
           scope: Network.Devnet,
           origin: 'https://metamask.io',
         }),
-      ).rejects.toThrow(
-        `Scope "${Network.Devnet}" is not allowed for this account`,
-      );
+      ).rejects.toMatchObject({
+        message: `Scope "${Network.Devnet}" is not allowed for this account`,
+        data: { failurePhase: FailurePhase.Validation },
+      });
     });
 
     it('throws an error if the scope does not match the request', async () => {
@@ -586,9 +590,10 @@ describe('SolanaKeyring', () => {
           scope: Network.Mainnet,
           origin: 'https://metamask.io',
         }),
-      ).rejects.toThrow(
-        `Scope "${Network.Mainnet}" does not match "${Network.Devnet}" in request.params`,
-      );
+      ).rejects.toMatchObject({
+        message: `Scope "${Network.Mainnet}" does not match "${Network.Devnet}" in request.params`,
+        data: { failurePhase: FailurePhase.Validation },
+      });
     });
 
     it('rejects when account address in request does not match signing account', async () => {
@@ -613,9 +618,11 @@ describe('SolanaKeyring', () => {
         'handleKeyringRequest',
       ).mockResolvedValue({ confirmed: true });
 
-      await expect(keyring.submitRequest(request)).rejects.toThrow(
-        'The requested account and/or method has not been authorized by the user.',
-      );
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message:
+          'The requested account and/or method has not been authorized by the user.',
+        data: { failurePhase: FailurePhase.Validation },
+      });
     });
 
     it('calls the confirmation handler, and calls the wallet service if confirmed', async () => {
@@ -681,9 +688,104 @@ describe('SolanaKeyring', () => {
         origin: 'https://metamask.io',
       };
 
-      await expect(keyring.submitRequest(request)).rejects.toThrow(
-        'User rejected the request.',
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message: 'User rejected the request.',
+        code: 4001,
+        data: { failurePhase: FailurePhase.Confirmation },
+      });
+    });
+
+    it('tags malformed requests as validation failures', async () => {
+      const caught = await keyring
+        .submitRequest({
+          id: 'not-a-keyring-request',
+        } as unknown as KeyringRequest)
+        .catch((error: unknown) => error);
+
+      expect(caught).toBeInstanceOf(SnapError);
+      expect(caught).toMatchObject({
+        data: { failurePhase: FailurePhase.Validation },
+      });
+    });
+
+    it('tags unknown accounts as validation failures', async () => {
+      const request: KeyringRequest = {
+        account: NON_EXISTENT_ACCOUNT_ID,
+        id: crypto.randomUUID(),
+        request: {
+          method: SolMethod.SignMessage,
+          params: {
+            account: { address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address },
+            message: 'SGVsbG8sIHdvcmxkIQ==', // "Hello, world!" in base64
+          },
+        },
+        scope: Network.Devnet,
+        origin: 'https://metamask.io',
+      };
+
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message: `Account "${NON_EXISTENT_ACCOUNT_ID}" not found`,
+        data: { failurePhase: FailurePhase.Validation },
+      });
+    });
+
+    it('tags confirmation failures with the confirmation phase', async () => {
+      vi.spyOn(
+        mockConfirmationHandler,
+        'handleKeyringRequest',
+      ).mockRejectedValue(new Error('Confirmation failed'));
+
+      const request: KeyringRequest = {
+        account: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+        id: crypto.randomUUID(),
+        request: {
+          method: SolMethod.SignMessage,
+          params: {
+            account: { address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address },
+            message: 'SGVsbG8sIHdvcmxkIQ==', // "Hello, world!" in base64
+          },
+        },
+        scope: Network.Devnet,
+        origin: 'https://metamask.io',
+      };
+
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message: 'Confirmation failed',
+        data: { failurePhase: FailurePhase.Confirmation },
+      });
+    });
+
+    it('keeps the failure phase already tagged by the wallet service', async () => {
+      vi.spyOn(mockState, 'getKey').mockResolvedValueOnce(
+        MOCK_SOLANA_KEYRING_ACCOUNT_0,
       );
+      vi.spyOn(
+        mockConfirmationHandler,
+        'handleKeyringRequest',
+      ).mockResolvedValue({ confirmed: true });
+      vi.spyOn(mockWalletService, 'signAndSendTransaction').mockRejectedValue(
+        withFailurePhase(new Error('Broadcast failed'), FailurePhase.Broadcast),
+      );
+
+      const request: KeyringRequest = {
+        account: MOCK_SOLANA_KEYRING_ACCOUNT_0.id,
+        id: crypto.randomUUID(),
+        request: {
+          method: SolMethod.SignAndSendTransaction,
+          params: {
+            account: { address: MOCK_SOLANA_KEYRING_ACCOUNT_0.address },
+            transaction: 'SGVsbG8sIHdvcmxkIQ==', // "Hello, world!" in base64
+            scope: Network.Devnet,
+          },
+        },
+        scope: Network.Devnet,
+        origin: 'https://metamask.io',
+      };
+
+      await expect(keyring.submitRequest(request)).rejects.toMatchObject({
+        message: 'Broadcast failed',
+        data: { failurePhase: FailurePhase.Broadcast },
+      });
     });
   });
 
