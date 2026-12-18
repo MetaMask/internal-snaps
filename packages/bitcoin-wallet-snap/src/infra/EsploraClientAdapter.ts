@@ -17,7 +17,7 @@ import type {
   Logger,
 } from '@metamask/snap-networks-utils';
 
-import { ExternalServiceError } from '../entities';
+import { BroadcastError, ExternalServiceError } from '../entities';
 import type {
   BitcoinAccount,
   ChainConfig,
@@ -228,7 +228,7 @@ export class EsploraClientAdapter implements BlockchainClient {
         toFetchPolicyError,
       );
     } catch (error) {
-      throw new ExternalServiceError(
+      throw new BroadcastError(
         `Failed to broadcast transaction`,
         { network, txid: transaction.compute_txid().toString() },
         error,
