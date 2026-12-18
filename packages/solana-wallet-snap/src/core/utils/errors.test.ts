@@ -1,4 +1,8 @@
-import { BrokenCircuitError } from '@metamask/snap-networks-utils';
+import {
+  BrokenCircuitError,
+  FailurePhase,
+  withFailurePhase,
+} from '@metamask/snap-networks-utils';
 import { SnapError, UserRejectedRequestError } from '@metamask/snaps-sdk';
 
 import { trackError, withCatchAndThrowSnapError } from './errors';
@@ -108,6 +112,32 @@ describe('errors', () => {
       );
 
       expect(mockSnapRequest).toHaveBeenCalledTimes(1);
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not track a tagged user rejection and rethrows it unchanged', async () => {
+      const { mockLogger, mockSnapRequest } = setupTest();
+
+      // `withFailurePhase` returns a generic `SnapError`, so a tagged
+      // rejection is no longer an `instanceof UserRejectedRequestError`.
+      const taggedRejection = withFailurePhase(
+        new UserRejectedRequestError(),
+        FailurePhase.Confirmation,
+      );
+      expect(taggedRejection).not.toBeInstanceOf(UserRejectedRequestError);
+      expect(taggedRejection.code).toBe(4001);
+
+      expect(await trackError(taggedRejection)).toBeUndefined();
+      expect(mockSnapRequest).not.toHaveBeenCalled();
+
+      const mockFn = vi.fn().mockRejectedValue(taggedRejection);
+
+      await expect(withCatchAndThrowSnapError(mockFn)).rejects.toMatchObject({
+        code: 4001,
+        message: 'User rejected the request.',
+        data: { failurePhase: FailurePhase.Confirmation },
+      });
+      expect(mockSnapRequest).not.toHaveBeenCalled();
       expect(mockLogger.error).toHaveBeenCalledTimes(1);
     });
   });
