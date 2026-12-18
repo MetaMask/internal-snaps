@@ -136,8 +136,13 @@ export class WalletService {
         );
       }
 
-      // Invalid parameters
-      if (code === -32602 || message?.includes('Invalid')) {
+      // Invalid parameters: an explicit code wins over the message
+      // heuristic, so a coded error whose message merely contains "Invalid"
+      // keeps its own classification.
+      if (
+        code === -32602 ||
+        (code === undefined && message?.includes('Invalid'))
+      ) {
         throw withFailurePhase(
           new SnapError(
             {
@@ -306,7 +311,10 @@ export class WalletService {
         message?.includes('invalid')
       ) {
         throw new SnapError(
-          `Invalid transaction format: ${message}`,
+          {
+            code: TronMultichainErrors.InvalidParams.code,
+            message: `Invalid transaction format: ${message}`,
+          },
           TronMultichainErrors.InvalidTransaction,
         );
       }

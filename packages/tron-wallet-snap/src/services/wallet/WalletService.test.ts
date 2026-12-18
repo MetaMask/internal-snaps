@@ -408,6 +408,72 @@ describe('WalletService', () => {
       });
     });
 
+    it('keeps an explicit non-parameter code even when its message contains Invalid', async () => {
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        Object.assign(new Error('Invalid response from node'), {
+          code: -32000,
+        }),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      // The explicit code rules out the "Invalid" message heuristic: this
+      // stays an unknown signing failure.
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.UnknownError.code,
+      );
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.UnknownError.code,
+        message: TronMultichainErrors.UnknownError.message,
+        failurePhase: 'snap_rpc',
+      });
+    });
+
+    it('classifies an uncoded invalid error as invalid parameters', async () => {
+      vi.mocked(mockTronWeb.trx.sign).mockRejectedValue(
+        new Error('Invalid signature payload'),
+      );
+
+      const error = await getRejection(
+        walletService.handleKeyringRequest({
+          account: mockAccount,
+          scope: Network.Mainnet,
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: TEST_ADDRESS,
+            transaction: {
+              rawDataHex: toHex('transaction-data'),
+              type: 'TransferContract',
+            },
+          },
+        }),
+      );
+
+      // Without an explicit code, the "Invalid" message heuristic still
+      // applies.
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.InvalidParams.code,
+      );
+      expect((error as SnapError).data).toStrictEqual({
+        code: TronMultichainErrors.InvalidParams.code,
+        message: TronMultichainErrors.InvalidParams.message,
+        failurePhase: 'validation',
+      });
+    });
+
     it('tags invalid transaction payloads with the validation phase', async () => {
       mockDeserializeTransaction.mockImplementation(() => {
         throw new Error('Failed to deserialize transaction');
@@ -651,7 +717,7 @@ describe('WalletService', () => {
         throw new Error('Failed to deserialize transaction');
       });
 
-      await expect(
+      const error = await getRejection(
         walletService.signTransaction({
           account: mockAccount,
           scope: Network.Mainnet,
@@ -663,7 +729,17 @@ describe('WalletService', () => {
             },
           },
         }),
-      ).rejects.toThrow('Failed to deserialize transaction');
+      );
+
+      // The format error carries the standard invalid-parameters code
+      // instead of SnapError's generic default.
+      expect(error).toBeInstanceOf(SnapError);
+      expect((error as SnapError).message).toContain(
+        'Invalid transaction format',
+      );
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.InvalidParams.code,
+      );
     });
 
     it('throws error for invalid params', async () => {
