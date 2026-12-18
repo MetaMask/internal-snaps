@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `failurePhase` to the error data of the `signPsbt`, `sendTransfer`, and `broadcastPsbt` keyring methods, so clients can classify dApp transaction failures without parsing the error message: `validation` for request validation, `confirmation` for a rejected confirmation, `broadcast` for broadcast failures, and `snap_rpc` for other failures inside the snap ([#809](https://github.com/MetaMask/internal-snaps/pull/809))
+
 ### Changed
 
 - The "Transaction Finalized" event reports its terminal status as `status` instead of `transaction_status`, matching the EVM clients and the value the shared transaction events declare ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 - A plain transfer is reported as `transaction_type: 'simpleSend'` instead of `send`, the value the shared transaction events declare ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 - Report `source` and `referrer` on every tracked event, following the EVM clients: `source` is `user` when MetaMask or a background job started the transaction and `dapp` when a dapp requested it, and `referrer` carries the origin ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- Rejecting the confirmation of `signPsbt` or `sendTransfer` now throws a `UserRejectedRequestError` (code `4001`) instead of an internal error, the value EIP-1193 providers declare for a rejected request ([#809](https://github.com/MetaMask/internal-snaps/pull/809))
 
 ### Removed
 
@@ -20,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `getMaxSendableAmount` returns the whole spendable balance when the network fee cannot be covered, instead of `0` ([#797](https://github.com/MetaMask/internal-snaps/pull/797))
+- The handler fallback no longer re-wraps an error that is already a `SnapError`, which dropped its code and data; such errors now reach the caller unchanged ([#809](https://github.com/MetaMask/internal-snaps/pull/809))
 
 ## [3.5.0]
 
