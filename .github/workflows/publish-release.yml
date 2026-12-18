@@ -55,7 +55,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: read
-    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@03caac3b1a7110ecce4f99d01174283b072ea022 # v8.1.0
+    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@70593c969a8d07fd60e0eeb0a19cb847824110b1 # v8.2.0
     with:
       build-command: yarn build
       build-patterns: packages/*/dist
