@@ -38,7 +38,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: MetaMask/github-tools/.github/workflows/publish-preview-oidc.yml@f861bb53864956de87293e4bfeacfdef26226626 # v1.31.1
+    uses: MetaMask/github-tools/.github/workflows/publish-preview-oidc.yml@6cd5284f9298e948e534eb7432fce11bcf42bd8e # v1.32.0
     with:
       pull-request: ${{ fromJSON(inputs.pull-request || '0') }}
       branch: ${{ inputs.branch }}
