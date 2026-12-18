@@ -260,6 +260,7 @@ describe('WalletService', () => {
         }),
       );
 
+      expect((error as SnapError).code).toBe(4001);
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UserRejected.code,
         message: TronMultichainErrors.UserRejected.message,
@@ -293,6 +294,8 @@ describe('WalletService', () => {
       expect((error as SnapError).message).toBe(
         TronMultichainErrors.UserRejected.message,
       );
+      // The surfaced rejection carries the canonical EIP-1193 code.
+      expect((error as SnapError).code).toBe(4001);
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UserRejected.code,
         message: TronMultichainErrors.UserRejected.message,
@@ -326,6 +329,9 @@ describe('WalletService', () => {
       expect((error as SnapError).message).toBe(
         'Expected a value of type string',
       );
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.InvalidParams.code,
+      );
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.InvalidParams.code,
         message: TronMultichainErrors.InvalidParams.message,
@@ -357,6 +363,9 @@ describe('WalletService', () => {
       expect((error as SnapError).message).toContain(
         'Invalid transaction format',
       );
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.InvalidParams.code,
+      );
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.InvalidParams.code,
         message: TronMultichainErrors.InvalidParams.message,
@@ -386,6 +395,9 @@ describe('WalletService', () => {
 
       expect(error).toBeInstanceOf(SnapError);
       expect((error as SnapError).message).toBe('Sign failed');
+      expect((error as SnapError).code).toBe(
+        TronMultichainErrors.UnknownError.code,
+      );
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UnknownError.code,
         message: TronMultichainErrors.UnknownError.message,

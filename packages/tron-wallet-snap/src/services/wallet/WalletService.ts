@@ -120,7 +120,10 @@ export class WalletService {
       if (code === 4001 || code === 4100 || message?.includes('rejected')) {
         throw withFailurePhase(
           new SnapError(
-            TronMultichainErrors.UserRejected.message,
+            {
+              code: 4001,
+              message: TronMultichainErrors.UserRejected.message,
+            },
             TronMultichainErrors.UserRejected,
           ),
           FailurePhase.Confirmation,
@@ -131,7 +134,10 @@ export class WalletService {
       if (code === -32602 || message?.includes('Invalid')) {
         throw withFailurePhase(
           new SnapError(
-            message ?? TronMultichainErrors.InvalidParams.message,
+            {
+              code: TronMultichainErrors.InvalidParams.code,
+              message: message ?? TronMultichainErrors.InvalidParams.message,
+            },
             TronMultichainErrors.InvalidParams,
           ),
           FailurePhase.Validation,
@@ -141,7 +147,10 @@ export class WalletService {
       // Unknown error
       throw withFailurePhase(
         new SnapError(
-          message ?? TronMultichainErrors.UnknownError.message,
+          {
+            code: TronMultichainErrors.UnknownError.code,
+            message: message ?? TronMultichainErrors.UnknownError.message,
+          },
           TronMultichainErrors.UnknownError,
         ),
         FailurePhase.SnapRpc,
