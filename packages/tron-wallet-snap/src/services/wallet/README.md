@@ -35,10 +35,17 @@ Main entry point that routes requests to the appropriate signing method.
 
 **Error Codes:**
 
-- `4001` - Invalid parameters
+- `-32602` - Invalid parameters
 - `4002` - Invalid transaction format
 - `4100` - User rejected the request
 - `5000` - Unknown error
+
+Every error this service throws is a `SnapError` whose `data` also carries a
+`failurePhase` (`validation`, `confirmation` or `snap_rpc`) — including its
+user-rejection branch, which tags `confirmation` — so clients can classify
+dApp transaction failures without parsing the message. Only the
+declined-confirmation `UserRejectedRequestError` thrown by `KeyringHandler`
+carries no `failurePhase`: clients classify it from its `4001` code alone.
 
 ### `signMessage()`
 
@@ -112,12 +119,12 @@ const result = await walletService.signTransaction({
 
 The service implements comprehensive error handling:
 
-1. **Validation Errors** (4001): Thrown when parameters don't match expected schemas
+1. **Validation Errors** (-32602): Thrown when parameters don't match expected schemas
 2. **Transaction Format Errors** (4002): Thrown when transaction deserialization fails
 3. **User Rejection** (4100): Thrown when user denies the signing request
 4. **Unknown Errors** (5000): Catch-all for unexpected errors
 
-All errors are wrapped in `SnapError` with appropriate error codes for consistent error handling.
+All errors are wrapped in `SnapError` with appropriate error codes for consistent error handling, and tagged with the dApp transaction phase in which they occurred (`failurePhase` in the error's `data`: `validation`, `confirmation` or `snap_rpc`).
 
 ## Testing
 

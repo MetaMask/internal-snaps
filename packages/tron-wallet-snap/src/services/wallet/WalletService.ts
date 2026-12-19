@@ -1,5 +1,6 @@
 import { sha256 } from '@metamask/cryptography/sha';
 import type { ResolvedAccountAddress } from '@metamask/keyring-api';
+import { FailurePhase, withFailurePhase } from '@metamask/snap-networks-utils';
 import type { Logger } from '@metamask/snap-networks-utils';
 import { SnapError } from '@metamask/snaps-sdk';
 import type { Json, JsonRpcRequest } from '@metamask/snaps-sdk';
@@ -114,26 +115,59 @@ export class WalletService {
 
       const { code, message } = getErrorCodeAndMessage(error);
 
-      // User rejected the request
-      if (code === 4100 || message?.includes('rejected')) {
-        throw new SnapError(
-          TronMultichainErrors.UserRejected.message,
-          TronMultichainErrors.UserRejected,
+      // Explicit codes are checked before message heuristics, so an error
+      // that already says what it is (e.g. `-32602` with a message that
+      // mentions "rejected") is never reclassified by its message.
+
+      // User rejected the request. Only an explicit rejection code counts:
+      // a message that merely mentions "rejected" can come from a network or
+      // node error, and the client classifies code 4001 as a user rejection
+      // before it reads `data.failurePhase`.
+      if (code === 4001 || code === 4100) {
+        throw withFailurePhase(
+          new SnapError(
+            {
+              code: 4001,
+              message: TronMultichainErrors.UserRejected.message,
+            },
+            TronMultichainErrors.UserRejected,
+          ),
+          FailurePhase.Confirmation,
         );
       }
 
-      // Invalid parameters
-      if (code === 4001 || message?.includes('Invalid')) {
-        throw new SnapError(
-          message ?? TronMultichainErrors.InvalidParams.message,
-          TronMultichainErrors.InvalidParams,
+      // Invalid parameters: an explicit code wins over the message
+      // heuristic, so a coded error whose message merely contains "Invalid"
+      // keeps its own classification.
+      if (
+        code === -32602 ||
+        (code === undefined && message?.includes('Invalid'))
+      ) {
+        throw withFailurePhase(
+          new SnapError(
+            {
+              code: TronMultichainErrors.InvalidParams.code,
+              message: message ?? TronMultichainErrors.InvalidParams.message,
+            },
+            TronMultichainErrors.InvalidParams,
+          ),
+          FailurePhase.Validation,
         );
       }
 
-      // Unknown error
-      throw new SnapError(
-        message ?? TronMultichainErrors.UnknownError.message,
-        TronMultichainErrors.UnknownError,
+      // Unknown error: surface the generic JSON-RPC internal-error code at
+      // the top level. Some clients treat a top-level 5000 as a user
+      // rejection, which would turn generic signing failures into rejection
+      // toasts; the UnknownError descriptor's 5000 stays in `data`.
+      throw withFailurePhase(
+        new SnapError(
+          {
+            code: -32603,
+            message: message ?? TronMultichainErrors.UnknownError.message,
+          },
+          TronMultichainErrors.UnknownError,
+        ),
+        FailurePhase.SnapRpc,
       );
     }
   }
@@ -271,16 +305,22 @@ export class WalletService {
     } catch (error: unknown) {
       this.#logger.error({ error }, 'Error signing transaction');
 
-      const { message } = getErrorCodeAndMessage(error);
+      const { code, message } = getErrorCodeAndMessage(error);
 
-      // Check if it's a transaction format error
+      // Check if it's a transaction format error. Only uncoded errors go
+      // through the message heuristic: an explicit code already says what
+      // the error is, and the handler boundary classifies it.
       if (
-        message?.includes('deserialize') ||
-        message?.includes('parse') ||
-        message?.includes('invalid')
+        code === undefined &&
+        (message?.includes('deserialize') ||
+          message?.includes('parse') ||
+          message?.includes('invalid'))
       ) {
         throw new SnapError(
-          `Invalid transaction format: ${message}`,
+          {
+            code: TronMultichainErrors.InvalidParams.code,
+            message: `Invalid transaction format: ${message}`,
+          },
           TronMultichainErrors.InvalidTransaction,
         );
       }

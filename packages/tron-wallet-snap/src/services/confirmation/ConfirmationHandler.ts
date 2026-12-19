@@ -1,6 +1,10 @@
 import type { Asset } from '@metamask/assets-controller';
 import { TransactionType } from '@metamask/keyring-api';
-import { DEFAULT_METAMASK_ORIGIN } from '@metamask/snap-networks-utils';
+import {
+  DEFAULT_METAMASK_ORIGIN,
+  FailurePhase,
+  withFailurePhase,
+} from '@metamask/snap-networks-utils';
 import type {
   AnalyticsService,
   ExtendedKeyringAccount,
@@ -9,7 +13,7 @@ import type {
 } from '@metamask/snap-networks-utils';
 import { InternalError } from '@metamask/snaps-sdk';
 import { assert } from '@metamask/superstruct';
-import type { Types as TronwebTypes } from 'tronweb';
+import type { TronWeb, Types as TronwebTypes } from 'tronweb';
 
 import type { SnapClient } from '../../clients/snap/SnapClient';
 import type { TronWebFactory } from '../../clients/tronweb/TronWebFactory';
@@ -115,6 +119,34 @@ export class ConfirmationHandler {
     return result === true;
   }
 
+  /**
+   * Deserializes the dApp's transaction payload and checks its structure.
+   *
+   * Failures are tagged with the validation phase: a malformed payload is the
+   * dApp's mistake, even though the check runs while the confirmation dialog
+   * is being prepared.
+   *
+   * @param tronWeb - The TronWeb client to deserialize the payload with.
+   * @param type - The contract type of the serialized transaction.
+   * @param rawDataHex - The hex-encoded transaction payload.
+   * @returns The deserialized transaction raw data.
+   */
+  #decodeTransactionPayload(
+    tronWeb: TronWeb,
+    type: string,
+    rawDataHex: string,
+  ): TronwebTypes.Transaction['raw_data'] {
+    try {
+      // Rebuild the transaction from hex (same logic as clientRequest handler)
+      const rawData: unknown =
+        tronWeb.utils.deserializeTx.deserializeTransaction(type, rawDataHex);
+      assertTransactionStructure(rawData);
+      return rawData;
+    } catch (error) {
+      throw withFailurePhase(error, FailurePhase.Validation);
+    }
+  }
+
   async #handleSignTransactionRequest(
     request: TronWalletKeyringRequest,
     account: ExtendedKeyringAccount,
@@ -133,12 +165,7 @@ export class ConfirmationHandler {
     // Create a TronWeb instance for transaction deserialization
     const tronWeb = this.#tronWebFactory.createClient(scope);
 
-    // Rebuild the transaction from hex (same logic as clientRequest handler)
-    const rawData: unknown = tronWeb.utils.deserializeTx.deserializeTransaction(
-      type,
-      rawDataHex,
-    );
-    assertTransactionStructure(rawData);
+    const rawData = this.#decodeTransactionPayload(tronWeb, type, rawDataHex);
 
     const trackingProperties = {
       origin: request.origin,

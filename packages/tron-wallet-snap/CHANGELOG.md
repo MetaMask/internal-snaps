@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Tag dApp transaction failures in the `signTransaction` path with the phase in which they occurred, as `failurePhase` in the error's `data`: `validation` for request, parameter, scope and method checks and malformed transaction payloads, `confirmation` for confirmation-stage failures, and `snap_rpc` for signing failures. Clients can use it to classify `Dapp Transaction Failed` errors without parsing the message ([#811](https://github.com/MetaMask/internal-snaps/pull/811))
+
 ### Changed
 
 - **BREAKING:** Remove the Snap's local asset state, asset synchronization and special-asset derivation. Asset reads now go through the AssetsController, and the send, fee and staking flows read their balances on demand. Bandwidth, energy and staking positions are no longer exposed as Snap-owned assets: `getAccountAssets` no longer returns them, and `getAccountBalances` reports them as `metadata` on the native TRX balance, matching the Accounts API and AssetsController shape ([#737](https://github.com/MetaMask/internal-snaps/pull/737), [#780](https://github.com/MetaMask/internal-snaps/pull/780))
 
 ### Fixed
 
+- Report invalid method parameters with the standard JSON-RPC `Invalid Params` code `-32602` instead of `4001`, which is the EIP-1193 "user rejected request" code and made validation failures classify as user rejections ([#811](https://github.com/MetaMask/internal-snaps/pull/811))
 - Report "Security Scan Completed" only when a security validation was requested, so a simulation-only `scanTransaction` call is no longer counted as a security scan ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
 
 ## [4.6.1]

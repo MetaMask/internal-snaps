@@ -6,6 +6,7 @@ import type {
   ExtendedKeyringAccount,
   IStateManager,
 } from '@metamask/snap-networks-utils';
+import { SnapError } from '@metamask/snaps-sdk';
 import type { Types as TronwebTypes } from 'tronweb';
 import type { Mocked, Mock } from 'vitest';
 
@@ -46,6 +47,22 @@ let mockRenderConfirmSignTransaction!: Mock;
 let mockRenderConfirmTransactionRequest!: Mock;
 
 const TEST_ACCOUNT_ID = '550e8400-e29b-41d4-a716-446655440000';
+
+/**
+ * Awaits a promise that is expected to reject, and returns the rejection
+ * reason so tests can inspect the error's code and data.
+ *
+ * @param promise - The promise expected to reject.
+ * @returns The rejection reason.
+ */
+async function getRejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('Expected the promise to reject.');
+}
 
 const mockAccount: ExtendedKeyringAccount = {
   id: TEST_ACCOUNT_ID,
@@ -721,6 +738,32 @@ describe('ConfirmationHandler', () => {
           mockAccount,
           rawData,
         );
+      });
+    });
+
+    it('tags malformed serialized payloads with the validation phase', async () => {
+      await withConfirmationHandler(async ({ handler, mockTronWeb }) => {
+        mockTronWeb.utils.deserializeTx.deserializeTransaction.mockImplementation(
+          () => {
+            throw new Error('Failed to deserialize transaction');
+          },
+        );
+
+        const error = await getRejection(
+          handler.handleKeyringRequest({
+            request,
+            account: mockAccount,
+          }),
+        );
+
+        expect(error).toBeInstanceOf(SnapError);
+        expect((error as SnapError).message).toBe(
+          'Failed to deserialize transaction',
+        );
+        expect((error as SnapError).data).toStrictEqual({
+          failurePhase: 'validation',
+        });
+        expect(mockRenderConfirmSignTransaction).not.toHaveBeenCalled();
       });
     });
 
