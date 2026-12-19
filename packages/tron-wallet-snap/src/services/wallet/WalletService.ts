@@ -155,11 +155,14 @@ export class WalletService {
         );
       }
 
-      // Unknown error
+      // Unknown error: surface the generic JSON-RPC internal-error code at
+      // the top level. Some clients treat a top-level 5000 as a user
+      // rejection, which would turn generic signing failures into rejection
+      // toasts; the UnknownError descriptor's 5000 stays in `data`.
       throw withFailurePhase(
         new SnapError(
           {
-            code: TronMultichainErrors.UnknownError.code,
+            code: -32603,
             message: message ?? TronMultichainErrors.UnknownError.message,
           },
           TronMultichainErrors.UnknownError,

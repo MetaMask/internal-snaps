@@ -398,9 +398,10 @@ describe('WalletService', () => {
 
       // A message that merely mentions "rejected" is not a user rejection:
       // it stays an unknown signing failure instead of surfacing as 4001.
-      expect((error as SnapError).code).toBe(
-        TronMultichainErrors.UnknownError.code,
-      );
+      // The top-level code is the generic JSON-RPC internal-error code:
+      // some clients treat a top-level 5000 as a user rejection, while the
+      // UnknownError descriptor's 5000 stays in `data`.
+      expect((error as SnapError).code).toBe(-32603);
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UnknownError.code,
         message: TronMultichainErrors.UnknownError.message,
@@ -432,9 +433,10 @@ describe('WalletService', () => {
 
       // The explicit code rules out the "Invalid" message heuristic: this
       // stays an unknown signing failure.
-      expect((error as SnapError).code).toBe(
-        TronMultichainErrors.UnknownError.code,
-      );
+      // The top-level code is the generic JSON-RPC internal-error code:
+      // some clients treat a top-level 5000 as a user rejection, while the
+      // UnknownError descriptor's 5000 stays in `data`.
+      expect((error as SnapError).code).toBe(-32603);
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UnknownError.code,
         message: TronMultichainErrors.UnknownError.message,
@@ -499,9 +501,10 @@ describe('WalletService', () => {
       // The explicit code rules out the format-message heuristic inside
       // signTransaction, so the error reaches the boundary untouched and
       // stays an unknown signing failure.
-      expect((error as SnapError).code).toBe(
-        TronMultichainErrors.UnknownError.code,
-      );
+      // The top-level code is the generic JSON-RPC internal-error code:
+      // some clients treat a top-level 5000 as a user rejection, while the
+      // UnknownError descriptor's 5000 stays in `data`.
+      expect((error as SnapError).code).toBe(-32603);
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UnknownError.code,
         message: TronMultichainErrors.UnknownError.message,
@@ -597,9 +600,10 @@ describe('WalletService', () => {
 
       expect(error).toBeInstanceOf(SnapError);
       expect((error as SnapError).message).toBe('Sign failed');
-      expect((error as SnapError).code).toBe(
-        TronMultichainErrors.UnknownError.code,
-      );
+      // The top-level code is the generic JSON-RPC internal-error code:
+      // some clients treat a top-level 5000 as a user rejection, while the
+      // UnknownError descriptor's 5000 stays in `data`.
+      expect((error as SnapError).code).toBe(-32603);
       expect((error as SnapError).data).toStrictEqual({
         code: TronMultichainErrors.UnknownError.code,
         message: TronMultichainErrors.UnknownError.message,
