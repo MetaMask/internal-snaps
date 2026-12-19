@@ -70,10 +70,11 @@ export class AssetsService {
     accountId: string,
     assetId: string,
   ): Promise<Asset | null> {
-    const asset = await this.#assetsProvider.getAccountAssetByID(
-      accountId,
-      assetId as Caip19AssetId,
-    );
+    // The singular `AssetsController:getAccountAssetByID` action resolves to
+    // `undefined` when the asset is unknown, which the JSON-RPC engine rejects
+    // ("Response has no error or result"). The batch action returns an object,
+    // so it is safe across the Snap messenger for missing assets.
+    const [asset] = await this.getAccountAssetsByIDs(accountId, [assetId]);
 
     return asset ?? null;
   }

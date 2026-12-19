@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Report "Security Scan Completed" only when a security validation was requested, so a simulation-only `scanTransaction` call is no longer counted as a security scan ([#773](https://github.com/MetaMask/internal-snaps/pull/773))
+- Resolve native asset lookups through the AssetsController batch getter and treat an unresolvable native TRX balance as zero during transaction confirmations, so the confirmation dialog renders on fresh or unfunded accounts instead of failing with "JsonRpcEngine: Response has no error or result"
 
 ## [4.6.1]
 

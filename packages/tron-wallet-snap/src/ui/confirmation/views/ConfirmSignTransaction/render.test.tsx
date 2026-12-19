@@ -1102,4 +1102,43 @@ describe('ConfirmSignTransaction render', () => {
       );
     });
   });
+
+  it('renders the dialog when the native asset cannot be resolved', async () => {
+    await withSnapContext(async ({ mockSnapClient, mockAssetsService }) => {
+      // On fresh, unfunded accounts the native TRX asset is absent from the
+      // AssetsController, and the asset lookup rejects across JSON-RPC. The
+      // dialog must still render, treating the unknown balance as zero.
+      mockAssetsService.getAccountAssetByID.mockRejectedValue(
+        new Error('JsonRpcEngine: Response has no error or result'),
+      );
+
+      const request: TronWalletKeyringRequest = {
+        id: '00000000-0000-4000-8000-000000000013',
+        origin: 'https://example.com',
+        account: mockAccount.id,
+        scope: Network.Mainnet,
+        request: {
+          method: TronMultichainMethod.SignTransaction,
+          params: {
+            address: mockAccount.address,
+            transaction: {
+              rawDataHex: toHex('transaction'),
+              type: 'TransferContract',
+            },
+          },
+        },
+      };
+
+      const mockRawData = buildRawData();
+
+      const outcome = await render(request, mockAccount, mockRawData);
+
+      expect(outcome.result).toBe(true);
+      expect(mockSnapClient.createInterface).toHaveBeenCalledTimes(1);
+      expect(mockSnapClient.createInterface).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ isInsufficientBalance: true }),
+      );
+    });
+  });
 });

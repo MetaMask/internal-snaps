@@ -133,24 +133,27 @@ function createService(): {
 
 describe('AssetsService', () => {
   describe('getAccountAssetByID', () => {
-    it('returns the controller asset unchanged', async () => {
+    it('resolves the asset through the batch getter', async () => {
       const { assetsService, mockAssetsProvider } = createService();
-      mockAssetsProvider.getAccountAssetByID.mockResolvedValue(
-        buildControllerAsset(NATIVE_ASSET_ID, '1.5', {
+      mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({
+        [NATIVE_ASSET_ID]: buildControllerAsset(NATIVE_ASSET_ID, '1.5', {
           symbol: 'TRX',
           decimals: 6,
         }),
-      );
+      });
 
       const asset = await assetsService.getAccountAssetByID(
         ACCOUNT_ID,
         NATIVE_ASSET_ID,
       );
 
-      expect(mockAssetsProvider.getAccountAssetByID).toHaveBeenCalledWith(
+      expect(mockAssetsProvider.getAccountAssetsByIDs).toHaveBeenCalledWith(
         ACCOUNT_ID,
-        NATIVE_ASSET_ID,
+        [NATIVE_ASSET_ID],
       );
+      // The singular controller action resolves to `undefined` for unknown
+      // assets, which JSON-RPC rejects, so the batch action must be used.
+      expect(mockAssetsProvider.getAccountAssetByID).not.toHaveBeenCalled();
       expect(asset).toMatchObject({
         id: NATIVE_ASSET_ID,
         chainId: Network.Mainnet,
@@ -161,7 +164,7 @@ describe('AssetsService', () => {
 
     it('returns null when the asset is missing', async () => {
       const { assetsService, mockAssetsProvider } = createService();
-      mockAssetsProvider.getAccountAssetByID.mockResolvedValue(undefined);
+      mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({});
 
       expect(
         await assetsService.getAccountAssetByID(ACCOUNT_ID, NATIVE_ASSET_ID),
@@ -181,12 +184,14 @@ describe('AssetsService', () => {
           readyForWithdrawal: '12',
         },
       };
-      mockAssetsProvider.getAccountAssetByID.mockResolvedValue({
-        ...buildControllerAsset(NATIVE_ASSET_ID, '1', {
-          symbol: 'TRX',
-          decimals: 6,
-        }),
-        balance: { amount: '1', metadata },
+      mockAssetsProvider.getAccountAssetsByIDs.mockResolvedValue({
+        [NATIVE_ASSET_ID]: {
+          ...buildControllerAsset(NATIVE_ASSET_ID, '1', {
+            symbol: 'TRX',
+            decimals: 6,
+          }),
+          balance: { amount: '1', metadata },
+        },
       });
 
       expect(

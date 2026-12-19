@@ -101,10 +101,12 @@ export async function render(
   // Parallelize: Get preferences + Fetch the native asset balance
   const [preferences, nativeTokenAsset] = await Promise.all([
     snapClient.getPreferences().catch(() => DEFAULT_CONTEXT.preferences),
-    assetsService.getAccountAssetByID(
-      account.id,
-      Networks[scope].nativeToken.id,
-    ),
+    // A missing native asset (e.g. on a fresh, unfunded account) must not
+    // break rendering: fall back to no asset, which is treated as a zero
+    // balance when checking for insufficient funds below.
+    assetsService
+      .getAccountAssetByID(account.id, Networks[scope].nativeToken.id)
+      .catch(() => null),
   ]);
 
   context.preferences = preferences;
