@@ -86,6 +86,23 @@ export class ExternalServiceError extends BaseError {
 }
 
 /**
+ * Error thrown when broadcasting a transaction to the network fails.
+ * Extends `ExternalServiceError` so existing handling of external service
+ * failures (such as the handler middleware's disconnect mapping) keeps
+ * working, while letting callers distinguish broadcast failures from other
+ * external service outages (fee estimates, synchronization, prices).
+ *
+ * @example
+ * throw new BroadcastError('Failed to broadcast transaction', { txid });
+ */
+export class BroadcastError extends ExternalServiceError {
+  constructor(message: string, data?: Record<string, Json>, cause?: unknown) {
+    super(message, data, cause);
+    this.name = 'BroadcastError';
+  }
+}
+
+/**
  * Error thrown for wallet-specific failures.
  * Useful for signaling wallet operation errors.
  *

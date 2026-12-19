@@ -111,6 +111,17 @@ export class HandlerMiddleware {
         // string, making cross-boundary errors like KeyringControllerError
         // opaque in Sentry).
         this.#logger.error(error);
+        // An error that was already tagged with a failure phase is in its
+        // final shape and is rethrown as-is: the `SnapError` constructor
+        // reads `code` and `data` as own properties, which they are not on a
+        // `SnapError` instance (both are getters), so re-wrapping it would
+        // drop them. Any other error keeps its existing boundary shape.
+        if (
+          error instanceof SnapError &&
+          error.data?.failurePhase !== undefined
+        ) {
+          throw error;
+        }
         throw new SnapError(
           error instanceof Error ? error : getErrorMessage(error),
         );

@@ -3,6 +3,7 @@ import { SolMethod } from '@metamask/keyring-api';
 import type { TransactionType } from '@metamask/keyring-api';
 import {
   DEFAULT_METAMASK_ORIGIN,
+  FailurePhase,
   normalizeError,
   resolveFlowTransactionType,
 } from '@metamask/snap-networks-utils';
@@ -14,7 +15,12 @@ import type {
 } from '@metamask/snap-networks-utils';
 import type { Infer } from '@metamask/superstruct';
 import { assert, instance, object } from '@metamask/superstruct';
-import type { Commitment, SignatureBytes } from '@solana/kit';
+import type {
+  Commitment,
+  Signature,
+  SignatureBytes,
+  Transaction,
+} from '@solana/kit';
 import {
   address as asAddress,
   assertIsFullySignedTransaction,
@@ -40,6 +46,7 @@ import {
   deriveSolanaKeypairFromCoinTypeNode,
 } from '../../utils/deriveSolanaKeypair';
 import { trackError } from '../../utils/errors';
+import { tagFailurePhase } from '../../utils/failurePhase';
 import { getSolanaCoinTypeNode } from '../../utils/getBip32Entropy';
 import { getSolanaExplorerUrl } from '../../utils/getSolanaExplorerUrl';
 import logger from '../../utils/logger';
@@ -283,14 +290,13 @@ export class WalletService {
     const transactionSource =
       origin === DEFAULT_METAMASK_ORIGIN ? 'metamask' : 'dapp';
 
-    const partiallySignedTransaction =
-      await this.#signer.partiallySignBase64String(
-        transaction,
-        account,
-        scope,
-        config,
-        transactionSource,
-      );
+    const partiallySignedTransaction = await this.#partiallySignBase64String(
+      transaction,
+      account,
+      scope,
+      config,
+      transactionSource,
+    );
 
     const signedTransactionBase64 = fromTransactionToBase64String(
       partiallySignedTransaction,
@@ -362,16 +368,13 @@ export class WalletService {
     const transactionSource =
       origin === DEFAULT_METAMASK_ORIGIN ? 'metamask' : 'dapp';
 
-    const partiallySignedTransaction =
-      await this.#signer.partiallySignBase64String(
-        transactionMessageBase64Encoded,
-        account,
-        scope,
-        signConfig,
-        transactionSource,
-      );
-
-    const signature = getSignatureFromTransaction(partiallySignedTransaction);
+    const partiallySignedTransaction = await this.#partiallySignBase64String(
+      transactionMessageBase64Encoded,
+      account,
+      scope,
+      signConfig,
+      transactionSource,
+    );
 
     const rpc = this.#connection.getRpc(scope);
 
@@ -379,11 +382,6 @@ export class WalletService {
       sendTransactionWithoutConfirmingFactory({
         rpc,
       });
-
-    const explorerUrl = getSolanaExplorerUrl(scope, 'tx', signature);
-    this.#logger.info(`Sending transaction: ${explorerUrl}`);
-
-    assertIsSendableTransaction(partiallySignedTransaction);
 
     const sendConfig = {
       ...(options?.preflightCommitment
@@ -402,10 +400,25 @@ export class WalletService {
       commitment: 'confirmed' as Commitment,
     };
 
-    await sendTransactionWithoutConfirming(
-      partiallySignedTransaction,
-      sendConfig,
-    );
+    // A transaction is only broadcast if its fee payer has signed and it is
+    // sendable, so the signature extraction, the sendability check and the RPC
+    // call all belong to the broadcast stage.
+    let signature: Signature;
+    try {
+      signature = getSignatureFromTransaction(partiallySignedTransaction);
+
+      assertIsSendableTransaction(partiallySignedTransaction);
+
+      const explorerUrl = getSolanaExplorerUrl(scope, 'tx', signature);
+      this.#logger.info(`Sending transaction: ${explorerUrl}`);
+
+      await sendTransactionWithoutConfirming(
+        partiallySignedTransaction,
+        sendConfig,
+      );
+    } catch (error) {
+      throw tagFailurePhase(error, FailurePhase.Broadcast);
+    }
 
     /**
      * Only MetaMask-originated transactions can belong to the unified
@@ -472,6 +485,39 @@ export class WalletService {
     };
     assert(result, SolanaSignAndSendTransactionResponseStruct);
     return result;
+  }
+
+  /**
+   * Partially signs a base64-encoded transaction with the account's key.
+   *
+   * Signing failures are tagged with the snap RPC phase, so clients can tell
+   * signing apart from broadcast failures in `signAndSendTransaction`.
+   *
+   * @param base64String - The base64 encoded transaction or transaction message to sign.
+   * @param account - The account to sign with.
+   * @param scope - The scope of the transaction.
+   * @param config - The configuration for the request.
+   * @param transactionSource - The source of the transaction.
+   * @returns The partially signed transaction.
+   */
+  async #partiallySignBase64String(
+    base64String: string,
+    account: ExtendedKeyringAccount,
+    scope: Network,
+    config?: DecompileTransactionMessageFetchingLookupTablesConfig,
+    transactionSource?: 'dapp' | 'metamask',
+  ): Promise<Transaction> {
+    try {
+      return await this.#signer.partiallySignBase64String(
+        base64String,
+        account,
+        scope,
+        config,
+        transactionSource,
+      );
+    } catch (error) {
+      throw tagFailurePhase(error, FailurePhase.SnapRpc);
+    }
   }
 
   /**

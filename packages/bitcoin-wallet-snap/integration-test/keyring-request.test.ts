@@ -361,6 +361,7 @@ describe('KeyringRequestHandler', () => {
       expect(response).toRespondWithError({
         code: -32603,
         message: 'Invalid PSBT',
+        data: { cause: null, failurePhase: 'validation' },
         stack: expect.anything(),
       });
     });
@@ -392,6 +393,7 @@ describe('KeyringRequestHandler', () => {
         code: -32603,
         message:
           'At path: account -- Expected an object, but received: undefined',
+        data: { cause: null, failurePhase: 'validation' },
         stack: expect.anything(),
       });
     });
@@ -419,6 +421,7 @@ describe('KeyringRequestHandler', () => {
         code: -32603,
         message:
           'At path: options -- Expected an object, but received: undefined',
+        data: { cause: null, failurePhase: 'validation' },
         stack: expect.anything(),
       });
     });
@@ -622,6 +625,7 @@ describe('KeyringRequestHandler', () => {
       expect(response).toRespondWithError({
         code: -32603,
         message: 'Invalid PSBT',
+        data: { cause: null, failurePhase: 'validation' },
         stack: expect.anything(),
       });
     });
@@ -687,6 +691,7 @@ describe('KeyringRequestHandler', () => {
       expect(response).toRespondWithError({
         code: -32603,
         message: 'Invalid recipient',
+        data: { cause: null, failurePhase: 'validation' },
         stack: expect.anything(),
       });
     });

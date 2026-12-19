@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tag errors from `signTransaction` and `signAndSendTransaction` with the phase of the dApp transaction in which they occurred, as `failurePhase` (`validation`, `confirmation`, `snap_rpc` or `broadcast`) in the error's `data`, so clients can classify `Dapp Transaction Failed` without parsing the message ([#810](https://github.com/MetaMask/internal-snaps/pull/810)).
 - Support classic and programmable Token Metadata NFT buybacks on Solana mainnet through `signPackPartnerBuyback` ([#794](https://github.com/MetaMask/internal-snaps/pull/794)).
 - Support Metaplex Core NFT buybacks on Solana mainnet through `signPackPartnerBuyback` ([#793](https://github.com/MetaMask/internal-snaps/pull/793)).
 - Add the client-only `signPackPartnerBuyback` method to sign Bubblegum V2 compressed NFT buybacks on Solana mainnet and devnet ([#729](https://github.com/MetaMask/internal-snaps/pull/729)).
