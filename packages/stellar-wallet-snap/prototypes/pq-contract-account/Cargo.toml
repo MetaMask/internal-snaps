@@ -1,0 +1,17 @@
+[package]
+name = "pq-contract-account"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soroban-sdk = "=30.0.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+panic = "abort"
+strip = "symbols"
