@@ -118,8 +118,9 @@ const taggedFailurePhases = new WeakMap<object, FailurePhase>();
  * the handler boundary.
  *
  * Following the convention of the other snaps' `tagFailurePhase`, an inner
- * stage's tag is never overridden by an outer one: {@link toSep43Error} keeps
- * the `data` of an already-classified {@link Sep43Error}.
+ * stage's tag is never overridden by an outer one: an already-tagged error
+ * keeps its first (innermost) tag, and {@link toSep43Error} keeps the `data`
+ * of an already-classified {@link Sep43Error}.
  *
  * @param error - The error to tag.
  * @param phase - The phase in which the failure occurred.
@@ -127,7 +128,9 @@ const taggedFailurePhases = new WeakMap<object, FailurePhase>();
  */
 export function tagFailurePhase(error: unknown, phase: FailurePhase): Error {
   if (error instanceof Error) {
-    taggedFailurePhases.set(error, phase);
+    if (!taggedFailurePhases.has(error)) {
+      taggedFailurePhases.set(error, phase);
+    }
     return error;
   }
   // Only `Error` values can be tagged; anything else is rethrown as is and

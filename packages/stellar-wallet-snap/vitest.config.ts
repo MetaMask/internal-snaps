@@ -45,10 +45,10 @@ export default mergeConfig(
           'src/shims/eventsource.ts',
         ],
         thresholds: {
-          branches: 79.52,
+          branches: 79.54,
           functions: 89.67,
           lines: 89.62,
-          statements: 89.57,
+          statements: 89.58,
         },
       },
     },

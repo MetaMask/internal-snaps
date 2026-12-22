@@ -88,6 +88,16 @@ describe('tagFailurePhase', () => {
     expect(tagFailurePhase(error, FailurePhase.Confirmation)).toBe(error);
   });
 
+  it('keeps the first (innermost) tag when tagged again', () => {
+    const error = new Error('Failed to render the dialog');
+    tagFailurePhase(error, FailurePhase.Confirmation);
+    tagFailurePhase(error, FailurePhase.SnapRpc);
+
+    expect(toSep43Error(error).data).toStrictEqual({
+      failurePhase: FailurePhase.Confirmation,
+    });
+  });
+
   it('returns a non-error value unchanged after failing to tag it', () => {
     expect(tagFailurePhase('boom', FailurePhase.Confirmation)).toBe('boom');
   });
