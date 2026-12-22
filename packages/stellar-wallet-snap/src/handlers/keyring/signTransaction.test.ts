@@ -1,9 +1,11 @@
 import { TransactionType } from '@metamask/keyring-api';
+import { FailurePhase } from '@metamask/snap-networks-utils';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 
 import { KnownCaip2ChainId } from '../../api';
 import { AccountService } from '../../services/account';
 import { generateStellarKeyringAccount } from '../../services/account/__mocks__/account.fixtures';
+import { AccountNotFoundException } from '../../services/account/exceptions';
 import { mockOnChainAccountService } from '../../services/on-chain-account/__mocks__/onChainAccount.fixtures';
 import type { Transaction } from '../../services/transaction';
 import { Transaction as WrappedTransaction } from '../../services/transaction';
@@ -11,6 +13,8 @@ import { buildMockClassicTransaction } from '../../services/transaction/__mocks_
 import { WalletService } from '../../services/wallet';
 import { getTestWallet } from '../../services/wallet/__mocks__/wallet.fixtures';
 import type { ConfirmationUXController } from '../../ui/confirmation/controller';
+import * as ErrorsUtils from '../../utils/errors';
+import { HttpException } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 import { AccountResolver } from '../accountResolver';
 import { MultichainMethod } from './api';
@@ -173,6 +177,14 @@ describe('SignTransactionHandler', () => {
       signerAddress: wallet.address,
       error: { code: Sep43ErrorCode.UserRejected },
     });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Confirmation,
+      errorCode: 'user_rejected',
+    });
   });
 
   it('signs when the confirmation resolves with a confirmed object', async () => {
@@ -224,6 +236,13 @@ describe('SignTransactionHandler', () => {
     expect(result).toMatchObject({
       error: { code: Sep43ErrorCode.InvalidRequest },
     });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Validation,
+    });
     expect(renderConfirmationDialog).not.toHaveBeenCalled();
   });
 
@@ -256,6 +275,13 @@ describe('SignTransactionHandler', () => {
 
     expect(result).toMatchObject({
       error: { code: Sep43ErrorCode.InvalidRequest },
+    });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Validation,
     });
     expect(renderConfirmationDialog).not.toHaveBeenCalled();
     fromXdrSpy.mockRestore();
@@ -474,6 +500,208 @@ describe('SignTransactionHandler', () => {
       expect(approvedProperties).not.toHaveProperty('securityAlertResponse');
       expect(approvedProperties).not.toHaveProperty('securityAlertReason');
       expect(approvedProperties).not.toHaveProperty('securityAlertDescription');
+    });
+  });
+
+  describe('failure phase tagging', () => {
+    /**
+     * Reads the SEP-43 error envelope from a handler response.
+     *
+     * @param result - The response returned by the handler.
+     * @returns The error envelope.
+     */
+    function getErrorEnvelope(result: unknown): {
+      code: Sep43ErrorCode;
+      data?: Record<string, unknown>;
+      ext?: string[];
+      message: string;
+    } {
+      return (
+        result as {
+          error: {
+            code: Sep43ErrorCode;
+            data?: Record<string, unknown>;
+            ext?: string[];
+            message: string;
+          };
+        }
+      ).error;
+    }
+
+    beforeEach(() => {
+      vi.spyOn(ErrorsUtils, 'trackError').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('tags request struct validation failures with the validation phase', async () => {
+      const { handler, mockAccount, renderConfirmationDialog } = setupHandler();
+
+      const result = await handler.handle(
+        buildRequest(mockAccount.id, 123 as unknown as string),
+      );
+
+      expect(result).toMatchObject({
+        signedTxXdr: '',
+        signerAddress: '',
+        error: { code: Sep43ErrorCode.InvalidRequest },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.Validation,
+      });
+      expect(renderConfirmationDialog).not.toHaveBeenCalled();
+      expect(vi.mocked(ErrorsUtils.trackError)).not.toHaveBeenCalled();
+    });
+
+    it('tags account resolution failures with the validation phase', async () => {
+      const { handler, mockAccount, wallet, renderConfirmationDialog } =
+        setupHandler();
+      vi.spyOn(AccountService.prototype, 'resolveAccount').mockRejectedValue(
+        new AccountNotFoundException(mockAccount.id),
+      );
+
+      const transaction = buildMainnetPaymentFromWallet(wallet.address);
+      const result = await handler.handle(
+        buildRequest(mockAccount.id, transaction.getRaw().toXdr()),
+      );
+
+      expect(result).toMatchObject({
+        signedTxXdr: '',
+        signerAddress: '',
+        error: { code: Sep43ErrorCode.InvalidRequest },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.Validation,
+      });
+      expect(renderConfirmationDialog).not.toHaveBeenCalled();
+      expect(vi.mocked(ErrorsUtils.trackError)).not.toHaveBeenCalled();
+    });
+
+    it('tags user rejections with the confirmation phase without tracking them', async () => {
+      const { handler, mockAccount, wallet, renderConfirmationDialog } =
+        setupHandler();
+
+      const transaction = buildMainnetPaymentFromWallet(wallet.address);
+      renderConfirmationDialog.mockResolvedValue(false);
+
+      const result = await handler.handle(
+        buildRequest(mockAccount.id, transaction.getRaw().toXdr()),
+      );
+
+      expect(result).toMatchObject({
+        error: { code: Sep43ErrorCode.UserRejected },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.Confirmation,
+        errorCode: 'user_rejected',
+      });
+      expect(vi.mocked(ErrorsUtils.trackError)).not.toHaveBeenCalled();
+    });
+
+    it('tags confirmation dialog failures with the confirmation phase and tracks them', async () => {
+      const { handler, mockAccount, wallet, renderConfirmationDialog } =
+        setupHandler();
+
+      const transaction = buildMainnetPaymentFromWallet(wallet.address);
+      const dialogError = new Error('Failed to render the dialog');
+      renderConfirmationDialog.mockRejectedValue(dialogError);
+
+      const result = await handler.handle(
+        buildRequest(mockAccount.id, transaction.getRaw().toXdr()),
+      );
+
+      expect(result).toMatchObject({
+        signedTxXdr: '',
+        signerAddress: wallet.address,
+        error: { code: Sep43ErrorCode.Internal },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.Confirmation,
+      });
+      expect(getErrorEnvelope(result).data).not.toHaveProperty('errorCode');
+      expect(vi.mocked(ErrorsUtils.trackError)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ErrorsUtils.trackError)).toHaveBeenCalledWith(
+        dialogError,
+      );
+    });
+
+    it('keeps the external service code for confirmation dialog failures without tracking them', async () => {
+      const { handler, mockAccount, wallet, renderConfirmationDialog } =
+        setupHandler();
+
+      const transaction = buildMainnetPaymentFromWallet(wallet.address);
+      renderConfirmationDialog.mockRejectedValue(
+        new HttpException('HTTP error!'),
+      );
+
+      const result = await handler.handle(
+        buildRequest(mockAccount.id, transaction.getRaw().toXdr()),
+      );
+
+      expect(result).toMatchObject({
+        error: { code: Sep43ErrorCode.ExternalService },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.Confirmation,
+      });
+      expect(vi.mocked(ErrorsUtils.trackError)).not.toHaveBeenCalled();
+    });
+
+    it('tags signing failures with the snap_rpc phase and tracks them', async () => {
+      const { handler, mockAccount, wallet, renderConfirmationDialog } =
+        setupHandler();
+
+      const transaction = buildMainnetPaymentFromWallet(wallet.address);
+      const xdr = transaction.getRaw().toXdr();
+      const signingError = new Error('Failed to sign the transaction');
+      const signSpy = vi
+        .spyOn(wallet, 'signTransaction')
+        .mockImplementation(() => {
+          throw signingError;
+        });
+      renderConfirmationDialog.mockResolvedValue(true);
+
+      const result = await handler.handle(buildRequest(mockAccount.id, xdr));
+
+      expect(signSpy).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        signedTxXdr: '',
+        signerAddress: wallet.address,
+        error: { code: Sep43ErrorCode.Internal },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.SnapRpc,
+      });
+      expect(vi.mocked(ErrorsUtils.trackError)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ErrorsUtils.trackError)).toHaveBeenCalledWith(
+        signingError,
+      );
+    });
+
+    it('tags external service failures outside the confirmation with the snap_rpc phase without tracking them', async () => {
+      const { handler, mockAccount, wallet, renderConfirmationDialog } =
+        setupHandler();
+      vi.spyOn(WalletService.prototype, 'resolveWallet').mockRejectedValue(
+        new HttpException('HTTP error!'),
+      );
+
+      const transaction = buildMainnetPaymentFromWallet(wallet.address);
+      const result = await handler.handle(
+        buildRequest(mockAccount.id, transaction.getRaw().toXdr()),
+      );
+
+      expect(result).toMatchObject({
+        signedTxXdr: '',
+        signerAddress: '',
+        error: { code: Sep43ErrorCode.ExternalService },
+      });
+      expect(getErrorEnvelope(result).data).toStrictEqual({
+        failurePhase: FailurePhase.SnapRpc,
+      });
+      expect(renderConfirmationDialog).not.toHaveBeenCalled();
+      expect(vi.mocked(ErrorsUtils.trackError)).not.toHaveBeenCalled();
     });
   });
 });
