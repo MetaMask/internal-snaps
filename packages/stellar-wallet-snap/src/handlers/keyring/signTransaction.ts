@@ -3,6 +3,7 @@ import type {
   Logger,
   TransactionEventProperties,
 } from '@metamask/snap-networks-utils';
+import { FailurePhase } from '@metamask/snap-networks-utils';
 import { UserRejectedRequestError } from '@metamask/snaps-sdk';
 
 import type { StellarKeyringAccount } from '../../services/account';
@@ -27,6 +28,7 @@ import {
   SignTransactionResponseStruct,
 } from './api';
 import { BaseSep43KeyringHandler } from './base';
+import { tagFailurePhase } from './exceptions';
 import type { Sep43Error } from './exceptions';
 
 /**
@@ -98,11 +100,17 @@ export class SignTransactionHandler extends BaseSep43KeyringHandler<
 
     await this.#analyticsService.trackTransactionAdded(trackingProperties);
 
-    const { confirmed, securityProperties } = await this.#confirmation(
-      request,
-      transaction,
-      account,
-    );
+    let confirmation: TransactionConfirmationResult;
+    try {
+      confirmation = await this.#confirmation(request, transaction, account);
+    } catch (error) {
+      // Failures rendering the confirmation dialog belong to the confirmation
+      // phase, whatever SEP-43 code they carry. A user rejection after the
+      // dialog resolves is classified from its SEP-43 code without a tag.
+      throw tagFailurePhase(error, FailurePhase.Confirmation);
+    }
+
+    const { confirmed, securityProperties } = confirmation;
 
     const decisionProperties: TransactionEventProperties = {
       ...trackingProperties,

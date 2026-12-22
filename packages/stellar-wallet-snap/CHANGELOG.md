@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add an optional `data` object to the SEP-43 error envelope (`message`, `code`, optional `ext`), classifying the failure with `failurePhase` (`validation`, `confirmation` or `snap_rpc`) and, for a rejected confirmation, `errorCode: 'user_rejected'`, so clients can classify dApp transaction failures without parsing the message ([#813](https://github.com/MetaMask/internal-snaps/pull/813))
+  - `validation` covers request validation, account resolution, and malformed or scope-incompatible transaction XDR.
+  - `confirmation` covers a rejected confirmation and failures rendering the confirmation dialog.
+  - `snap_rpc` covers signing and other failures inside the snap, including external service errors.
+
 - Add security fields to transaction events ([#710](https://github.com/MetaMask/internal-snaps/pull/710))
   - In-app sends, trustline opt-ins and opt-outs: "Transaction Approved", "Transaction Rejected", "Transaction Submitted", and "Transaction Finalized"
   - dApp `signTransaction` requests: "Transaction Approved" and "Transaction Rejected"

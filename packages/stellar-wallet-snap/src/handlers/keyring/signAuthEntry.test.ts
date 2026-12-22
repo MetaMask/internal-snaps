@@ -1,3 +1,4 @@
+import { FailurePhase } from '@metamask/snap-networks-utils';
 import { Address, Keypair, Networks, hash, xdr } from '@stellar/stellar-sdk';
 import type { Mock } from 'vitest';
 
@@ -139,6 +140,13 @@ describe('SignAuthEntryHandler', () => {
         message: expect.stringContaining('bound address'),
       },
     });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Validation,
+    });
     expect(renderConfirmationDialog).not.toHaveBeenCalled();
   });
 
@@ -270,6 +278,14 @@ describe('SignAuthEntryHandler', () => {
       signerAddress: wallet.address,
       error: { code: Sep43ErrorCode.UserRejected },
     });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Confirmation,
+      errorCode: 'user_rejected',
+    });
   });
 
   it('returns error -3 when scope is testnet', async () => {
@@ -284,6 +300,13 @@ describe('SignAuthEntryHandler', () => {
       signedAuthEntry: '',
       signerAddress: '',
       error: { code: Sep43ErrorCode.InvalidRequest },
+    });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Validation,
     });
     expect(renderConfirmationDialog).not.toHaveBeenCalled();
   });

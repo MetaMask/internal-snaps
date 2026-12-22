@@ -395,6 +395,60 @@ describe('SignTransactionResponseStruct', () => {
     ).not.toThrow();
   });
 
+  it('accepts an error envelope with failure phase data', () => {
+    expect(() =>
+      assert(
+        {
+          signedTxXdr: '',
+          signerAddress: '',
+          error: {
+            message: 'invalid',
+            code: -3,
+            data: { failurePhase: 'validation' },
+          },
+        },
+        SignTransactionResponseStruct,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      assert(
+        {
+          signedTxXdr: '',
+          signerAddress: '',
+          error: {
+            message: 'rejected',
+            code: -4,
+            data: { failurePhase: 'confirmation', errorCode: 'user_rejected' },
+          },
+        },
+        SignTransactionResponseStruct,
+      ),
+    ).not.toThrow();
+  });
+
+  it.each([
+    {
+      label: 'an unknown failure phase',
+      data: { failurePhase: 'pre_sign' },
+    },
+    {
+      label: 'a non-string error code',
+      data: { failurePhase: 'validation', errorCode: 3 },
+    },
+  ])('rejects an error envelope with $label', ({ data }) => {
+    expect(() =>
+      assert(
+        {
+          signedTxXdr: '',
+          signerAddress: '',
+          error: { message: 'invalid', code: -3, data },
+        },
+        SignTransactionResponseStruct,
+      ),
+    ).toThrow(StructError);
+  });
+
   it.each([
     { signedTxXdr: 'AAA=', signerAddress: account.address },
     { signedTxXdr: transactionXdr, signerAddress: 'invalid-address' },

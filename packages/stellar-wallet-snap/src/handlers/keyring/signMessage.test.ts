@@ -1,3 +1,4 @@
+import { FailurePhase } from '@metamask/snap-networks-utils';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 
 import { KnownCaip2ChainId } from '../../api';
@@ -119,6 +120,14 @@ describe('SignMessageHandler', () => {
       signerAddress: wallet.address,
       error: { code: Sep43ErrorCode.UserRejected },
     });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Confirmation,
+      errorCode: 'user_rejected',
+    });
   });
 
   it('returns error -3 when scope is testnet', async () => {
@@ -133,6 +142,13 @@ describe('SignMessageHandler', () => {
       signedMessage: '',
       signerAddress: '',
       error: { code: Sep43ErrorCode.InvalidRequest },
+    });
+
+    const { error } = result as {
+      error: { data?: Record<string, unknown> };
+    };
+    expect(error.data).toStrictEqual({
+      failurePhase: FailurePhase.Validation,
     });
     expect(renderConfirmationDialog).not.toHaveBeenCalled();
   });

@@ -1,5 +1,5 @@
 import { KeyringRequestStruct } from '@metamask/keyring-api';
-import { UuidStruct } from '@metamask/snap-networks-utils';
+import { FailurePhase, UuidStruct } from '@metamask/snap-networks-utils';
 import {
   object,
   min,
@@ -128,12 +128,26 @@ export const Sep43OptsStruct = object({
 export type Sep43Opts = Infer<typeof Sep43OptsStruct>;
 
 /**
+ * Client-facing classification of a SEP-43 failure, carried in the error
+ * envelope's `data`: the phase of the dApp transaction in which the failure
+ * occurred, plus an optional error code (e.g. `user_rejected` for a rejected
+ * confirmation) so clients can classify failures without parsing the message.
+ */
+export const Sep43ErrorDataStruct = object({
+  failurePhase: enums(Object.values(FailurePhase)),
+  errorCode: optional(string()),
+});
+
+export type Sep43ErrorData = Infer<typeof Sep43ErrorDataStruct>;
+
+/**
  * Shape of the SEP-43 error envelope returned alongside the success fields.
  */
 export const Sep43ErrorEnvelopeStruct = object({
   message: nonempty(string()),
   code: number(),
   ext: optional(array(string())),
+  data: optional(Sep43ErrorDataStruct),
 });
 
 export type Sep43ErrorEnvelope = Infer<typeof Sep43ErrorEnvelopeStruct>;
