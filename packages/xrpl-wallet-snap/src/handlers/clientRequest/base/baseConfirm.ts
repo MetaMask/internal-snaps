@@ -119,6 +119,8 @@ export type TrackTransactionContext<RequestType extends BaseConfirmRequest> =
   BaseExecutionContext<RequestType> & {
     transactionId: string;
     transactionType: TransactionType;
+    /** Submit-time XRPL `LastLedgerSequence` for track-cron expiry. */
+    lastLedgerSequence?: number;
   };
 
 type AnalyticsTracker = {
@@ -260,7 +262,7 @@ export abstract class BaseConfirmHandler<
       onChainAccount: refreshedAccount.onChainAccount,
     };
 
-    const transactionId = await this.#signAndSubmit({
+    const { transactionId, lastLedgerSequence } = await this.#signAndSubmit({
       ...refreshedTxContext,
       wallet: refreshedAccount.wallet,
       draftTransaction: draft.transaction,
@@ -273,6 +275,7 @@ export abstract class BaseConfirmHandler<
       ...txContext,
       transactionId,
       transactionType: analytics.transactionType,
+      lastLedgerSequence,
     });
 
     return this.toResponse({ request, transactionId });
@@ -333,7 +336,7 @@ export abstract class BaseConfirmHandler<
    *
    * @param params - Refreshed execution context plus wallet, open-time draft, and
    * dialog confirm context.
-   * @returns Submitted transaction hash / id.
+   * @returns Submitted transaction hash / id and optional `LastLedgerSequence`.
    */
   async #signAndSubmit(
     params: BaseExecutionContext<RequestType> & {
@@ -341,7 +344,7 @@ export abstract class BaseConfirmHandler<
       draftTransaction: Transaction;
       confirmContext: ConfirmContext;
     },
-  ): Promise<string> {
+  ): Promise<{ transactionId: string; lastLedgerSequence?: number }> {
     const { request, wallet, confirmContext, draftTransaction } = params;
 
     const refreshedTransaction = await this.createTransaction({
@@ -354,20 +357,33 @@ export abstract class BaseConfirmHandler<
       refreshedTransaction,
     });
 
+    const lastLedgerSequence = refreshedTransaction.getRaw().LastLedgerSequence;
+
     const { signedTransaction } = wallet.signTransaction(
       refreshedTransaction.getRaw(),
     );
 
-    return this.transactionService.sendTransaction({
+    const transactionId = await this.transactionService.sendTransaction({
       scope: request.params.scope,
       signedTransaction,
     });
+
+    return {
+      transactionId,
+      ...(typeof lastLedgerSequence === 'number' ? { lastLedgerSequence } : {}),
+    };
   }
 
   async #saveAndTrackTransaction(
     params: TrackTransactionContext<RequestType>,
   ): Promise<void> {
-    const { request, account, transactionId, transactionType } = params;
+    const {
+      request,
+      account,
+      transactionId,
+      transactionType,
+      lastLedgerSequence,
+    } = params;
 
     await this.transactionService.savePendingKeyringTransaction(
       this.buildPendingTransaction({
@@ -386,6 +402,7 @@ export abstract class BaseConfirmHandler<
         }),
         scope: request.params.scope,
         transactionType,
+        ...(lastLedgerSequence === undefined ? {} : { lastLedgerSequence }),
       });
     } catch (error: unknown) {
       await trackError(error);

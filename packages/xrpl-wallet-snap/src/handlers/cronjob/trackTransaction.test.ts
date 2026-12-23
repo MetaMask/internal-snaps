@@ -76,6 +76,9 @@ describe('TrackTransactionHandler', () => {
     findById: Mock<AccountService['findById']>;
     findByAddressAndScope: Mock<AccountService['findByAddressAndScope']>;
     fetchTransaction: Mock<TransactionService['fetchTransaction']>;
+    hasPassedLastLedgerSequence: Mock<
+      TransactionService['hasPassedLastLedgerSequence']
+    >;
   } {
     const account = generateXrplKeyringAccount(
       accountId,
@@ -97,10 +100,15 @@ describe('TrackTransactionHandler', () => {
       .fn<AccountService['findByAddressAndScope']>()
       .mockResolvedValue(null);
     const fetchTransaction = vi.fn<TransactionService['fetchTransaction']>();
+    const hasPassedLastLedgerSequence =
+      vi.fn<TransactionService['hasPassedLastLedgerSequence']>();
 
     const handler = new TrackTransactionHandler({
       logger,
-      transactionService: { fetchTransaction } as never,
+      transactionService: {
+        fetchTransaction,
+        hasPassedLastLedgerSequence,
+      } as never,
       accountService: { findById, findByAddressAndScope } as never,
       analyticsService: { trackTransactionFinalized } as never,
     });
@@ -112,6 +120,7 @@ describe('TrackTransactionHandler', () => {
       findById,
       findByAddressAndScope,
       fetchTransaction,
+      hasPassedLastLedgerSequence,
     };
   }
 
@@ -331,8 +340,8 @@ describe('TrackTransactionHandler', () => {
     );
   });
 
-  it('stops rescheduling after max attempts when the transaction is still not found', async () => {
-    const { handler, fetchTransaction } = setup();
+  it('finalizes as failed after max attempts when the transaction is still not found', async () => {
+    const { handler, account, fetchTransaction } = setup();
     fetchTransaction.mockRejectedValue(new TransactionNotFoundException(txId));
 
     for (
@@ -359,7 +368,110 @@ describe('TrackTransactionHandler', () => {
     expect(scheduleBackgroundEvent).toHaveBeenCalledTimes(
       AppConfig.transaction.trackTransactionMaxReschedules,
     );
+    expect(trackTransactionFinalized).toHaveBeenCalledWith({
+      origin: DEFAULT_METAMASK_ORIGIN,
+      accountType: account.type,
+      chainIdCaip: scope,
+      transactionStatus: TransactionStatus.Failed,
+    });
+    expect(SyncAccountsHandler.scheduleBackgroundEvent).toHaveBeenCalledWith({
+      accountIds: [account.id],
+    });
+  });
+
+  it('finalizes as failed when txnNotFound after LastLedgerSequence has passed', async () => {
+    const { handler, account, fetchTransaction, hasPassedLastLedgerSequence } =
+      setup();
+    fetchTransaction.mockRejectedValue(new TransactionNotFoundException(txId));
+    hasPassedLastLedgerSequence.mockResolvedValue(true);
+
+    await handler.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: BackgroundEventMethod.TrackTransaction,
+      params: {
+        txId,
+        scope,
+        accountIdsOrAddresses: [accountId],
+        lastLedgerSequence: 1000,
+      },
+    });
+
+    expect(hasPassedLastLedgerSequence).toHaveBeenCalledWith(scope, 1000);
+    expect(scheduleBackgroundEvent).not.toHaveBeenCalled();
+    expect(trackTransactionFinalized).toHaveBeenCalledWith({
+      origin: DEFAULT_METAMASK_ORIGIN,
+      accountType: account.type,
+      chainIdCaip: scope,
+      transactionStatus: TransactionStatus.Failed,
+    });
+    expect(SyncAccountsHandler.scheduleBackgroundEvent).toHaveBeenCalledWith({
+      accountIds: [account.id],
+    });
+  });
+
+  it('keeps retrying txnNotFound when LastLedgerSequence has not passed yet', async () => {
+    const { handler, fetchTransaction, hasPassedLastLedgerSequence } = setup();
+    fetchTransaction.mockRejectedValue(new TransactionNotFoundException(txId));
+    hasPassedLastLedgerSequence.mockResolvedValue(false);
+
+    await handler.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: BackgroundEventMethod.TrackTransaction,
+      params: {
+        txId,
+        scope,
+        accountIdsOrAddresses: [accountId],
+        lastLedgerSequence: 1000,
+      },
+    });
+
+    expect(hasPassedLastLedgerSequence).toHaveBeenCalledWith(scope, 1000);
+    expect(trackTransactionFinalized).not.toHaveBeenCalled();
+    expect(scheduleBackgroundEvent).toHaveBeenCalledWith({
+      method: BackgroundEventMethod.TrackTransaction,
+      params: {
+        txId,
+        scope,
+        accountIdsOrAddresses: [accountId],
+        attempt: 1,
+        lastLedgerSequence: 1000,
+      },
+      duration: Duration.TwoSeconds,
+    });
+  });
+
+  it('reschedules when Batch outer is found but inner legs are still pending', async () => {
+    const { handler, fetchTransaction } = setup();
+    fetchTransaction.mockResolvedValue(
+      createNetworkTransaction(TransactionStatus.Submitted),
+    );
+
+    await handler.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: BackgroundEventMethod.TrackTransaction,
+      params: {
+        txId,
+        scope,
+        accountIdsOrAddresses: [accountId],
+        lastLedgerSequence: 1020,
+      },
+    });
+
     expect(SyncAccountsHandler.scheduleBackgroundEvent).not.toHaveBeenCalled();
+    expect(scheduleBackgroundEvent).toHaveBeenCalledWith({
+      method: BackgroundEventMethod.TrackTransaction,
+      params: {
+        txId,
+        scope,
+        accountIdsOrAddresses: [accountId],
+        attempt: 1,
+        lastLedgerSequence: 1020,
+      },
+      duration: Duration.TwoSeconds,
+    });
   });
 
   it('schedules account sync when the transaction failed', async () => {
