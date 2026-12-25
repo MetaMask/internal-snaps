@@ -1,4 +1,3 @@
-import { TransactionType } from '@metamask/keyring-api';
 import type {
   AnalyticsService,
   Logger,
@@ -26,6 +25,7 @@ import {
   SignTransactionResponseStruct,
 } from './api';
 import { BaseKeyringHandler } from './base';
+import { resolveSignTransactionType } from './resolveSignTransactionType';
 
 /**
  * Signs an XRPL transaction after the user confirms it.
@@ -86,8 +86,7 @@ export class SignTransactionHandler extends BaseKeyringHandler<
       origin: request.origin,
       accountType: account.type,
       chainIdCaip: scope,
-      // TODO: fix this hardcoded transaction type
-      transactionType: TransactionType.Send,
+      transactionType: resolveSignTransactionType(transaction),
     };
 
     await this.#analyticsService.trackTransactionAdded(trackingProperties);
