@@ -11,6 +11,7 @@ import {
 import { BigNumber } from 'bignumber.js';
 
 import type { KnownCaip2ChainId } from '../../api';
+import { toBaseAddress } from '../../api/address';
 import { bufferToUint8Array } from '../../utils';
 import { caip2ChainIdToNetwork, networkToCaip2ChainId } from '../network/utils';
 import { StellarOperationType } from './api';
@@ -77,7 +78,7 @@ export class Transaction {
       ) {
         this.#participatingAccounts.add(operation.destination);
       } else if (operation.type === StellarOperationType.Payment) {
-        this.#participatingAccounts.add(operation.destination);
+        this.#participatingAccounts.add(toBaseAddress(operation.destination));
       }
 
       this.#operationTypes.add(operation.type);

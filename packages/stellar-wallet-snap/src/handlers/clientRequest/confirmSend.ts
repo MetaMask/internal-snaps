@@ -10,6 +10,7 @@ import { ensureError } from '@metamask/utils';
 import { BigNumber } from 'bignumber.js';
 
 import type { KnownCaip2ChainId } from '../../api';
+import { isMuxedAddress, toBaseAddress } from '../../api/address';
 import type { StellarKeyringAccount } from '../../services/account';
 import type {
   AssetMetadataService,
@@ -258,7 +259,10 @@ export class ConfirmSendHandler extends BaseClientRequestHandler<
 
       await TrackTransactionHandler.scheduleBackgroundEvent({
         txId: transactionId,
-        accountIdsOrAddresses: [stellarKeyringAccount.id, toAddress],
+        accountIdsOrAddresses: [
+          stellarKeyringAccount.id,
+          toBaseAddress(toAddress),
+        ],
         scope,
         transactionType: TransactionType.Send,
         ...(securityProperties ? { securityProperties } : {}),
@@ -355,7 +359,7 @@ export class ConfirmSendHandler extends BaseClientRequestHandler<
         renderContext: {
           account,
           toAddress,
-          supportsMemo: !isSep41Id(assetId),
+          supportsMemo: !isSep41Id(assetId) && !isMuxedAddress(toAddress),
           // Show the client-supplied memo as read-only: it is the value that
           // gets signed, so the dialog must not offer an override.
           ...(clientMemo ? { memo: clientMemo, memoEditable: false } : {}),
@@ -433,7 +437,7 @@ export class ConfirmSendHandler extends BaseClientRequestHandler<
       renderContext: {
         account,
         toAddress,
-        supportsMemo: !isSep41Id(assetId),
+        supportsMemo: !isSep41Id(assetId) && !isMuxedAddress(toAddress),
         transactionsFetchStatus: FetchStatus.Error,
         errorMessage: getTxnErrorMessageKey(error, account.address),
       },
