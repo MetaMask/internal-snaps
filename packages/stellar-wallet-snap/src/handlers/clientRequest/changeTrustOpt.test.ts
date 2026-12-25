@@ -7,6 +7,7 @@ import { Networks } from '@stellar/stellar-sdk';
 import { BigNumber } from 'bignumber.js';
 
 import { KnownCaip2ChainId } from '../../api';
+import { AppConfig } from '../../config';
 import { CONFIRMED_TRANSACTION_FEE_BUFFER_RATIO } from '../../constants';
 import { AccountService } from '../../services/account';
 import { generateStellarKeyringAccount } from '../../services/account/__mocks__/account.fixtures';
@@ -269,6 +270,7 @@ describe('ChangeTrustOptHandler', () => {
         renderContext: {
           account,
           assetMetadata,
+          paidBySponsor: false,
         },
         renderOptions: {
           loadPrice: true,
@@ -338,6 +340,99 @@ describe('ChangeTrustOptHandler', () => {
     expect(renderAccountActivationPrompt).toHaveBeenCalledWith(wallet.address);
     expect(createValidatedChangeTrustTransaction).not.toHaveBeenCalled();
     expect(renderConfirmationDialog).not.toHaveBeenCalled();
+  });
+
+  describe('activating an unactivated account with sponsored trustlines', () => {
+    type MutableSponsorship = {
+      trustlinesEnabled: boolean;
+      sponsorAccountId: string;
+    };
+    const sponsorship = AppConfig.sponsorship as MutableSponsorship;
+    const originalSponsorship = { ...sponsorship };
+
+    afterEach(() => {
+      Object.assign(sponsorship, originalSponsorship);
+    });
+
+    it('opens the trustline in the sponsored activation transaction instead of prompting', async () => {
+      const sponsorId = getTestWallet().address;
+      sponsorship.trustlinesEnabled = true;
+      sponsorship.sponsorAccountId = sponsorId;
+      const {
+        handler,
+        wallet,
+        resolveOnChainAccountSpy,
+        createValidatedChangeTrustTransaction,
+        renderConfirmationDialog,
+        sendTransaction,
+        savePendingKeyringTransaction,
+        signTransactionSpy,
+      } = setup();
+      // The account stays unactivated for the whole request, including the refresh after confirmation.
+      resolveOnChainAccountSpy.mockRejectedValue(
+        new AccountNotActivatedException(wallet.address, scope),
+      );
+      const sponsorRaw = createMockAccountWithBalances(sponsorId, '1', {
+        ...DEFAULT_MOCK_ACCOUNT_WITH_BALANCES,
+        nativeBalance: 100,
+      });
+      vi.spyOn(NetworkService.prototype, 'getAccount').mockResolvedValue(
+        new OnChainAccount(sponsorRaw, scope, horizonSource(sponsorRaw, scope)),
+      );
+      const createActivating = vi.spyOn(
+        TransactionService.prototype,
+        'createValidatedActivatingChangeTrustTransaction',
+      );
+      sendTransaction.mockResolvedValueOnce(transactionHash);
+
+      const result = await handler.handle(addRequest);
+
+      expect(result).toStrictEqual({
+        status: true,
+        transactionId: transactionHash,
+      });
+      expect(renderAccountActivationPrompt).not.toHaveBeenCalled();
+      expect(createValidatedChangeTrustTransaction).not.toHaveBeenCalled();
+      expect(createActivating).toHaveBeenCalledWith({
+        scope,
+        newAccountId: wallet.address,
+        assetId,
+        limit: '1.5',
+      });
+      expect(renderConfirmationDialog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          interfaceKey: ConfirmationInterfaceKey.ChangeTrustlineOptIn,
+          renderContext: expect.objectContaining({ paidBySponsor: true }),
+        }),
+      );
+      expect(signTransactionSpy).toHaveBeenCalledTimes(1);
+      expect(sendTransaction).toHaveBeenCalledWith({
+        wallet,
+        onChainAccount: undefined,
+        scope,
+        transaction: signTransactionSpy.mock.calls[0]?.[0],
+      });
+      expect(savePendingKeyringTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: KeyringTransactionType.ChangeTrustOptIn,
+        }),
+      );
+    });
+
+    it('still prompts for activation when sponsored trustlines are disabled', async () => {
+      sponsorship.trustlinesEnabled = false;
+      const { handler, wallet, resolveOnChainAccountSpy } = setup();
+      resolveOnChainAccountSpy.mockRejectedValue(
+        new AccountNotActivatedException(wallet.address, scope),
+      );
+
+      const result = await handler.handle(addRequest);
+
+      expect(result).toStrictEqual({ status: false });
+      expect(renderAccountActivationPrompt).toHaveBeenCalledWith(
+        wallet.address,
+      );
+    });
   });
 
   it('returns success early for opt-in when trustline already exists', async () => {

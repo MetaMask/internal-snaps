@@ -2,7 +2,10 @@ import type { Logger } from '@metamask/snap-networks-utils';
 import type { Json } from '@metamask/utils';
 import { BigNumber } from 'bignumber.js';
 
+import { AppConfig } from '../../../config';
 import type { AssetMetadataService } from '../../../services/asset-metadata';
+import { AccountNotActivatedException } from '../../../services/network/exceptions';
+import type { OnChainAccount } from '../../../services/on-chain-account';
 import type {
   Transaction,
   TransactionService,
@@ -108,24 +111,58 @@ export class ConfirmationTransactionRefresher implements IConfirmationContextRef
     let accountAddress = securityScanRequest?.accountAddress ?? '';
 
     try {
-      // Load the sender from the network so validation uses current sequence and balances.
-      const { onChainAccount } = await this.#accountResolver.resolveAccount({
-        accountId,
-        scope,
-        options: {
-          onChainAccount: {
-            load: true,
-            source: ResolveAccountSource.OnChain,
+      // A fresh account has no on-chain state yet: it is activated by its first trustline, so it
+      // resolves without on-chain state when that activation applies.
+      const canActivateWithTrustline =
+        request.method === ClientRequestMethod.ChangeTrustOpt &&
+        request.params.action === ChangeTrustOptAction.Add &&
+        AppConfig.sponsorship.trustlinesEnabled;
+      let onChainAccount: OnChainAccount | undefined;
+      try {
+        // Load the sender from the network so validation uses current sequence and balances.
+        ({ onChainAccount } = await this.#accountResolver.resolveAccount({
+          accountId,
+          scope,
+          options: {
+            onChainAccount: {
+              load: true,
+              source: ResolveAccountSource.OnChain,
+            },
+            wallet: false,
           },
-          wallet: false,
-        },
-      });
-      accountAddress = onChainAccount.accountId;
+        }));
+      } catch (error: unknown) {
+        if (
+          !(error instanceof AccountNotActivatedException) ||
+          !canActivateWithTrustline
+        ) {
+          throw error;
+        }
+      }
+      if (onChainAccount === undefined) {
+        const { account } = await this.#accountResolver.resolveAccount({
+          accountId,
+          scope,
+          options: {
+            onChainAccount: {
+              load: false,
+              source: ResolveAccountSource.OnChain,
+            },
+            wallet: false,
+          },
+        });
+        accountAddress = account.address;
+      } else {
+        accountAddress = onChainAccount.accountId;
+      }
 
       // Always rebuild the transaction, to make sure the transaction is up to date with the latest account state.
       let rebuiltTransaction: Transaction;
       switch (request.method) {
         case ClientRequestMethod.ConfirmSend: {
+          if (onChainAccount === undefined) {
+            throw new Error('Sender account is not activated');
+          }
           const assetMetadata = await this.#assetMetadataService.resolve(
             request.params.assetId,
           );
@@ -149,17 +186,29 @@ export class ConfirmationTransactionRefresher implements IConfirmationContextRef
         case ClientRequestMethod.ChangeTrustOpt:
           // Throws when change-trust limits or account state are no longer valid.
           rebuiltTransaction =
-            await this.#transactionService.createValidatedChangeTrustTransaction(
-              {
-                onChainAccount,
-                scope,
-                assetId: request.params.assetId,
-                limit:
-                  request.params.action === ChangeTrustOptAction.Delete
-                    ? '0'
-                    : request.params.limit,
-              },
-            );
+            onChainAccount === undefined
+              ? await this.#transactionService.createValidatedActivatingChangeTrustTransaction(
+                  {
+                    scope,
+                    newAccountId: accountAddress,
+                    assetId: request.params.assetId,
+                    limit:
+                      request.params.action === ChangeTrustOptAction.Add
+                        ? request.params.limit
+                        : '0',
+                  },
+                )
+              : await this.#transactionService.createValidatedChangeTrustTransaction(
+                  {
+                    onChainAccount,
+                    scope,
+                    assetId: request.params.assetId,
+                    limit:
+                      request.params.action === ChangeTrustOptAction.Delete
+                        ? '0'
+                        : request.params.limit,
+                  },
+                );
           break;
         default:
           throw new Error('Unsupported request method for transaction refresh');

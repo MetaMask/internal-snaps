@@ -77,9 +77,19 @@ export class TransactionBuilder {
       if (limit !== undefined) {
         operationOpt.limit = limit;
       }
+      const changeTrustOp = Operation.changeTrust(operationOpt);
+      // Removing a trustline (limit 0) never creates a reserve, so only additions are sponsored.
+      const isAddingTrustline = limit !== '0';
+      const operations =
+        AppConfig.sponsorship.trustlinesEnabled && isAddingTrustline
+          ? this.#wrapInSponsorship({
+              sponsoredId: onChainAccount.accountId,
+              operations: [changeTrustOp],
+            })
+          : [changeTrustOp];
       return this.#buildTransaction({
         onChainAccount,
-        operations: [Operation.changeTrust(operationOpt)],
+        operations,
         timeout: this.#getTimeout(),
         scope,
         fee: baseFee,
@@ -164,6 +174,139 @@ export class TransactionBuilder {
     }
   }
 
+  /**
+   * Builds a sponsored account creation: the sponsor creates `newAccountId` with a zero starting
+   * balance, and the sponsor pays its base reserve.
+   *
+   * The sponsor is the transaction source (it pays the fee and consumes the sequence number). Both
+   * the sponsor and the new account must sign: the sponsor through the relay, the new account
+   * with its own key on `EndSponsoringFutureReserves`.
+   *
+   * @param params - Options object.
+   * @param params.baseFee - The fee per operation.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.sponsorAccount - On-chain state of the configured sponsor (sequence and account id).
+   * @param params.newAccountId - The new account to create, a `G…` address.
+   * @returns An unsigned transaction ready for signing by the sponsor and the new account.
+   * @throws {TransactionBuilderException} When `sponsorAccount` is not the configured sponsor, or building fails.
+   */
+  createSponsoredAccount(params: {
+    baseFee: string;
+    scope: KnownCaip2ChainId;
+    sponsorAccount: OnChainAccount;
+    newAccountId: string;
+  }): Transaction {
+    const { baseFee, scope, sponsorAccount, newAccountId } = params;
+
+    try {
+      if (sponsorAccount.accountId !== AppConfig.sponsorship.sponsorAccountId) {
+        throw new TransactionBuilderException(
+          'Sponsored account creation must be sourced by the configured sponsor account',
+        );
+      }
+
+      const createAccountOp = Operation.createAccount({
+        startingBalance: '0',
+        destination: newAccountId,
+      });
+
+      return this.#buildTransaction({
+        onChainAccount: sponsorAccount,
+        operations: this.#wrapInSponsorship({
+          sponsoredId: newAccountId,
+          operations: [createAccountOp],
+        }),
+        timeout: this.#getTimeout(),
+        scope,
+        fee: baseFee,
+      });
+    } catch (error: unknown) {
+      return rethrowIfInstanceElseThrow(
+        error,
+        [TransactionBuilderException],
+        new TransactionBuilderException(
+          'Failed to build sponsored create account transaction',
+          { cause: error },
+        ),
+      );
+    }
+  }
+
+  /**
+   * Builds a sponsored account activation that also opens the account's first classic trustline,
+   * in one atomic transaction: the sponsor creates `newAccountId` with a zero starting balance,
+   * then the new account adds the trustline. The sponsor pays both base reserves and the
+   * trustline reserve.
+   *
+   * The sponsor is the transaction source. The new account signs its `ChangeTrust` and
+   * `EndSponsoringFutureReserves` ops; the sponsor signature is added by the relay.
+   *
+   * @param params - Options object.
+   * @param params.baseFee - The fee per operation.
+   * @param params.scope - The CAIP-2 chain ID.
+   * @param params.sponsorAccount - On-chain state of the configured sponsor (sequence and account id).
+   * @param params.newAccountId - The new account to activate, a `G…` address.
+   * @param params.assetId - The classic asset to open a trustline for.
+   * @param params.limit - [optional] limit of the trustline.
+   * @returns An unsigned transaction ready for signing by the sponsor and the new account.
+   * @throws {TransactionBuilderException} When `sponsorAccount` is not the configured sponsor, or building fails.
+   */
+  createActivatingChangeTrust(params: {
+    baseFee: string;
+    scope: KnownCaip2ChainId;
+    sponsorAccount: OnChainAccount;
+    newAccountId: string;
+    assetId: KnownCaip19ClassicAssetId;
+    limit?: string;
+  }): Transaction {
+    const { baseFee, scope, sponsorAccount, newAccountId, assetId, limit } =
+      params;
+
+    try {
+      if (sponsorAccount.accountId !== AppConfig.sponsorship.sponsorAccountId) {
+        throw new TransactionBuilderException(
+          'Sponsored account activation must be sourced by the configured sponsor account',
+        );
+      }
+
+      assertAssetScopeMatch(assetId, scope);
+
+      // The sponsor creates the account with a zero starting balance, so the account never holds XLM.
+      // The sponsor covers the account reserves (1 XLM) and the trustline reserve (0.5 XLM).
+      const createAccountOp = Operation.createAccount({
+        startingBalance: '0',
+        destination: newAccountId,
+      });
+      const changeTrustOpt: Parameters<typeof Operation.changeTrust>[0] = {
+        asset: caip19ToStellarAsset(assetId),
+        source: newAccountId,
+      };
+      if (limit !== undefined) {
+        changeTrustOpt.limit = limit;
+      }
+
+      return this.#buildTransaction({
+        onChainAccount: sponsorAccount,
+        operations: this.#wrapInSponsorship({
+          sponsoredId: newAccountId,
+          operations: [createAccountOp, Operation.changeTrust(changeTrustOpt)],
+        }),
+        timeout: this.#getTimeout(),
+        scope,
+        fee: baseFee,
+      });
+    } catch (error: unknown) {
+      return rethrowIfInstanceElseThrow(
+        error,
+        [TransactionBuilderException],
+        new TransactionBuilderException(
+          'Failed to build sponsored account activation transaction',
+          { cause: error },
+        ),
+      );
+    }
+  }
+
   #send(params: {
     baseFee: string;
     scope: KnownCaip2ChainId;
@@ -202,14 +345,17 @@ export class TransactionBuilder {
     const { amount, baseFee, scope, onChainAccount, destination, memo } =
       params;
 
+    const createAccountOp = Operation.createAccount({
+      startingBalance: amount.toString(),
+      destination,
+    });
+
+    // Account creation is never sandwiched here: sponsoring a new account needs its key to sign
+    // EndSponsoringFutureReserves, and an external recipient's key is not held by the Snap. The
+    // send falls back to a plain CreateAccount, where the sent XLM funds the account's reserve.
     return this.#buildTransaction({
       onChainAccount,
-      operations: [
-        Operation.createAccount({
-          startingBalance: amount.toString(),
-          destination,
-        }),
-      ],
+      operations: [createAccountOp],
       timeout: this.#getTimeout(),
       scope,
       fee: baseFee,
@@ -362,6 +508,44 @@ export class TransactionBuilder {
         }),
       );
     }
+  }
+
+  /**
+   * Wraps operations in a sponsorship sandwich: BeginSponsoringFutureReserves (sourced by the
+   * sponsor), the operations, then EndSponsoringFutureReserves (sourced by the sponsored account).
+   *
+   * Stellar requires BOTH the sponsor and the sponsored account to sign a sandwich. The sponsor
+   * signature is added by the relay after the user signs; see `TransactionService.sendTransaction`.
+   *
+   * @param params - Options object.
+   * @param params.sponsoredId - The account whose reserves the sponsor pays for.
+   * @param params.operations - The operations to sandwich.
+   * @returns The full operation list including the begin/end markers.
+   * @throws {TransactionBuilderException} When no sponsor account is configured.
+   */
+  #wrapInSponsorship({
+    sponsoredId,
+    operations,
+  }: {
+    sponsoredId: string;
+    operations: xdr.Operation[];
+  }): xdr.Operation[] {
+    const sponsorId = AppConfig.sponsorship.sponsorAccountId;
+    if (sponsorId.length === 0) {
+      throw new TransactionBuilderException(
+        'Sponsored mode is enabled but no sponsor account is configured (STELLAR_SPONSOR_ACCOUNT_ID)',
+      );
+    }
+    return [
+      Operation.beginSponsoringFutureReserves({
+        sponsoredId,
+        source: sponsorId,
+      }),
+      ...operations,
+      Operation.endSponsoringFutureReserves({
+        source: sponsoredId,
+      }),
+    ];
   }
 
   #buildTransaction({

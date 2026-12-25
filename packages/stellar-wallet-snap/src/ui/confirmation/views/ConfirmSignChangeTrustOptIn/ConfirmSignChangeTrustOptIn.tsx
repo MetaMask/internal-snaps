@@ -42,6 +42,7 @@ export type ConfirmSignChangeTrustOptInProps = ConfirmationBaseProps &
     account: StellarKeyringAccount;
     assetMetadata: StellarAssetMetadata;
     feeData: FeeData;
+    paidBySponsor?: boolean;
   };
 
 export const ConfirmSignChangeTrustOptIn = ({
@@ -55,6 +56,7 @@ export const ConfirmSignChangeTrustOptIn = ({
   origin,
   preferences,
   tokenPricesFetchStatus = FetchStatus.Initial,
+  paidBySponsor,
   scan,
   scanFetchStatus = FetchStatus.Initial,
   transactionsFetchStatus = FetchStatus.Initial,
@@ -138,6 +140,7 @@ export const ConfirmSignChangeTrustOptIn = ({
               price={tokenPrices?.[feeData.assetId] ?? null}
               preferences={preferences}
               tokenPricesFetchStatus={tokenPricesFetchStatus}
+              paidBySponsor={paidBySponsor}
             />
           )}
         </Section>

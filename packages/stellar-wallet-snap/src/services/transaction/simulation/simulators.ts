@@ -457,10 +457,11 @@ export class CreateAccountOPSimulator implements OperationSimulator {
     }
     const { source, destId, startingBalance } = this.#getContextData(ctx, op);
 
-    // Minimum starting balance is 1 XLM if we are not sponsoring the account
+    // Minimum starting balance is 1 XLM, unless the sponsor pays the new account's base reserve
+    // inside a sponsorship sandwich (CAP-33), in which case the starting balance can be zero.
     const minCreate = toSmallestUnit(new BigNumber(1));
 
-    if (startingBalance.isLessThan(minCreate)) {
+    if (ctx.sponsorId === undefined && startingBalance.isLessThan(minCreate)) {
       throw new InvalidAmountForCreateAccountException(
         startingBalance.toString(),
       );
@@ -489,11 +490,19 @@ export class CreateAccountOPSimulator implements OperationSimulator {
 
     source.nativeRawBalance = source.nativeRawBalance.minus(startingBalance);
 
+    // A sponsored account owns its two base reserves (account entry + native balance) without
+    // paying them: the sponsor counts them in `numSponsoring`, the new account in `numSponsored`.
+    const isSponsored = ctx.sponsorId !== undefined;
+    const sponsoredBaseReserves = 2;
+    if (isSponsored) {
+      source.numSponsoring += sponsoredBaseReserves;
+    }
+
     state.accounts.set(destId, {
       nativeRawBalance: startingBalance,
       subentryCount: 0,
       numSponsoring: 0,
-      numSponsored: 0,
+      numSponsored: isSponsored ? sponsoredBaseReserves : 0,
       requiresMemo: false,
       trustlines: new Map(),
       sep41Balances: new Map(),
@@ -550,6 +559,10 @@ export class ChangeTrustOPSimulator implements OperationSimulator {
 
     // if it is adding a new trustline, verify if the source has enough balance to cover the base reserve
     if (sourceTrustline === undefined) {
+      // A sponsored trustline's reserve is paid by the sponsor, so the source needs no spendable reserve.
+      if (ctx.sponsorId !== undefined) {
+        return;
+      }
       const spendable = getSpendableNative(source);
       const reserve = new BigNumber(BASE_RESERVE_STROOPS);
       if (spendable.isLessThan(reserve)) {
@@ -593,15 +606,19 @@ export class ChangeTrustOPSimulator implements OperationSimulator {
     // if it is adding a new trustline, we need to update the source account subentry for spendable balance calculation:
     // - increase the subentry count by 1
     if (sourceTrustline === undefined) {
+      const isSponsored = ctx.sponsorId !== undefined;
       source.trustlines.set(assetId, {
         balance: new BigNumber(0),
         limit: trustlineLimit,
         // assume we always authorize the trustline for source account.
         authorized: true,
-        // assume we only support enable the trustline for source account, but not sponsor to other accounts
-        sponsored: false,
+        // sponsored by the sandwich sponsor; the source account never sponsors other accounts.
+        sponsored: isSponsored,
       });
       source.subentryCount += 1;
+      if (isSponsored) {
+        source.numSponsored += 1;
+      }
       return;
     }
 
@@ -696,5 +713,20 @@ export class InvokeHostFunctionOPSimulator implements OperationSimulator {
   apply(_ctx: ApplyContext, _op: Operation.InvokeHostFunction): void {
     // InvokeHostFunction is a single operation transaction,
     // hence we don't need to apply any balance or trustline effects for Soroban invoke during simulation.
+  }
+}
+
+/**
+ * Sandwich markers (`BeginSponsoringFutureReserves` / `EndSponsoringFutureReserves`) do not move
+ * balances themselves. Their effect is carried by {@link ApplyContext.sponsorId} on the operations
+ * inside the sandwich, which the simulator resolves before running the stack.
+ */
+export class SponsorshipMarkerOPSimulator implements OperationSimulator {
+  validate(): void {
+    // no-op: well-formedness is checked when the sandwich is resolved
+  }
+
+  apply(): void {
+    // no-op: state is changed by the sponsored operations
   }
 }

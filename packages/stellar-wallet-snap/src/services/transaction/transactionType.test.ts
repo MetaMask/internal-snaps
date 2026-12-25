@@ -1,13 +1,52 @@
 import { TransactionType } from '@metamask/keyring-api';
-import { Keypair, Networks } from '@stellar/stellar-sdk';
+import {
+  Account,
+  Asset,
+  Keypair,
+  Networks,
+  Operation,
+  TransactionBuilder,
+} from '@stellar/stellar-sdk';
 
 import { buildMockClassicTransaction } from './__mocks__/transaction.fixtures';
+import { Transaction } from './Transaction';
 import { resolveTransactionType } from './transactionType';
 
 describe('resolveTransactionType', () => {
   const accountAddress = Keypair.random().publicKey();
   const otherAddress = Keypair.random().publicKey();
+  const sponsorAddress = Keypair.random().publicKey();
   const source = { accountId: accountAddress, sequence: '1' };
+
+  /**
+   * Builds the sponsored trustline envelope produced by TransactionBuilder.changeTrust
+   * when trustline sponsorship is enabled: Begin(sponsor) → changeTrust → End(sponsored).
+   *
+   * @returns A wrapped transaction.
+   */
+  const buildSponsoredTrustline = (): Transaction => {
+    const builder = new TransactionBuilder(new Account(accountAddress, '1'), {
+      fee: '100',
+      networkPassphrase: Networks.PUBLIC,
+    });
+    builder
+      .addOperation(
+        Operation.beginSponsoringFutureReserves({
+          sponsoredId: accountAddress,
+          source: sponsorAddress,
+        }),
+      )
+      .addOperation(
+        Operation.changeTrust({
+          asset: new Asset('USDC', otherAddress),
+          limit: '100',
+        }),
+      )
+      .addOperation(
+        Operation.endSponsoringFutureReserves({ source: accountAddress }),
+      );
+    return new Transaction(builder.setTimeout(30).build());
+  };
 
   it('reports a payment from the account as a send', () => {
     const transaction = buildMockClassicTransaction(
@@ -87,6 +126,14 @@ describe('resolveTransactionType', () => {
       ],
       { networkPassphrase: Networks.PUBLIC, source },
     );
+
+    expect(resolveTransactionType(transaction, accountAddress)).toBe(
+      TransactionType.TokenApprove,
+    );
+  });
+
+  it('reports a sponsored trustline opt-in as a token approval', () => {
+    const transaction = buildSponsoredTrustline();
 
     expect(resolveTransactionType(transaction, accountAddress)).toBe(
       TransactionType.TokenApprove,

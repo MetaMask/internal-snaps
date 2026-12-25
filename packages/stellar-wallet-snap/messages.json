@@ -32,6 +32,9 @@
   "confirmation.transactionFee": {
     "message": "Network fee"
   },
+  "confirmation.paidByMetaMask": {
+    "message": "Paid by MetaMask"
+  },
   "confirmation.confirmButton": {
     "message": "Confirm"
   },

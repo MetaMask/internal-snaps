@@ -45,6 +45,10 @@ export function effectiveSource(op: OperationRecord, txSource: string): string {
  * @returns Spendable native balance in stroops.
  */
 export function getSpendableNative(account: AccountState): BigNumber {
+  // A sponsor-funded account never fails a native balance or reserve check.
+  if (account.sponsorFunded === true) {
+    return new BigNumber(Infinity);
+  }
   return calculateSpendableBalance({
     nativeBalance: account.nativeRawBalance,
     subentryCount: account.subentryCount,
