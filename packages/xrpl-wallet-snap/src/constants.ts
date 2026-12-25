@@ -169,6 +169,16 @@ export const MAX_MPT_ISSUANCE_ID_LENGTH = LEDGER_MPT_ISSUANCE_ID_LENGTH;
 export const MAX_IOU_ASSET_CODE_LENGTH = 40;
 
 /**
+ * First byte of an XRPL AMM LP-token currency code (160-bit hex).
+ *
+ * LP tokens use a non-standard currency format: fixed `0x03` prefix plus a
+ * truncated SHA-512Half of the two pool assets.
+ *
+ * @see https://xrpl.org/docs/concepts/tokens/decentralized-exchange/automated-market-makers#amm-and-lp-tokens
+ */
+export const LP_TOKEN_CURRENCY_PREFIX = '03';
+
+/**
  * The network id for the Xrpl mainnet.
  */
 export const NATIVE_MAINNET_NETWORK_ID = 0;
