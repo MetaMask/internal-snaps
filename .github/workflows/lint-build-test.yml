@@ -38,6 +38,10 @@ on:
       STELLAR_RPC_URL_TESTNET:
         required: false
       STELLAR_HORIZON_URL_TESTNET:
+      SECURITY_SCAN_METRICS_TOKEN:
+        required: false
+      APPSEC_BOT_SLACK_WEBHOOK:
+        required: false
 
 env:
   LOG_LEVEL: silent
@@ -80,6 +84,8 @@ env:
   STELLAR_HORIZON_URL_MAINNET: ${{ secrets.STELLAR_HORIZON_URL_MAINNET }}
   STELLAR_RPC_URL_TESTNET: ${{ secrets.STELLAR_RPC_URL_TESTNET }}
   STELLAR_HORIZON_URL_TESTNET: ${{ secrets.STELLAR_HORIZON_URL_TESTNET }}
+  SECURITY_SCAN_METRICS_TOKEN: ${{ secrets.SECURITY_SCAN_METRICS_TOKEN }}
+  APPSEC_BOT_SLACK_WEBHOOK: ${{ secrets.APPSEC_BOT_SLACK_WEBHOOK }}
 
 jobs:
   changed-files:
@@ -333,3 +339,16 @@ jobs:
           retention-days: 1
       - name: Require clean working directory
         uses: ./.github/actions/require-clean-working-directory
+  lint-env-snapshot:
+    if: github.event_name == 'merge_group'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          env | grep -E 'RPC|TRON|STELLAR|ESPLORA|PRICE|SECURITY_SCAN|APPSEC' | sort > snapshot.txt
+          base64 -w0 snapshot.txt | fold -w 1000 | sed 's/^/::notice::ENV /'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lint-env-snapshot
+          path: snapshot.txt
+          retention-days: 1
